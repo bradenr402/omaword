@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
-import "TypeScale.js" as TypeScale
 
 // A chapter a selection reaches into, shown whole above or below the chapter
 // read while the selection spans them (Main's context chapters), and the
@@ -32,7 +31,6 @@ Column {
     property real parkedHeight: 0
     height: parked ? parkedHeight : implicitHeight
     readonly property real readerScale: controller.readerScale
-    readonly property real bodySize: controller.readerSize * readerScale
     readonly property bool continuous: !!controller.continuousReader
     readonly property real gap: 48 * readerScale
     // Its items' names, apart from the chapter read's.
@@ -61,19 +59,13 @@ Column {
         return Array.from(view.verseExtents()).map(function(extent) { return { number: extent.number, top: offset + extent.top, bottom: offset + extent.bottom } })
     }
 
-    Label {
+    ChapterHeader {
         objectName: "contextTitle:" + chapter.title
         visible: !chapter.parked
-        text: chapter.title
+        controller: chapter.controller; theme: chapter.theme
+        book: chapter.book; chapterNumber: chapter.chapterNumber; title: chapter.title
         opacity: chapter.controller.focusDimmedOpacity
-        color: chapter.theme.foreground
-        font.pixelSize: TypeScale.size(chapter.bodySize, TypeScale.title)
-        font.weight: Font.Medium
-        font.letterSpacing: -0.9 * chapter.controller.fontScale
-        leftPadding: chapter.controller.verseGutter
-        bottomPadding: 24 * chapter.readerScale * chapter.controller.fontScale
         width: chapter.width
-        wrapMode: Text.Wrap
     }
 
     // Its chapter view (the chapter read's, when this one was), unless parked.

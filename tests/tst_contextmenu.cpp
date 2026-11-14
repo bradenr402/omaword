@@ -343,7 +343,7 @@ private slots:
         check(0); key(Qt::Key_Down); check(1);
         escape();
         // Mouse-opened at a fractional-looking point, hovered row.
-        rightClick(versePoint(3)); QTRY_VERIFY(menuOpen());
+        rightClick(versePoint(2)); QTRY_VERIFY(menuOpen());
         auto row = item("contextMenuItem:highlight");
         QTest::mouseMove(window, row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint());
         QTRY_COMPARE(menu()->property("currentIndex").toInt(), passageIds.indexOf("highlight"));

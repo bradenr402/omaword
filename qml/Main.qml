@@ -3990,8 +3990,10 @@ ApplicationWindow {
         const chapters = Array.from(bible.chaptersForBook(bookWindow.book))
         if (chapters.length) outlineJump({ chapter: chapters[0], verse: 0 })
     }
+    // A book of the version read (bible.books), or null.
+    function bookEntry(book) { return Array.from(bible.books).find(function(entry) { return entry.id === book }) || null }
     function bookName(book) {
-        const found = Array.from(bible.books).find(function(entry) { return entry.id === book })
+        const found = bookEntry(book)
         return found ? found.name : ""
     }
     // `{` / `}`: previous/next section heading (counts), a History jump. `{`
@@ -4538,7 +4540,14 @@ ApplicationWindow {
     property var bookWindow: null
     property var bookParked: ({})
     readonly property bool observedWholeBook: bible.wholeBook
-    onObservedWholeBookChanged: { updateContextChapters(); Qt.callLater(app.extendBook); neighbourTimer.restart() }
+    onObservedWholeBookChanged: {
+        // The chapter read's header changes with it (ChapterHeader names the
+        // book once in the whole book): the verse at the top of the view stays.
+        const held = readerInitialized && bible.ready && viewAnchor === null && !restoringPosition ? verseAtViewTop() : null
+        updateContextChapters()
+        if (held) keepVerseAtViewTop(held)
+        Qt.callLater(app.extendBook); neighbourTimer.restart()
+    }
     // One more chapter where the view comes within a screen and a half of
     // either end of those loaded (above first), then again a turn later,
     // until it has that room both ways or the book ends. Chapters more than
@@ -7137,6 +7146,7 @@ ApplicationWindow {
     component SettingSwitch: Shared.SettingSwitch { controller: app; theme: desktop; backend: bible }
     component SquareSlider: Shared.SquareSlider { controller: app; theme: desktop }
     component ContextChapter: Shared.ContextChapter { controller: app; theme: desktop }
+    component ChapterHeader: Shared.ChapterHeader { controller: app; theme: desktop }
     component VerseTint: Shared.VerseTint { controller: app; theme: desktop }
     component VerseHighlights: Shared.VerseHighlights { controller: app }
     component SelectionMarks: Shared.SelectionMarks { ink: desktop.accent; dot: app.underlineDot; dotTop: app.underlineTop }
@@ -7384,40 +7394,17 @@ ApplicationWindow {
                                 before: true
                             }
                         }
-                        Label {
+                        ChapterHeader {
                             id: chapterTitle
                             objectName: "chapterTitle"
                             transform: Translate { y: app.titleHold }
                             opacity: app.focusDimmedOpacity
-                            text: bible.passage
-                            // Hover: the accent, as a link (a click opens the chapter list).
-                            color: chapterTitleMouse.containsMouse ? desktop.accent : desktop.foreground
-                            // A step of the reader's type scale.
-                            font.pixelSize: TypeScale.size(app.readerBodySize, TypeScale.title)
-                            font.weight: Font.Medium
-                            font.letterSpacing: -0.9 * app.fontScale
-                            leftPadding: app.verseGutter
-                            bottomPadding: 24 * app.readerScale * app.fontScale
                             width: parent.width
-                            wrapMode: Text.Wrap
-                            // Click: the Passage palette at this book's chapter list.
-                            MouseArea {
-                                id: chapterTitleMouse
-                                objectName: "chapterTitleMouse"
-                                x: parent.leftPadding
-                                width: Math.min(parent.width - x, parent.contentWidth)
-                                height: parent.height - parent.bottomPadding
-                                enabled: bible.ready
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: app.openChapterList()
-                            }
-                            AppToolTip {
-                                theme: desktop
-                                uiScale: app.scale
-                                visible: chapterTitleMouse.containsMouse && !bible.focusMode
-                                text: "Choose another chapter · " + app.menuKey("books") + " for any passage"
-                            }
+                            book: bible.book; chapterNumber: bible.chapter; title: bible.passage
+                            // A link: a click opens the Passage palette at this book's chapter list.
+                            link: bible.ready
+                            tip: bible.focusMode ? "" : "Choose another chapter · " + app.menuKey("books") + " for any passage"
+                            onActivated: app.openChapterList()
                         }
                         // The Verse layout: the chapter read's view (a VerseView of the
                         // chapter views, see showChapterRead).

@@ -3,7 +3,12 @@
 // One type scale for the reader page, in steps of the body text (Text size ×
 // system scale): every size and the page's spacing are multiples of it, in
 // every layout, so they grow and shrink together.
-var title = 1.9          // chapter title
+var title = 2.2          // the book's name in a chapter header
+var description = 0.9    // the version's description of the book under it, italic
+var descriptionAbove = 0.3
+var chapterLabel = 0.62  // "CHAPTER 3", letterspaced capitals
+var chapterLabelAbove = 1
+var titleBelow = 1.33    // space under a chapter header
 var heading = 1          // section headings, semi-bold
 var note = 0.8           // margin notes
 var number = 0.56        // verse numbers in the Verse layout

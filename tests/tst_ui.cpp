@@ -2491,7 +2491,8 @@ private slots:
             qPrintable(QString("%1 → %2").arg(at36).arg(screenY("John 3", 36))));
         // Its selected verses tinted, its title as the reader's.
         QCOMPARE(context->property("first").toInt(), 35); QCOMPARE(context->property("last").toInt(), 36);
-        QCOMPARE(item("contextTitle:John 3")->property("font").value<QFont>().pixelSize(), item("chapterTitle")->property("font").value<QFont>().pixelSize());
+        QCOMPARE(item("contextTitle:John 3Name")->property("font").value<QFont>().pixelSize(), item("chapterTitleName")->property("font").value<QFont>().pixelSize());
+        QCOMPARE(prop("contextTitle:John 3Chapter","text").toString(), QString("Chapter 3"));
         // Collapsing back into John 4 (esc): John 3 goes, and John 4 stays
         // where it was, then glides up to its place at the top.
         const double at41 = screenY("John 4", 1);
@@ -4249,7 +4250,10 @@ private slots:
         // Headings are a step of the type scale: the body size, semi-bold, no "#".
         QVERIFY(!item("headingPrefix1"));
         QCOMPARE(item("headingText1")->property("font").value<QFont>().pixelSize(),item("verseBody1")->property("font").value<QFont>().pixelSize());
-        QCOMPARE(prop("chapterTitle","leftPadding").toDouble(),x);
+        // The chapter header is centered over the text, not the gutter beside it.
+        QCOMPARE(item("chapterTitleName")->mapToItem(item("readerColumn"),QPointF()).x(),x);
+        QCOMPARE(item("chapterTitleName")->width(),item("verseBody1")->width());
+        QCOMPARE(prop("chapterTitleName","horizontalAlignment").toInt(),int(Qt::AlignHCenter));
         bible->setShowVerseNumbers(false);
         QVERIFY(!item("verseNumberLabel1")->isVisible());
         QCOMPARE(item("verseBody1")->x(),x);
@@ -7319,7 +7323,9 @@ private slots:
         key(Qt::Key_Return);
         QTRY_VERIFY(!prop("passagePalette","visible").toBool());
         QCOMPARE(bible->selectionReference(),QString("Philemon 7"));
-        QCOMPARE(prop("chapterTitle","text").toString(),QString("Philemon"));
+        // A one-chapter book's header is its name alone.
+        QCOMPARE(prop("chapterTitleName","text").toString(),QString("Philemon"));
+        QVERIFY(!item("chapterTitleChapter")->isVisible());
         // Choosing the book opens it.
         openPalette();
         type("jude");

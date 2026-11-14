@@ -98,7 +98,10 @@ class A11yUiTest : public QObject
                 }
                 chapters.append(AoFixture::chapter(c, content, notes));
             }
-            return AoFixture::book(code, QString(code) == "GEN" ? 1 : 2, chapters, name);
+            auto entry = AoFixture::book(code, QString(code) == "GEN" ? 1 : 2, chapters, name);
+            // Its version's own title: Genesis' describes it, John's only names it again.
+            entry["title"] = QString(code) == "GEN" ? "THE FIRST BOOK OF MOSES, CALLED GENESIS" : "John";
+            return entry;
         };
         return AoFixture::write(path, AoFixture::complete("access", {book("GEN", "Genesis", 2, 31), book("JHN", "John", 3, 36)}));
     }
@@ -2352,20 +2355,60 @@ private slots:
         key(Qt::Key_Backspace); QTRY_COMPARE(prop("paletteBook").toInt(), 0);
         key(Qt::Key_Escape); QTRY_VERIFY(!shown("passagePalette"));
     }
+    // A chapter's header: the book's name, the version's own description of
+    // it where it has one, and the chapter, centered over the text.
+    void chapterHeaderNamesTheBookItsDescriptionAndTheChapter() {
+        auto rect = [](QQuickItem *target) { return target->mapRectToScene(QRectF(0, 0, target->width(), target->height())); };
+        navigate("Genesis 2:1"); call("setReaderY", 0);
+        auto name = item("chapterTitleName"), description = item("chapterTitleDescription"), chapter = item("chapterTitleChapter");
+        QVERIFY(name && description && chapter);
+        QTRY_COMPARE(name->property("text").toString(), QString("Genesis"));
+        // The source's capitals read as a title; nothing is made up where a version only names the book.
+        QVERIFY(description->isVisible());
+        QCOMPARE(description->property("text").toString(), QString("The First Book of Moses, Called Genesis"));
+        QVERIFY(description->property("font").value<QFont>().italic());
+        QCOMPARE(description->property("color").value<QColor>(), desktop->property("muted").value<QColor>());
+        QVERIFY(chapter->isVisible()); QCOMPARE(chapter->property("text").toString(), QString("Chapter 2"));
+        QCOMPARE(chapter->property("font").value<QFont>().capitalization(), QFont::AllUppercase);
+        QCOMPARE(chapter->property("color").value<QColor>(), desktop->property("accent").value<QColor>());
+        // In that order, each centered over the verse text, the name the largest.
+        QVERIFY(rect(name).bottom() <= rect(description).top() + 1); QVERIFY(rect(description).bottom() <= rect(chapter).top() + 1);
+        const double middle = rect(item("verseBody1")).center().x();
+        for (auto line : {name, description, chapter}) QVERIFY(qAbs(rect(line).center().x() - middle) <= 1);
+        QVERIFY(name->property("font").value<QFont>().pixelSize() > 2 * chapter->property("font").value<QFont>().pixelSize());
+        QVERIFY(rect(item("chapterTitle")).bottom() <= rect(item("verseHeading1")).top() + 1);
+        shot("chapter-header-description");
+        navigate("John 3:1"); call("setReaderY", 0);
+        QTRY_COMPARE(name->property("text").toString(), QString("John"));
+        QVERIFY(!description->isVisible()); QCOMPARE(chapter->property("text").toString(), QString("Chapter 3"));
+        shot("chapter-header");
+        // The whole book names the book once, where it begins: later chapters have their chapter line alone.
+        key(Qt::Key_B, Qt::AltModifier); QVERIFY(bible->wholeBook());
+        QTRY_VERIFY(!name->isVisible()); QVERIFY(chapter->isVisible());
+        QTRY_VERIFY(item("contextTitle:John 2Chapter") && item("contextTitle:John 2Chapter")->isVisible());
+        QVERIFY(!item("contextTitle:John 2Name")->isVisible());
+        shot("chapter-header-whole-book");
+        navigate("John 1:1"); QTRY_VERIFY(name->isVisible()); QCOMPARE(chapter->property("text").toString(), QString("Chapter 1"));
+        key(Qt::Key_B, Qt::AltModifier); QVERIFY(!bible->wholeBook());
+        navigate("John 3:1"); QTRY_VERIFY(name->isVisible());
+    }
     // The chapter title scales with the Text size, keeping its proportion to the verse text.
     void chapterTitleScalesWithTextSize() {
         navigate("John 3:1"); call("setReaderY", 0);
         auto title = item("chapterTitle"); QVERIFY(title);
         const int original = bible->fontSize();
-        auto size = [&] { return title->property("font").value<QFont>().pixelSize(); };
+        auto size = [&] { return item("chapterTitleName")->property("font").value<QFont>().pixelSize(); };
         auto verseSize = [&] { return item("verseBody1")->property("font").value<QFont>().pixelSize(); };
         bible->setFontSize(18); QTRY_COMPARE(bible->fontSize(), 18);
-        const int base = size(); const double ratio = double(base) / verseSize(); const double pad = title->property("bottomPadding").toDouble();
+        const int base = size(); const double ratio = double(base) / verseSize(); const double height = title->height();
+        const int chapterBase = item("chapterTitleChapter")->property("font").value<QFont>().pixelSize();
         bible->setFontSize(27); QTRY_VERIFY(size() > base);
         QVERIFY(qAbs(size() - 1.5 * base) <= 1);
         // The verse shown takes the new size by the next frame (VerseView.relaySome).
         QTRY_VERIFY(qAbs(double(size()) / verseSize() - ratio) < 0.06);
-        QVERIFY(qAbs(title->property("bottomPadding").toDouble() - 1.5 * pad) <= 1);
+        // Its chapter line and its spacing grow with it.
+        QVERIFY(qAbs(item("chapterTitleChapter")->property("font").value<QFont>().pixelSize() - 1.5 * chapterBase) <= 1);
+        QTRY_VERIFY(qAbs(title->height() - 1.5 * height) <= 4);
         shot("chapter-title-large");
         // Keyboard: ctrl minus shrinks it again.
         key(Qt::Key_Minus, Qt::ControlModifier); QTRY_VERIFY(size() < qRound(1.5 * base));
@@ -2843,7 +2886,7 @@ private slots:
         key(Qt::Key_Escape); QTRY_VERIFY(!menu()->property("visible").toBool());
         // Its hover reads as a link; verse numbers name the middle click.
         QTest::mouseMove(window, center(item("chapterTitleMouse")));
-        QTRY_COMPARE(title->property("color").value<QColor>(), desktop->property("accent").value<QColor>());
+        QTRY_COMPARE(item("chapterTitleName")->property("color").value<QColor>(), desktop->property("accent").value<QColor>());
     }
     void reauditTextFieldsUseTheAppMenu() {
         run("books"); QTRY_VERIFY(opened("passagePalette")); type("john");
