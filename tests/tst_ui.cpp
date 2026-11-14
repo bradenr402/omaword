@@ -4329,7 +4329,7 @@ private slots:
         QTest::addColumn<double>("scale");
         QTest::newRow("wide") << QSize(1120,820) << 1.0;
         QTest::newRow("small") << QSize(640,480) << 1.0;
-        QTest::newRow("scaled") << QSize(640,480) << 1.8;
+        QTest::newRow("scaled") << QSize(640,600) << 1.8;
     }
     void floatingControlsAndNotes() {
         QFETCH(QSize,size); QFETCH(double,scale);
@@ -4364,8 +4364,6 @@ private slots:
         QVERIFY(location->x() > item("leftActions")->x() + item("leftActions")->width());
         for (const auto name : {"textControl","modeControl","searchControl","passageControl","versionControl","relatedControl","savedControl","deskControl","helpControl"}) {
             auto control = item(name);
-            // A cramped footer sheds Keybindings first (it has its key, ?).
-            if (control == item("helpControl") && !window->property("footerShowsHelp").toBool()) continue;
             QVERIFY2(control->isVisible(), name);
             QVERIFY(QRectF(QPointF(),size).contains(control->mapRectToScene(QRectF(0,0,control->width(),control->height()))));
             const auto background = qvariant_cast<QQuickItem *>(control->property("background"));
@@ -4375,9 +4373,8 @@ private slots:
             control->forceActiveFocus(Qt::TabFocusReason);
             QVERIFY(control->hasActiveFocus());
         }
-        // enter on a focused footer button presses it (Keybindings, else F1 does).
-        if (item("helpControl")->isVisible()) { item("helpControl")->forceActiveFocus(Qt::TabFocusReason); key(Qt::Key_Return); }
-        else key(Qt::Key_F1);
+        // enter on a focused footer button presses it.
+        item("helpControl")->forceActiveFocus(Qt::TabFocusReason); key(Qt::Key_Return);
         QTRY_VERIFY(prop("helpDialog","opened").toBool());
         key(Qt::Key_Escape);
         QTRY_VERIFY(!prop("helpDialog","visible").toBool());
@@ -5508,7 +5505,7 @@ private slots:
                 for (const auto &passage : {"1 Thessalonians 5:16-18","John 3:16"}) {
                     reference(passage); QTest::qWait(60);
                     states.append({window->property("footerStacked"),window->property("footerCollapsed"),window->property("footerShowsHelp"),
-                                   window->property("footerShowsFocus"),window->property("footerRightInset"),item("readerColumn")->mapToScene(QPointF()).x()});
+                                   window->property("footerShowsFocus"),window->property("footerSideInset"),item("readerColumn")->mapToScene(QPointF()).x()});
                 }
                 QVERIFY2(states[0] == states[1],qPrintable(tag));
             }
@@ -5518,30 +5515,30 @@ private slots:
     void footerOrderAndResponsiveLayout() {
         reference("1 Thessalonians 5:16-18");
         const QStringList names = {"focusControl","textControl","modeControl","helpControl","searchControl","passageControl","versionControl",
-            "savedControl","relatedControl","deskControl","footerMore"};
-        window->setMinimumWidth(320);
+            "savedControl","relatedControl","deskControl","footerMore","chapterPreviousButton","chapterNextButton"};
+        window->setMinimumSize(QSize(320,320));
         struct Case { int width; int height; double scale; bool stacked; bool collapsed; };
-        // Four left buttons (focus, Aa, mode, help) and three right (Marks, See also, Desk).
+        // Four left buttons (focus, Aa, mode, help) and three right (Marks, See also, Desk):
+        // a row each, then a column each, then folded where the center has no
+        // room between the columns, or the window is too short for them.
         const QList<Case> cases = {{1120,820,1,false,false},{900,820,1.5,true,false},{700,820,1,false,false},
-            {700,820,1.5,true,false},{640,820,1.5,true,false},{560,820,1.5,true,true},{560,820,2.4,true,true},
-            {420,640,1,true,true},{360,640,1.5,true,true}};
+            {700,820,1.5,true,false},{640,820,1.5,true,false},{560,820,1.5,true,false},{560,820,2.4,true,false},
+            {420,640,1,true,false},{360,640,1.5,true,true},{640,380,1,true,true}};
         for (const auto &entry : cases) {
             window->resize(entry.width,entry.height);
             QVERIFY(desktop->setProperty("textScale",entry.scale));
             QTRY_COMPARE(window->width(),entry.width);
             QTest::qWait(120);
-            const auto tag = QString("%1@%2").arg(entry.width).arg(entry.scale);
+            const auto tag = QString("%1x%2@%3").arg(entry.width).arg(entry.height).arg(entry.scale);
             QVERIFY2(window->property("footerStacked").toBool() == entry.stacked,qPrintable(tag));
             QVERIFY2(item("footerMore")->isVisible() == entry.collapsed,qPrintable(tag));
-            // Aa folds into "…" only where the passage would lose its room.
-            QCOMPARE(item("textControl")->isVisible(),window->property("footerShowsText").toBool());
-            // Keybindings goes before the right group folds; focus before Keybindings.
-            QCOMPARE(item("helpControl")->isVisible(),window->property("footerShowsHelp").toBool());
-            if (entry.collapsed) QVERIFY2(!item("helpControl")->isVisible(),qPrintable(tag));
-            if (item("focusControl")->isVisible()) QVERIFY2(item("helpControl")->isVisible(),qPrintable(tag));
-            QCOMPARE(item("savedControl")->isVisible(),!entry.collapsed);
-            // The footer itself is always one row tall; only the right group stacks.
+            // Folded, each side keeps one button: the mode, and "…" for the rest.
+            QVERIFY2(item("modeControl")->isVisible(),qPrintable(tag));
+            for (const auto name : {"focusControl","textControl","helpControl","savedControl","relatedControl","deskControl"})
+                QVERIFY2(item(name)->isVisible() == !entry.collapsed,qPrintable(tag + " " + name));
+            // The footer itself is always one row tall; only the side groups stack.
             QCOMPARE(window->property("footerHeight").toDouble(),window->property("footerButton").toDouble());
+            const QStringList left = {"focusControl","textControl","modeControl","helpControl"};
             const QStringList right = {"savedControl","relatedControl","deskControl","footerMore"};
             QList<QPair<QString,QRectF>> rects;
             for (const auto &name : names) {
@@ -5550,26 +5547,32 @@ private slots:
             }
             const double band = window->height() - window->property("floatingSafety").toDouble();
             const auto column = item("readerColumn")->mapRectToScene(item("readerColumn")->boundingRect());
-            const double modeBottom = item("modeControl")->mapRectToScene(item("modeControl")->boundingRect()).bottom();
+            const double rowBottom = item("searchControl")->mapRectToScene(item("searchControl")->boundingRect()).bottom();
             for (int i = 0; i < rects.size(); ++i) {
                 QVERIFY2(QRectF(0,0,entry.width,entry.height).contains(rects[i].second),qPrintable(tag + " " + rects[i].first));
-                if (right.contains(rects[i].first) && entry.stacked && !entry.collapsed) {
-                    // The stacked column sits right of the reader text, never over it.
+                const bool stackedColumn = entry.stacked && !entry.collapsed;
+                // A stacked column, and the chapter buttons at every width, sit beside the reader text, never over it.
+                if (rects[i].first == "chapterPreviousButton" || (stackedColumn && left.contains(rects[i].first))) {
+                    QVERIFY2(rects[i].second.right() <= column.left(),qPrintable(tag + " " + rects[i].first));
+                } else if (rects[i].first == "chapterNextButton" || (stackedColumn && right.contains(rects[i].first))) {
                     QVERIFY2(rects[i].second.left() >= column.right(),qPrintable(tag + " " + rects[i].first));
                 } else {
                     // Inside the reader's reserved bottom band: never over the text column.
                     QVERIFY2(rects[i].second.top() >= band - 0.5,qPrintable(tag + " " + rects[i].first));
-                    QVERIFY2(qAbs(rects[i].second.bottom() - modeBottom) < 0.5,qPrintable(tag + " " + rects[i].first));
+                    QVERIFY2(qAbs(rects[i].second.bottom() - rowBottom) < 0.5,qPrintable(tag + " " + rects[i].first));
                 }
                 for (int j = i + 1; j < rects.size(); ++j)
                     QVERIFY2(!rects[i].second.intersects(rects[j].second),qPrintable(tag + " " + rects[i].first + " overlaps " + rects[j].first));
             }
+            // The chapter buttons stay at every width.
+            QVERIFY2(item("chapterPreviousButton")->isVisible() && item("chapterNextButton")->isVisible(),qPrintable(tag));
             const auto location = item("locationControls")->mapRectToScene(item("locationControls")->boundingRect());
             QVERIFY2(qAbs(location.center().x() - entry.width / 2.0) <= 1,qPrintable(tag));
             const auto x = [this](const char *name) { return item(name)->mapToScene(QPointF()).x(); };
             const auto y = [this](const char *name) { return item(name)->mapToScene(QPointF()).y(); };
             const auto w = [this](const char *name) { return item(name)->width(); };
             const auto h = [this](const char *name) { return item(name)->height(); };
+            const auto bottom = [this](const char *name) { return item(name)->mapRectToScene(item(name)->boundingRect()).bottom(); };
             QVERIFY(!item("notesControl"));
             // Buttons within a group sit edge to edge.
             const QList<const char *> order = {"savedControl","relatedControl","deskControl"};
@@ -5578,29 +5581,59 @@ private slots:
             } else if (!entry.collapsed) {
                 // A column in the same order, top to bottom, bottom-aligned with the row.
                 for (int i = 1; i < order.size(); ++i) { QCOMPARE(x(order[i]),x("savedControl")); QCOMPARE(y(order[i]),y(order[i - 1]) + h(order[i - 1])); }
-                QCOMPARE(item("deskControl")->mapRectToScene(item("deskControl")->boundingRect()).bottom(),modeBottom);
+                QCOMPARE(bottom("deskControl"),rowBottom);
                 QVERIFY(location.right() <= x("deskControl"));
             }
-            // Left group: focus (where it fits), Aa, the mode, then Keybindings.
-            if (item("focusControl")->isVisible()) {
-                QCOMPARE(x("focusControl"),x("leftActions"));
-                QCOMPARE(x("textControl"),x("focusControl") + w("focusControl"));
-            } else if (item("textControl")->isVisible()) QCOMPARE(x("textControl"),x("leftActions"));
-            if (item("textControl")->isVisible()) QCOMPARE(x("modeControl"),x("textControl") + w("textControl"));
-            else QCOMPARE(x("modeControl"),x("leftActions"));
-            if (item("helpControl")->isVisible()) QCOMPARE(x("helpControl"),x("modeControl") + w("modeControl"));
+            // Left group: focus, Aa, the mode, then Keybindings, from the corner:
+            // along the row, or up the column, where focus keeps the corner.
+            const QList<const char *> leftOrder = {"focusControl","textControl","modeControl","helpControl"};
+            QCOMPARE(x(entry.collapsed ? "modeControl" : "focusControl"),x("leftActions"));
+            QCOMPARE(bottom(entry.collapsed ? "modeControl" : "focusControl"),rowBottom);
+            if (!entry.collapsed && !entry.stacked) {
+                for (int i = 1; i < leftOrder.size(); ++i) { QCOMPARE(x(leftOrder[i]),x(leftOrder[i - 1]) + w(leftOrder[i - 1])); QCOMPARE(y(leftOrder[i]),y("focusControl")); }
+            } else if (!entry.collapsed) {
+                for (int i = 1; i < leftOrder.size(); ++i) { QCOMPARE(x(leftOrder[i]),x("focusControl")); QCOMPARE(y(leftOrder[i]),y(leftOrder[i - 1]) - h(leftOrder[i])); }
+                QVERIFY(x("focusControl") + w("focusControl") <= location.left());
+            }
             QCOMPARE(x("passageControl"),x("searchControl") + w("searchControl"));
             QCOMPARE(x("versionControl"),x("passageControl") + w("passageControl"));
-            const auto passage = item("passageControl")->mapRectToScene(item("passageControl")->boundingRect());
-            QCOMPARE(passage.top(),item("modeControl")->mapRectToScene(item("modeControl")->boundingRect()).top());
             capture("footer-" + tag);
         }
-        // The "…" menu opens the folded panels.
+        // The "…" menu opens what folded: the left group's buttons, then the panels.
         click(item("footerMore")); QTRY_VERIFY(prop("contextMenu","visible").toBool());
         QCOMPARE(prop("contextMenu","target").toString(),QString("footer"));
+        QVERIFY(QMetaObject::invokeMethod(object("contextMenu"),"triggerId",Q_ARG(QVariant,QString("help"))));
+        QTRY_VERIFY(prop("helpDialog","opened").toBool());
+        key(Qt::Key_Escape); QTRY_VERIFY(!prop("helpDialog","visible").toBool());
+        click(item("footerMore")); QTRY_VERIFY(prop("contextMenu","visible").toBool());
         QVERIFY(QMetaObject::invokeMethod(object("contextMenu"),"triggerId",Q_ARG(QVariant,QString("desk"))));
         QTRY_VERIFY(prop("notesDrawer","opened").toBool()); QVERIFY(window->property("deskOpen").toBool());
         key(Qt::Key_Escape); QTRY_VERIFY(!prop("notesDrawer","visible").toBool());
+        // The focus button is back wherever focus mode is on.
+        QVERIFY(!item("focusControl")->isVisible());
+        key(Qt::Key_F); QVERIFY(bible->focusMode()); QTRY_VERIFY(item("focusControl")->isVisible());
+        key(Qt::Key_F); QVERIFY(!bible->focusMode()); QTRY_VERIFY(!item("focusControl")->isVisible());
+    }
+    // By the left group's column, Aa's popover (beside it) and the mode's name (above it) cover none of its buttons.
+    void stackedLeftGroupKeepsItsPopoverAndModeNameClear() {
+        reference("John 3:16");
+        window->setMinimumWidth(320); window->resize(520,820);
+        QTRY_COMPARE(item("readerSurface")->width(),520.0);
+        QTRY_VERIFY(window->property("footerStacked").toBool()); QVERIFY(!window->property("footerCollapsed").toBool());
+        const auto scene = [](QQuickItem *target) { return target->mapRectToScene(target->boundingRect()); };
+        const auto clear = [&](QQuickItem *target) {
+            if (!QRectF(0,0,520,820).contains(scene(target))) return false;
+            for (const auto name : {"focusControl","textControl","modeControl","helpControl"}) if (scene(target).intersects(scene(item(name)))) return false;
+            return true;
+        };
+        click(item("textControl")); QTRY_VERIFY(prop("textPopover","opened").toBool());
+        QVERIFY(clear(qvariant_cast<QQuickItem *>(object("textPopover")->property("contentItem"))->parentItem()));
+        capture("footer-stacked-popover");
+        click(item("textControl")); QTRY_VERIFY(!prop("textPopover","visible").toBool());
+        key(Qt::Key_V,Qt::ShiftModifier); QTRY_VERIFY(item("modePill")->isVisible());
+        QVERIFY(clear(item("modePill")));
+        capture("footer-stacked-visual");
+        key(Qt::Key_Escape); QTRY_VERIFY(!item("modePill")->isVisible());
     }
     void textPopoverSetsSizeLineAndLayoutWithoutCoveringText() {
         reference("John 3:16");
@@ -6531,15 +6564,16 @@ private slots:
         const auto modeBounds = item("modeControl")->mapRectToScene(item("modeControl")->boundingRect());
         QVERIFY(relatedBounds.left() > modeBounds.right());
         QVERIFY(relatedBounds.left() > window->width() / 2);
-        // Edge to edge: focus, Aa, mode, then help (which a cramped footer sheds first).
+        // Edge to edge: focus, Aa, mode, then help; up a column when cramped.
         const auto helpBounds = item("helpControl")->mapRectToScene(item("helpControl")->boundingRect());
-        if (item("helpControl")->isVisible()) QCOMPARE(helpBounds.left(),modeBounds.right());
-        else QVERIFY(!window->property("footerShowsHelp").toBool());
+        QVERIFY(item("helpControl")->isVisible());
+        if (window->property("footerStacked").toBool()) { QCOMPARE(helpBounds.left(),modeBounds.left()); QCOMPARE(helpBounds.bottom(),modeBounds.top()); }
+        else QCOMPARE(helpBounds.left(),modeBounds.right());
         // Right group order: Marks, See also, Desk (no Notes); a column when cramped.
         const auto scene = [this](const char *name) { return item(name)->mapRectToScene(item(name)->boundingRect()); };
         if (window->property("footerStacked").toBool()) {
-            QVERIFY(relatedBounds.bottom() < modeBounds.bottom());
-            QCOMPARE(scene("deskControl").bottom(),modeBounds.bottom());
+            QVERIFY(relatedBounds.bottom() < scene("focusControl").bottom());
+            QCOMPARE(scene("deskControl").bottom(),scene("focusControl").bottom());
             QCOMPARE(scene("savedControl").bottom(),relatedBounds.top());
             QVERIFY(relatedBounds.bottom() <= scene("deskControl").top());
         } else {

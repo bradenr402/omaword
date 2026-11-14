@@ -638,7 +638,7 @@ ApplicationWindow {
     // (and the reader's widest side insets) beside it: the reader and footer
     // make room. Narrower, it is a sheet over the reader's right side.
     // Neither dims or blocks the text.
-    readonly property real readerComfortWidth: readerMeasure + verseGutter + 9 + 2 * 48
+    readonly property real readerComfortWidth: readerMeasure + verseGutter + 9 + Math.max(48, chapterNavReserve) + Math.max(48, marginRightInset)
     readonly property real notesMinWidth: Math.min(390 * scale, width - 40)
     readonly property real notesMaxWidth: 620 * scale
     readonly property bool notesDocked: width >= readerComfortWidth + notesMinWidth
@@ -3557,14 +3557,17 @@ ApplicationWindow {
     // focus mode; entering it, they stay laid out while they fade out
     // (marginsLeaving), as the column glides to its centred place.
     readonly property real readerSideInset: reading.width < 700 ? 24 : 48
-    readonly property real readerRightInset: Math.max(readerSideInset, footerRightInset)
+    // The text keeps clear of the chapter buttons at its edges, and of the
+    // footer's stacked columns.
+    readonly property real readerLeftInset: Math.max(readerSideInset, chapterNavReserve, footerSideInset)
+    readonly property real readerRightInset: Math.max(readerSideInset, marginRightInset, footerSideInset)
     // A comfortable measure: 66 zeros of the reader's text (CSS 66ch), so the
     // column follows the Text size; plus the verse-number gutter.
     readonly property real readerMeasure: {
         readerMetrics.font // A function call alone would not follow the font.
         return Math.round(TypeScale.measure * readerMetrics.advanceWidth("0"))
     }
-    readonly property real readerColumnWidth: Math.min(readerMeasure + verseGutter + 9, reading.width - readerSideInset - readerRightInset)
+    readonly property real readerColumnWidth: Math.min(readerMeasure + verseGutter + 9, reading.width - readerLeftInset - readerRightInset)
     readonly property real readerNaturalX: Math.min((reading.width - readerColumnWidth) / 2, reading.width - readerRightInset - readerColumnWidth)
     property bool marginsLeaving: false
     // The split the leaving margins keep (focus mode's layout has no
@@ -3628,10 +3631,11 @@ ApplicationWindow {
     readonly property real marginBraceWidth: 9 * readerScale
     readonly property real marginTextRight: marginSpace.columnX + readerColumnWidth - 9
     // Previous/next chapter buttons at the reader's outer edges, vertically
-    // centred in the viewport. The outline and margin notes keep clear of
-    // them; they hide where they would cover the text (narrow windows), and in
-    // focus mode until the pointer is over them (then, like the footer, their
-    // clicks wait 300 ms). Mouse only: h and l are the keys.
+    // centred in the viewport. The text, the outline, and margin notes keep
+    // clear of them at every width; each is gone where no chapter lies its way
+    // (the Bible's first and last), and both hide in focus mode until the
+    // pointer is over them (then, like the footer, their clicks wait 300 ms).
+    // Mouse only: h and l are the keys.
     readonly property real chapterNavSize: 40 * controlScale
     readonly property real chapterNavEdge: 6 * controlScale
     readonly property real chapterNavReserve: chapterNavEdge + chapterNavSize + 6 * controlScale
@@ -3639,16 +3643,6 @@ ApplicationWindow {
     // keep it), so the next-chapter button stays put as it comes and goes:
     // in focus mode, or in a chapter short enough not to scroll.
     readonly property real chapterNavScrollbar: readerScrollbar.width
-    readonly property bool chapterNavFits: bible.ready && marginSpace.columnX >= chapterNavReserve
-        && marginSpace.columnX + readerColumnWidth <= reading.width - chapterNavReserve - chapterNavScrollbar
-    readonly property var chapterBounds: {
-        const books = Array.from(bible.books)
-        if (!books.length) return { first: true, last: true }
-        const head = books[0], tail = books[books.length - 1]
-        const firstChapters = Array.from(head.chapterNumbers || []), lastChapters = Array.from(tail.chapterNumbers || [])
-        return { first: bible.book === head.id && bible.chapter === firstChapters[0],
-                 last: bible.book === tail.id && bible.chapter === lastChapters[lastChapters.length - 1] }
-    }
     // The chapters h / l open (across book boundaries), or null at the Bible's bounds.
     readonly property var chapterNeighbors: {
         const books = Array.from(bible.books)
@@ -3669,8 +3663,8 @@ ApplicationWindow {
     // the column stays put from chapter to chapter.
     readonly property var marginSpace: marginsLeaving && leavingSpace ? leavingSpace : Margins.space({
         width: reading.width, columnX: readerNaturalX, columnWidth: readerColumnWidth,
-        minLeft: readerSideInset, leftInset: Math.max(24 * readerScale, chapterNavReserve),
-        rightInset: Math.max(28 * readerScale, footerRightInset, marginRightInset),
+        minLeft: readerLeftInset, leftInset: Math.max(24 * readerScale, chapterNavReserve, footerSideInset),
+        rightInset: Math.max(28 * readerScale, footerSideInset, marginRightInset),
         wantNotes: marginsAllowed && marginNotesOn && !(marginOpen && notesDocked), connectorWidth: marginConnectorWidth,
         notesMin: 170 * readerScale, notesPreferred: marginNotesPreferred, notesMax: 330 * readerScale,
         wantOutline: marginsAllowed && outlineOn, outlineGap: 12 * readerScale,
@@ -7209,7 +7203,7 @@ ApplicationWindow {
                     if (app.readerKeys && event.key !== Qt.Key_Shift && event.key !== Qt.Key_Control && event.key !== Qt.Key_Alt) app.clearCount()
                 }
 
-                // Previous / next chapter at the outer edges (chapterNavFits).
+                // Previous / next chapter at the outer edges.
                 Repeater {
                     model: [{ id: "previousChapter", glyph: "chevron-left", name: "chapterPreviousButton", delta: -1 },
                             { id: "nextChapter", glyph: "chevron-right", name: "chapterNextButton", delta: 1 }]
@@ -7223,7 +7217,8 @@ ApplicationWindow {
                         height: Math.max(app.chapterNavSize * 3, 120 * app.controlScale)
                         x: before ? 0 : readerSurface.width - width - app.chapterNavScrollbar
                         y: (readerSurface.height - app.floatingSafety - height) / 2 + app.chapterNavShift
-                        visible: app.chapterNavFits && !app.findPromptOpen
+                        // Gone at the Bible's first and last chapters.
+                        visible: bible.ready && !!chapterButton.destination && !app.findPromptOpen
                         // Focus mode: hidden until the pointer is here.
                         readonly property bool revealed: !bible.focusMode || zone.containsMouse || chapterButton.hovered
                         onRevealedChanged: if (revealed && bible.focusMode) guard.restart()
@@ -7245,13 +7240,12 @@ ApplicationWindow {
                             anchors.verticalCenter: parent.verticalCenter
                             width: app.chapterNavSize
                             height: app.chapterNavSize
-                            readonly property bool atEnd: chapterNav.before ? app.chapterBounds.first : app.chapterBounds.last
-                            available: chapterNav.revealed && !atEnd && !bible.busy && !app.modalOpen
+                            available: chapterNav.revealed && !bible.busy && !app.modalOpen
                             opacity: chapterNav.revealed ? 1 : 0
-                            // The destination passage and its key; at the Bible's bounds, where it is.
+                            // The destination passage and its key.
                             readonly property var destination: chapterNav.before ? app.chapterNeighbors.previous : app.chapterNeighbors.next
-                            label: destination ? destination.title : chapterNav.before ? "First chapter" : "Last chapter"
-                            keys: destination ? app.keyText(chapterNav.modelData.id) : ""
+                            label: destination ? destination.title : ""
+                            keys: app.keyText(chapterNav.modelData.id)
                             onClicked: { app.chapterStep(chapterNav.modelData.delta); app.readerFocus() }
                             MouseArea {
                                 anchors.fill: parent
@@ -7360,7 +7354,7 @@ ApplicationWindow {
                     Column {
                         id: readerColumn
                         objectName: "readerColumn"
-                        // Centered, but clear of the footer's stacked right column;
+                        // Centered, but clear of the chapter buttons and the footer's stacked columns;
                         // margin notes may shift it left (app.marginSpace).
                         width: app.readerColumnWidth
                         x: app.columnTargetX + app.marginSlideOffset
@@ -8742,14 +8736,15 @@ ApplicationWindow {
         }
     }
 
-    // Footer: ? and mode on the left; search, passage, version, and layout in
-    // the center; Annotations, Study, History (while enabled), and Desk on the right
-    // (Notes is `w`). Buttons in a group sit edge to edge (no gaps). The center
-    // stays centered while it fits. When cramped, the right group stacks into a
-    // column at the bottom-right corner and the reader text keeps clear of it;
-    // the footer stays one row tall. More cramped hides the layout button;
-    // really cramped folds the right group into "…" and hides ?. The reader
-    // keeps the footer row inside floatingSafety.
+    // Footer: focus, Aa, the mode, and ? on the left; search, passage, and
+    // version in the center; Marks, See also, and Desk on the right (Notes is
+    // `w`). Buttons in a group sit edge to edge (no gaps). The center stays
+    // centered. When cramped, both side groups stack into columns rising from
+    // their bottom corners (the corner button stays where it was) and the
+    // reader text keeps clear of them; the footer stays one row tall. Really
+    // cramped, the columns fold: the right into "…", which lists the left's
+    // too, but for the mode. The reader keeps the footer row inside
+    // floatingSafety.
     // Focus mode keeps the footer but shows only the focus button. The pointer
     // on the footer reveals the rest at once, where they always sit (their
     // clicks wait 300 ms, so a click aimed at the focus button or the text is
@@ -8778,26 +8773,15 @@ ApplicationWindow {
     }
     function footerFocusChanged() { if (footerFocused) footerGuardTimer.stop() }
     readonly property real footerMargin: 16 * controlScale
-    // Clearance between reader text and the stacked right column.
+    // Clearance between reader text and a stacked column.
     readonly property real footerGap: 4 * controlScale
     readonly property real footerButton: 40 * controlScale
     readonly property real footerGroupGap: 24 * controlScale
     readonly property int footerRightCount: bible.ready ? 3 : 0
-    // The left group always has Aa and the mode (Keybindings before a version
-    // is installed). Keybindings, then focus, join it where the footer has room
-    // for them without changing any other fold, so a cramped footer sheds
-    // focus, then Keybindings (both have keys), before the right group stacks
-    // and folds. Focus mode always shows its button.
-    readonly property real footerLeftBase: bible.ready ? 2 * footerButton : footerButton
-    function footerLeftFits(extra) {
-        return bible.ready
-            && (footerCenterFull + 2 * Math.max(footerLeftBase + extra * footerButton, footerRightFull) + 2 * footerGroupGap <= footerAvailable
-                || footerCenterMin + 2 * (Math.max(footerLeftBase + extra * footerButton, footerRightCount ? footerButton : 0) + footerGroupGap) <= footerAvailable)
-    }
-    readonly property bool footerShowsHelp: !bible.ready || footerLeftFits(1)
-    readonly property bool footerFocusFits: footerLeftFits(2)
-    readonly property bool footerShowsFocus: bible.ready && (footerFocusFits || focusLayout)
-    readonly property real footerLeftFull: footerLeftBase + (bible.ready && footerShowsHelp ? footerButton : 0) + (footerShowsFocus ? footerButton : 0)
+    // The left group: focus, Aa, the mode, and Keybindings (Keybindings alone
+    // before a version is installed).
+    readonly property int footerLeftCount: bible.ready ? 4 : 1
+    readonly property real footerLeftFull: footerLeftCount * footerButton
     readonly property real footerRightFull: footerRightCount * footerButton
     // The folds read a long reference's width, not the passage shown, so
     // nothing in the footer or the reader moves as the passage's name
@@ -8808,18 +8792,23 @@ ApplicationWindow {
         + (bible.ready ? versionControl.implicitWidth : 0)
     readonly property real footerAvailable: stageWidth - 2 * footerMargin
     readonly property bool footerStacked: footerCenterFull + 2 * Math.max(footerLeftFull, footerRightFull) + 2 * footerGroupGap > footerAvailable
-    // With the right group stacked, the center keeps clear of the wider corner.
-    readonly property real footerSideReserve: Math.max(footerLeftFull, footerRightCount ? footerButton : 0) + footerGroupGap
+    // Stacked, each side keeps one button's width beside the center.
+    readonly property real footerSideReserve: footerButton + footerGroupGap
     readonly property real footerPassageMin: 96 * controlScale
-    // The passage elides first; the right group folds into "…" only when it
-    // would drop below footerPassageMin.
     readonly property real footerCenterMin: searchControl.implicitWidth + footerPassageMin + (bible.ready ? versionControl.implicitWidth : 0)
-    readonly property bool footerCollapsed: footerStacked && bible.ready && footerCenterMin + 2 * footerSideReserve > footerAvailable
-    // Narrower still, Aa goes into the "…" menu too, so the passage keeps its room.
-    readonly property bool footerShowsText: bible.ready && !(footerCollapsed && footerCenterMin + 2 * footerSideReserve > footerAvailable)
+    // The passage elides first; the columns fold only when it would drop
+    // below footerPassageMin between them, or where a window is too short
+    // for them under the chapter buttons (at their lowest, focus mode's).
+    readonly property bool footerCollapsed: footerStacked && bible.ready
+        && (footerCenterMin + 2 * footerSideReserve > footerAvailable
+            || height - footerMargin - footerLeftFull < (height + chapterNavSize) / 2 + footerGap)
+    // Folded, the left group keeps the mode (and, in focus mode, its button).
+    readonly property bool footerShowsHelp: !footerCollapsed
+    readonly property bool footerShowsText: bible.ready && !footerCollapsed
+    readonly property bool footerShowsFocus: bible.ready && (!footerCollapsed || focusLayout)
     readonly property real footerHeight: footerButton
-    // Room the reader text leaves at the right edge for the stacked column.
-    readonly property real footerRightInset: footerStacked && !footerCollapsed && footerRightCount && !focusLayout
+    // Room the reader text leaves at each edge for a stacked column.
+    readonly property real footerSideInset: footerStacked && !footerCollapsed && bible.ready && !focusLayout
         ? footerButton + footerMargin + 2 * footerGap : 0
     // The ribbon and its chapter ("Mark 5") after the passage, away from it, only where it fits
     // without folding anything else (r and the palette still reach it).
@@ -8828,7 +8817,9 @@ ApplicationWindow {
     function footerPanelEntries() {
         const ready = bible.ready && !bible.busy
         return [
+            footerShowsFocus ? null : { id: "focus", text: "Focus mode", shortcut: menuKey("focus"), enabled: ready, run: function() { app.runCommand("focus") } },
             footerShowsText ? null : { id: "text", text: "Text and layout (Aa)", enabled: ready, run: function() { app.toggleTextPopover() } },
+            footerShowsHelp ? null : { id: "help", text: "Keybindings", shortcut: menuKey("help"), enabled: ready, run: function() { app.runCommand("help") } },
             { id: "annotations", text: "Marks", shortcut: menuKey("annotations"), enabled: ready, run: function() { app.runCommand("annotations") } },
             { id: "notes", text: "Notes", shortcut: menuKey("notes"), enabled: ready, run: function() { app.toggleNotes() } },
             { id: "related", text: "See also", shortcut: menuKey("related"), enabled: ready && hasSelection, run: function() { app.runCommand("related") } },
@@ -8851,18 +8842,27 @@ ApplicationWindow {
         // The wheel scrolls the reader beneath.
         onWheel: function(wheel) { wheel.accepted = false }
     }
-    Row {
+    // Focus, text and layout (Aa), the mode, then Keybindings: one row, or a
+    // column when cramped, the first in the corner and the rest above it, so
+    // the corner button stays put (as the right group's does).
+    Item {
         id: leftActions
         objectName: "leftActions"
         anchors.left: parent.left
         anchors.bottom: parent.bottom
         anchors.margins: app.footerMargin
-        spacing: 0
         visible: !app.findPromptOpen
-        // Focus, text and layout (Aa), the mode, then Keybindings (which hides when cramped).
+        readonly property var shown: [app.footerShowsFocus, app.footerShowsText, bible.ready, app.footerShowsHelp]
+        // How many of the buttons before this one show: its place along the row, or up the column.
+        function place(slot) { return shown.slice(0, slot).filter(Boolean).length }
+        readonly property int count: place(shown.length)
+        width: app.footerButton * (app.footerStacked ? Math.min(1, count) : count)
+        height: app.footerButton * (app.footerStacked ? count : Math.min(1, count))
         FloatingButton {
             id: focusControl
             objectName: "focusControl"
+            x: app.footerStacked ? 0 : leftActions.place(0) * width
+            y: leftActions.height - (app.footerStacked ? leftActions.place(0) + 1 : 1) * height
             glyph: "focus"
             // The one footer button focus mode always shows.
             persistent: true
@@ -8876,6 +8876,8 @@ ApplicationWindow {
         FloatingButton {
             id: textControl
             objectName: "textControl"
+            x: app.footerStacked ? 0 : leftActions.place(1) * width
+            y: leftActions.height - (app.footerStacked ? leftActions.place(1) + 1 : 1) * height
             glyph: "text"
             selected: textPopover.visible
             visible: app.footerShowsText
@@ -8888,6 +8890,8 @@ ApplicationWindow {
         FloatingButton {
             id: modeControl
             objectName: "modeControl"
+            x: app.footerStacked ? 0 : leftActions.place(2) * width
+            y: leftActions.height - (app.footerStacked ? leftActions.place(2) + 1 : 1) * height
             glyph: app.charMode ? "characters" : app.verseMode ? "visual" : "normal"
             selected: app.verseMode || app.charMode
             visible: bible.ready
@@ -8904,6 +8908,8 @@ ApplicationWindow {
         }
         FloatingButton {
             objectName: "helpControl"
+            x: app.footerStacked ? 0 : leftActions.place(3) * width
+            y: leftActions.height - (app.footerStacked ? leftActions.place(3) + 1 : 1) * height
             glyph: "help"
             label: "Keybindings"
             keys: app.keyText("help")
@@ -9034,10 +9040,10 @@ ApplicationWindow {
     }
 
     // Aa: text size, line height, and layout at hand, docked above the left
-    // footer group. The keyboard stays in the reader (these all have keys),
-    // and it never covers the text: while it is open the reader's view ends
-    // above it (textPopoverReserve). Aa, esc, a click outside it, focus mode,
-    // or any panel or dialog closes it.
+    // footer group (beside it while it is a column). The keyboard stays in
+    // the reader (these all have keys), and it never covers the text: while
+    // it is open the reader's view ends above it (textPopoverReserve). Aa,
+    // esc, a click outside it, focus mode, or any panel or dialog closes it.
     function toggleTextPopover() {
         if (textPopover.visible) { textPopover.close(); return }
         if (modalOpen || !bible.ready) { rejected(); return }
@@ -9077,7 +9083,7 @@ ApplicationWindow {
         enter: null
         exit: null
         padding: 12 * app.scale
-        x: app.footerMargin
+        x: app.footerMargin + (leftActions.height > app.footerButton ? app.footerButton + 6 * app.scale : 0)
         y: app.height - app.footerMargin - app.footerButton - 6 * app.scale - height
         onAboutToHide: menuGhost.release(textPopover, textControl.mapToItem(null, textControl.width / 2, 0))
         background: Rectangle {
@@ -10936,11 +10942,12 @@ ApplicationWindow {
             }
         }
     }
-    // The selection mode, named above the footer's mode button.
+    // The selection mode, named above the footer's mode button (above the
+    // left group while it is a column).
     Rectangle {
         objectName: "modePill"
         visible: bible.ready && (app.verseMode || app.charMode) && !app.findPromptOpen && modeControl.visible
-        x: leftActions.x + modeControl.x + modeControl.width / 2 - width / 2
+        x: Math.max(leftActions.x, leftActions.x + modeControl.x + modeControl.width / 2 - width / 2)
         y: leftActions.y - height - 6 * app.controlScale
         width: modePillLabel.implicitWidth + 16 * app.scale
         height: modePillLabel.implicitHeight + 6 * app.scale
@@ -11016,7 +11023,7 @@ ApplicationWindow {
         anchors.horizontalCenterOffset: -app.chromeDock / 2
         anchors.bottom: parent.bottom
         anchors.bottomMargin: bible.focusMode ? 68 : Math.max(68, app.footerMargin + app.footerHeight + 12 * app.controlScale)
-        width: Math.min(toast.implicitWidth + 36, app.stageWidth - 2 * Math.max(24, app.footerRightInset))
+        width: Math.min(toast.implicitWidth + 36, app.stageWidth - 2 * Math.max(24, app.footerSideInset))
         height: toast.implicitHeight + 24
         radius: Math.min(desktop.cornerRadius, width / 2, height / 2)
         color: desktop.surface

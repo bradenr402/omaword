@@ -962,18 +962,16 @@ private slots:
         click(previous); QTRY_COMPARE(bible->chapter(), 2);
         click(previous); QTRY_COMPARE(bible->chapter(), 1);
         QCOMPARE(prop("jumpStack").toList(), stack); QCOMPARE(prop("jumpIndex").toInt(), at);
-        // Bible start and end: disabled.
         // Across books (the fixture has Genesis 1–2 and John 1–3).
         navigate("Genesis 2:1"); QTRY_COMPARE(bible->chapter(), 2);
         QTRY_VERIFY(next->property("tip").toString().startsWith("John 1 · l"));
         QVERIFY(previous->property("tip").toString().startsWith("Genesis 1 · h"));
         navigate("John 1:1"); QTRY_VERIFY(previous->property("tip").toString().startsWith("Genesis 2 · h"));
-        navigate("Genesis 1:1"); QTRY_VERIFY(!previous->isEnabled()); QVERIFY(next->isEnabled());
-        QCOMPARE(previous->property("tip").toString(), QString("First chapter"));
+        // The Bible's first and last chapters: no button where no chapter lies its way.
+        navigate("Genesis 1:1"); QTRY_VERIFY(!previous->isVisible()); QVERIFY(next->isVisible() && next->isEnabled());
         QVERIFY(next->property("tip").toString().startsWith("Genesis 2 · l"));
-        click(previous); QCOMPARE(bible->book(), 1); QCOMPARE(bible->chapter(), 1);
-        navigate("John 3:1"); QTRY_VERIFY(!next->isEnabled()); QVERIFY(previous->isEnabled());
-        QCOMPARE(next->property("tip").toString(), QString("Last chapter"));
+        navigate("John 3:1"); QTRY_VERIFY(!next->isVisible()); QVERIFY(previous->isVisible() && previous->isEnabled());
+        QVERIFY(previous->property("tip").toString().startsWith("John 2 · h"));
         // Keyboard: never tab stops (h / l are the keys).
         call("readerFocus");
         for (int i = 0; i < 40; ++i) { key(Qt::Key_Tab); QVERIFY(focusName() != "chapterPreviousButton" && focusName() != "chapterNextButton"); }
@@ -997,10 +995,16 @@ private slots:
         QTest::qWait(350); click(previous); QTRY_COMPARE(bible->chapter(), chapter - 1);
         QTest::mouseMove(window, QPoint(700, 300)); QTRY_COMPARE(previous->opacity(), 0.0);
         key(Qt::Key_F); QVERIFY(!bible->focusMode());
-        // Narrow windows: hidden rather than over the text.
-        window->resize(700, 820); QTRY_COMPARE(window->width(), 700);
-        QTRY_VERIFY(!previous->isVisible()); QVERIFY(!next->isVisible());
-        shot("chapter-buttons-narrow");
+        // Narrow windows: still there, the text keeping clear of them.
+        window->setMinimumWidth(320);
+        for (const int width : {700, 480}) {
+            window->resize(width, 820); QTRY_COMPARE(item("readerSurface")->width(), double(width));
+            QTRY_VERIFY(previous->isVisible() && next->isVisible());
+            QTRY_VERIFY(rect(previous).right() <= rect(item("readerColumn")).left());
+            QVERIFY(rect(next).left() >= rect(item("readerColumn")).right());
+            QVERIFY(rect(previous).left() >= 0); QVERIFY(rect(next).right() <= width);
+            shot(QString("chapter-buttons-%1").arg(width));
+        }
         window->resize(1200, 820);
     }
     // Highlights look like a highlighter pen: translucent ink bands about the
@@ -1115,7 +1119,7 @@ private slots:
         click(item("focusControl")); QVERIFY(!bible->focusMode()); QVERIFY(readerFocused());
         // A cramped footer keeps its folds: the focus button shows only in focus mode there.
         desktop->setProperty("textScale", 1.8); window->resize(640, 480); QTRY_COMPARE(window->width(), 640);
-        QTRY_VERIFY(!item("focusControl")->isVisible()); QVERIFY(item("savedControl")->isVisible());
+        QTRY_VERIFY(!item("focusControl")->isVisible()); QVERIFY(item("footerMore")->isVisible());
         key(Qt::Key_F); QVERIFY(bible->focusMode()); QTRY_VERIFY(item("focusControl")->isVisible());
         key(Qt::Key_F); QVERIFY(!bible->focusMode()); QTRY_VERIFY(!item("focusControl")->isVisible());
     }
