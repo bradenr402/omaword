@@ -80,6 +80,22 @@ QString reference(int book, const QString &name, int chapter, int start, int end
     return result;
 }
 
+QString description(const QString &name, const QString &title)
+{
+    QStringList words = title.simplified().split(' ', Qt::SkipEmptyParts);
+    if (words.size() < name.simplified().split(' ', Qt::SkipEmptyParts).size() + 2) return {};
+    const QString text = words.join(' ');
+    if (text != text.toUpper() || text == text.toLower()) return text;
+    static const QStringList small{"a", "an", "and", "by", "for", "from", "in", "of", "or", "the", "to"};
+    static const QRegularExpression edges(QStringLiteral("^\\W+|\\W+$"), QRegularExpression::UseUnicodePropertiesOption);
+    for (int i = 0; i < words.size(); ++i) {
+        words[i] = words[i].toLower();
+        if (i && small.contains(QString(words[i]).remove(edges))) continue;
+        for (auto &letter : words[i]) if (letter.isLetter()) { letter = letter.toUpper(); break; }
+    }
+    return words.join(' ');
+}
+
 int bookId(QString name)
 {
     name = name.toLower().trimmed();

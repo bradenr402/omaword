@@ -338,6 +338,35 @@ private slots:
             links << row.toMap()["reference"].toString();
         QCOMPARE(links,(QStringList{"Jude 3–5","Jude 7","Jude 1"}));
     }
+    // A book's "title" is its version's own description of it, where it has
+    // one: never one that only names the book again, and never made up.
+    void bookTitlesAreTheVersionsOwnDescriptions() {
+        const auto path = session->filePath("titled.json");
+        const auto book = [](const char *code, int order, const char *name, const QString &title) {
+            auto entry = AoFixture::book(code, order, {AoFixture::chapter(1, {AoFixture::verse(1, {"Original words."}), AoFixture::verse(2, {"More of them."})})}, name);
+            if (!title.isNull()) entry["title"] = title;
+            return entry;
+        };
+        QVERIFY(AoFixture::write(path, AoFixture::complete("engtit", {book("GEN", 1, "Genesis", "The First Book of Moses, called Genesis"),
+            book("PSA", 2, "Psalms", "Psalm"), book("PRO", 3, "Proverbs", "The Proverbs"), book("MAT", 4, "Matthew", "Matthew"),
+            book("JHN", 5, "John", "THE GOSPEL ACCORDING TO ST. JOHN"), book("ACT", 6, "Acts", QString())}, "Titled")));
+        install(path);
+        QMap<QString, QString> titles;
+        for (const auto &row : bible->books()) titles.insert(row.toMap()["code"].toString(), row.toMap()["title"].toString());
+        QCOMPARE(titles.value("GEN"), QString("The First Book of Moses, called Genesis"));
+        // The source's capitals read as a title.
+        QCOMPARE(titles.value("JHN"), QString("The Gospel According to St. John"));
+        for (const auto code : {"PSA", "PRO", "MAT", "ACT"}) QVERIFY2(titles.contains(code) && titles.value(code).isEmpty(), code);
+        QCOMPARE(BibleBooks::description("Sirach", "THE WISDOM OF JESUS THE SON OF SIRACH, OR ECCLESIASTICUS"), QString("The Wisdom of Jesus the Son of Sirach, or Ecclesiasticus"));
+        QCOMPARE(BibleBooks::description("1. Mose", "Das 1. Buch Mose (Genesis)"), QString("Das 1. Buch Mose (Genesis)"));
+        QCOMPARE(BibleBooks::description("Song of Solomon", "The Song of Solomon"), QString());
+        QCOMPARE(BibleBooks::description("1 Crónicas", "Crónicas"), QString());
+        // A version installed before titles were kept has none.
+        const auto plain = session->filePath("untitled.json");
+        QVERIFY(AoFixture::write(plain, AoFixture::complete("engunt", {book("JHN", 1, "John", QString())}, "Untitled")));
+        install(plain); QCOMPARE(bible->versionId(), QString("engunt"));
+        QCOMPARE(bible->books().first().toMap()["title"].toString(), QString());
+    }
     // A verse a version joined to another (a retelling's verse told after a
     // later one): looking it up reads the verse holding it, and says so.
     void joinedVerseLookups() {

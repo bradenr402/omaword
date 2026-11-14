@@ -38,6 +38,32 @@ private slots:
         }
         QSqlDatabase::removeDatabase("ao-empty");
     }
+    // The source's own titles of its books are kept where they differ from
+    // the names (metadata book_titles, by code); a source without any writes none.
+    void bookTitlesAreKeptByCode() {
+        const auto metadata = [&](const QString &name, const QJsonArray &books) -> QVariant {
+            const auto source = directory.filePath(name + ".json"), target = directory.filePath(name + ".sqlite");
+            if (!AoFixture::write(source, AoFixture::complete("eng_tit", books))) return "write";
+            const auto result = AoImporter::importFile(source, target); if (!result.ok) return result.error;
+            QString error; if (!AoImporter::validateDatabase(target, &error)) return error;
+            QVariant value;
+            {
+                auto db = QSqlDatabase::addDatabase("QSQLITE", "ao-titles"); db.setDatabaseName(target);
+                QSqlQuery q(db);
+                if (db.open() && q.exec("SELECT value FROM metadata WHERE key='book_titles'") && q.next()) value = q.value(0);
+            }
+            QSqlDatabase::removeDatabase("ao-titles");
+            return value;
+        };
+        const auto book = [](const char *code, int order, const QString &title) {
+            auto entry = AoFixture::book(code, order, {AoFixture::chapter(1, {AoFixture::verse(1, {"Original words."})})});
+            if (!title.isNull()) entry["title"] = title;
+            return entry;
+        };
+        QCOMPARE(metadata("titled", {book("GEN", 1, "Genesis"), book("PSA", 2, "Psalm"), book("JHN", 3, "  THE GOSPEL  ACCORDING TO ST. JOHN "), book("ACT", 4, QString())}).toString(),
+                 QString("{\"JHN\":\"THE GOSPEL ACCORDING TO ST. JOHN\",\"PSA\":\"Psalm\"}"));
+        QVERIFY(metadata("untitled", {book("GEN", 1, "Genesis"), book("ACT", 2, QString())}).isNull());
+    }
     // A verse number that does not increase continues the verse before it, in
     // reading order: Brenton repeats a split verse's number, Onkelos numbers a
     // second half 0, a retelling reorders verses.

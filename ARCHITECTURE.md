@@ -60,6 +60,11 @@ user's real data for development or tests.
   `notes`, `words_of_jesus`, `indents`, and from schema 8 `continued`. Note
   offsets and text spans are UTF-16 into plain verse text. `source_keys` records
   omitted verses too.
+- `metadata`'s optional `book_titles` (a JSON object by book code, written
+  where a source's book titles differ from its names; no schema change) feeds
+  chapter headers through `BibleBooks::description`, which keeps only titles
+  that describe a book. Versions imported before it have none until imported
+  again.
 - Re-download is explicit in Versions. Never silently rewrite a text generation.
 - Backup 7 includes installed versions' annotations, tag assignments, reading
   places, used tag definitions, and `deskPage`. It excludes Bible text,

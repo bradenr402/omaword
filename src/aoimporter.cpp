@@ -329,6 +329,8 @@ Result importFile(const QString &path, const QString &target, const std::shared_
             std::sort(books.begin(), books.end(), [](const QVariant &a, const QVariant &b) { return a.toMap().value(QStringLiteral("order")).toInt() < b.toMap().value(QStringLiteral("order")).toInt(); });
             int ordinal = 0, noteCount = 0, words = 0, canonicalBooks = 0, canonicalChapters = 0, canonicalVerses = 0;
             bool joined = false;
+            // The source's own titles of its books, where they differ from the names (by code).
+            QJsonObject titles;
             for (const auto &value : books) {
                 const auto book = QJsonObject::fromVariantMap(value.toMap());
                 const auto code = string(book.value(QStringLiteral("id")));
@@ -341,6 +343,8 @@ Result importFile(const QString &path, const QString &target, const std::shared_
                 QStringList aliases = {code, name, book.value(QStringLiteral("commonName")).toString(), book.value(QStringLiteral("title")).toString(), QString::fromUtf8(BibleBooks::canon()[id - 1].name)};
                 aliases.append(QString::fromLatin1(BibleBooks::canon()[id - 1].aliases).split(' ', Qt::SkipEmptyParts));
                 for (const auto &alias : aliases) if (!alias.isEmpty()) insert(db, QStringLiteral("INSERT OR IGNORE INTO book_aliases VALUES(?,?)"), {id, alias});
+                const auto title = book.value(QStringLiteral("title")).toString().simplified();
+                if (!title.isEmpty() && title != name && title.size() <= 512) titles.insert(code, title);
                 const auto chapters = array(book.value(QStringLiteral("chapters")), 999);
                 if (chapters.isEmpty() || integer(book.value(QStringLiteral("numberOfChapters")), 1, 999) != chapters.size()) fail(QStringLiteral("AO book chapter count mismatch."));
                 int previousChapter = 0, bookVerses = 0;
@@ -467,6 +471,7 @@ Result importFile(const QString &path, const QString &target, const std::shared_
                 {QStringLiteral("note_count"), QString::number(noteCount)}, {QStringLiteral("words_of_jesus"), QString::number(words)},
                 {QStringLiteral("source_fingerprint"), QString::fromLatin1(input.fingerprint)},
                 {QStringLiteral("ao_translation"), QString::fromUtf8(QJsonDocument(t).toJson(QJsonDocument::Compact))}};
+            if (!titles.isEmpty()) metadata.insert(QStringLiteral("book_titles"), QString::fromUtf8(QJsonDocument(titles).toJson(QJsonDocument::Compact)));
             for (auto it = metadata.cbegin(); it != metadata.cend(); ++it) insert(db, QStringLiteral("INSERT INTO metadata VALUES(?,?)"), {it.key(), it.value()});
             insert(db, QStringLiteral("INSERT INTO metadata VALUES('content_digest',?)"), {digest(db,joined)});
             exec(q, QStringLiteral("COMMIT")); validate(db);

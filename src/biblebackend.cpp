@@ -2358,9 +2358,12 @@ bool BibleBackend::changeVersion(const QString &id, const QString &importPath,
         }
         if (text.lastError().isValid() || m_keys.size() < 2) return setError("Cannot read complete Bible verse keys.");
         if (!text.exec("SELECT id,code,name,abbreviation FROM books ORDER BY ordinal")) return setError("Cannot read Bible books.");
+        // A book's "title": the version's own description of it, where it has one (BibleBooks::description).
+        const auto titles = QJsonDocument::fromJson(metadata["book_titles"].toString().toUtf8()).object();
         while (text.next()) {
             const int b = text.value(0).toInt();
             m_books.append(QVariantMap{{"id",b},{"code",text.value(1)},{"name",text.value(2)},
+                {"title",BibleBooks::description(text.value(2).toString(),titles.value(text.value(1).toString()).toString())},
                 {"abbreviation",text.value(3)},{"chapters",m_chapters.value(b).size()},{"chapterNumbers",m_chapters.value(b)}});
             for (int column = 1; column <= 3; ++column) {
                 const auto alias = aliasKey(text.value(column).toString());
