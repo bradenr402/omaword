@@ -3052,6 +3052,8 @@ ApplicationWindow {
     function tint(color, alpha) { return Qt.rgba(color.r, color.g, color.b, alpha) }
     // The bar beside a block quote in Markdown previews (QuoteBars).
     readonly property color quoteBarColor: tint(desktop.muted, 0.55)
+    // What code stands on, in a preview and as it is written.
+    readonly property color codeFill: tint(desktop.foreground, 0.09)
     // Words of Jesus: the importer marks \wj as <span class="wj">. Coloring only
     // swaps that span's style, so glyphs, layout, offsets, and copy never change.
     readonly property string wordsOfJesusColor: bible.wordsOfJesus ? String(desktop.color1) : ""
@@ -8314,7 +8316,7 @@ ApplicationWindow {
                                 background: Item {}
                                 onLinkActivated: function(link) { app.activateNoteLink(link) }
                                 Accessible.name: "Note preview"
-                                QuoteBars { objectName: "noteQuoteBars"; target: notePreviewText; color: app.quoteBarColor; linkColor: desktop.accent; uiScale: app.scale }
+                                QuoteBars { objectName: "noteQuoteBars"; target: notePreviewText; color: app.quoteBarColor; linkColor: desktop.accent; codeFill: app.codeFill; uiScale: app.scale }
                             }
                         }
                         Label {
@@ -8621,7 +8623,7 @@ ApplicationWindow {
                                 background: Item {}
                                 onLinkActivated: function(link) { app.activateNoteLink(link) }
                                 Accessible.name: "Desk preview"
-                                QuoteBars { objectName: "deskQuoteBars"; target: deskPreviewText; color: app.quoteBarColor; linkColor: desktop.accent; uiScale: app.scale }
+                                QuoteBars { objectName: "deskQuoteBars"; target: deskPreviewText; color: app.quoteBarColor; linkColor: desktop.accent; codeFill: app.codeFill; uiScale: app.scale }
                             }
                         }
                         // The empty page, written on or previewed: what goes on it.

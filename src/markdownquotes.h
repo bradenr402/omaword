@@ -26,7 +26,9 @@ class QTextDocument;
 // (Main.previewMarkdown) marks them with zero-width spaces (U+200B): one
 // opening a quote's first block, one closing a block whose paragraph goes
 // on in the next. They are read into each block's user state and removed.
-// Links take `linkColor` (the theme's), not the palette's Qt gives them.
+// Links take `linkColor` (the theme's), not the palette's Qt gives them, and
+// inline code stands on `codeFill` (Qt's import only sets it in the system's
+// fixed-width face, which is no different where the text is in one).
 class MarkdownQuotes : public QObject
 {
     Q_OBJECT
@@ -35,6 +37,7 @@ class MarkdownQuotes : public QObject
     Q_PROPERTY(qreal listIndent READ listIndent WRITE setListIndent NOTIFY listIndentChanged)
     Q_PROPERTY(qreal gap READ gap WRITE setGap NOTIFY gapChanged)
     Q_PROPERTY(QColor linkColor READ linkColor WRITE setLinkColor NOTIFY linkColorChanged)
+    Q_PROPERTY(QColor codeFill READ codeFill WRITE setCodeFill NOTIFY codeFillChanged)
     Q_PROPERTY(QVariantList bars READ bars NOTIFY barsChanged)
 public:
     explicit MarkdownQuotes(QObject *parent = nullptr);
@@ -48,6 +51,8 @@ public:
     void setGap(qreal gap);
     QColor linkColor() const { return m_linkColor; }
     void setLinkColor(const QColor &color);
+    QColor codeFill() const { return m_codeFill; }
+    void setCodeFill(const QColor &color);
     QVariantList bars() const { return m_bars; }
 signals:
     void documentChanged();
@@ -55,10 +60,12 @@ signals:
     void listIndentChanged();
     void gapChanged();
     void linkColorChanged();
+    void codeFillChanged();
     void barsChanged();
 private:
     void narrow();
     void colorLinks(QTextCursor &cursor);
+    void fillCode(QTextCursor &cursor);
     void measure();
     // The room a list's markers take before its text: the widest one and a space.
     static qreal markerRoom(const class QTextList *list);
@@ -68,6 +75,7 @@ private:
     qreal m_listIndent = 24;
     qreal m_gap = 9;
     QColor m_linkColor;
+    QColor m_codeFill;
     bool m_narrowing = false;
     QVariantList m_bars;
     // Coalesces layout changes into one measurement per event loop pass.

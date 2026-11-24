@@ -79,6 +79,14 @@ void MarkdownQuotes::setLinkColor(const QColor &color)
     emit linkColorChanged();
 }
 
+void MarkdownQuotes::setCodeFill(const QColor &color)
+{
+    if (color == m_codeFill) return;
+    m_codeFill = color;
+    narrow();
+    emit codeFillChanged();
+}
+
 void MarkdownQuotes::setListIndent(qreal indent)
 {
     if (qFuzzyCompare(indent, m_listIndent)) return;
@@ -157,6 +165,7 @@ void MarkdownQuotes::narrow()
     QTextCursor cursor(m_document);
     cursor.beginEditBlock();
     colorLinks(cursor);
+    fillCode(cursor);
     const QChar marker(0x200b);
     QTextBlock previous;
     // How much further in each list stands than its levels' indent, its
@@ -295,6 +304,26 @@ void MarkdownQuotes::colorLinks(QTextCursor &cursor)
         cursor.setPosition(fragment.position());
         cursor.setPosition(fragment.position() + fragment.length(), QTextCursor::KeepAnchor);
         cursor.mergeCharFormat(ink);
+    }
+}
+
+void MarkdownQuotes::fillCode(QTextCursor &cursor)
+{
+    if (!m_codeFill.isValid()) return;
+    // Inline code only: a code block is a block of its own already.
+    QList<QTextFragment> spans;
+    for (auto block = m_document->begin(); block.isValid(); block = block.next()) {
+        if (kind(block) == Code) continue;
+        for (auto it = block.begin(); !it.atEnd(); ++it)
+            if (it.fragment().isValid() && it.fragment().charFormat().fontFixedPitch()
+                && it.fragment().charFormat().background().color() != m_codeFill) spans.append(it.fragment());
+    }
+    for (const auto &fragment : spans) {
+        QTextCharFormat fill;
+        fill.setBackground(m_codeFill);
+        cursor.setPosition(fragment.position());
+        cursor.setPosition(fragment.position() + fragment.length(), QTextCursor::KeepAnchor);
+        cursor.mergeCharFormat(fill);
     }
 }
 
