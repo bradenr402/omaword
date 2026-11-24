@@ -69,24 +69,39 @@ void MarkdownHighlighter::setLinks(const QVariantList &links)
     emit linksChanged();
 }
 
-bool MarkdownHighlighter::tidy()
+int MarkdownHighlighter::tidy(int caret)
 {
     QTextDocument *page = document();
-    if (!page) return false;
+    if (!page) return -1;
     const QString before = page->toPlainText(), after = MarkdownTidy::tidy(before);
-    if (after == before) return false;
-    // Only what differs is replaced, so the caret keeps its place outside it.
+    if (after == before) return -1;
+    // Only what differs is replaced.
     const int shorter = std::min(before.size(), after.size());
     int same = 0, tail = 0;
     while (same < shorter && before.at(same) == after.at(same)) ++same;
     while (tail < shorter - same && before.at(before.size() - 1 - tail) == after.at(after.size() - 1 - tail)) ++tail;
+    // The caret goes where its place in the text went: found by a mark set
+    // there and tidied with the text, or, where the mark changed how the
+    // text was written, by how far it stood from the text's ends.
+    caret = std::clamp(caret, 0, int(before.size()));
+    const QChar mark(0xE001);
+    int moved = MarkdownTidy::tidy(before.left(caret) + mark + before.mid(caret)).indexOf(mark);
+    if (moved < 0 || moved > after.size() || before.contains(mark)) moved = caret <= same ? caret : caret >= before.size() - tail ? after.size() - (before.size() - caret)
+        : std::min<int>(caret, after.size() - tail);
     QTextCursor cursor(page);
     cursor.beginEditBlock();
     cursor.setPosition(same);
     cursor.setPosition(before.size() - tail, QTextCursor::KeepAnchor);
     cursor.insertText(after.mid(same, after.size() - same - tail));
     cursor.endEditBlock();
-    return true;
+    m_tidyRevision = page->revision();
+    m_tidyCaret = caret;
+    return std::clamp(moved, 0, int(after.size()));
+}
+
+int MarkdownHighlighter::caretBeforeTidy() const
+{
+    return document() && document()->revision() == m_tidyRevision ? m_tidyCaret : -1;
 }
 
 // A format laid over what the line already has: a heading stays bold under

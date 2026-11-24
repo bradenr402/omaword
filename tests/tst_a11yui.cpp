@@ -668,38 +668,57 @@ private slots:
         key(Qt::Key_Tab); QTRY_VERIFY(panelOpened("related"));
         QCOMPARE(bible->noteText(), note + "!");
     }
-    // Clean up formatting sets Markdown evenly and keeps what it means.
-    void tidyingMarkdownSetsItEvenly() {
-        const QString typed = "#  Title ##\nText under title.   \n\n\n* one\n*   two\n+ three\n1) first\n1) second\n   * nested\nAnother paragraph  \nwith a break\n***\n"
-            ">quoted\n> second\n>> deep\n\nSetext\n======\n| a | bb |\n|---|:-:|\n| long cell | c |\n```\n  raw   \n\n\n* x\n```\nafter\n- [X] done\n-   [ ] open\n\n\n";
-        const QString even = "# Title\n\nText under title.\n\n- one\n- two\n- three\n1) first\n2) second\n   - nested\nAnother paragraph  \nwith a break\n\n---\n\n"
-            "> quoted\n> second\n> > deep\n\n# Setext\n\n| a         | bb  |\n| --------- | :-: |\n| long cell | c   |\n\n```\n  raw   \n\n\n* x\n```\n\nafter\n- [x] done\n- [ ] open\n";
-        QCOMPARE(MarkdownTidy::tidy(typed), even);
-        // What is even stays as it is, and so does what only looks like a mark.
-        QCOMPARE(MarkdownTidy::tidy(even), even);
-        for (const QString kept : {"#hashtag and *emphasis* here", "**Bold** opens the line", "    indented code  *\n    * stays", "Title\nof two lines\n---",
-                                   "1986. A year\n\ntext\n\n5. five", "- item\n\n  more of it\n- next", "> quote  \n> — John 3:16"})
-            QCOMPARE(MarkdownTidy::tidy(kept), kept);
-        QCOMPARE(MarkdownTidy::tidy("Under\n---\ntext"), QString("## Under\n\ntext"));
-        QCOMPARE(MarkdownTidy::tidy("a | b\n---"), QString("## a | b"));
-        QCOMPARE(MarkdownTidy::tidy("\n\n"), QString());
-        QCOMPARE(MarkdownTidy::tidy("a\r\n\r\n\r\nb"), QString("a\n\nb"));
-        QCOMPARE(MarkdownTidy::tidy("3. c\n3. d\n7. e"), QString("3. c\n4. d\n5. e"));
-        QCOMPARE(MarkdownTidy::tidy("```\nnever closed  \n\n* x"), QString("```\nnever closed  \n\n* x"));
+    // Clean up formatting writes Markdown as Prettier does: the fixture is a
+    // page of everything Markdown has, and what `prettier --parser markdown`
+    // (3.9) made of it.
+    void tidyingMarkdownWritesWhatPrettierWrites() {
+        const auto read = [](const QString &name) {
+            QFile file(QFINDTESTDATA("data/" + name));
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+        };
+        const QString typed = read("markdown-example.md"), written = read("markdown-formatted.md");
+        QVERIFY(typed.size() > 3000 && written.size() > 3000);
+        const QStringList got = MarkdownTidy::tidy(typed).split('\n'), want = written.split('\n');
+        for (int i = 0; i < std::min(got.size(), want.size()); ++i) QVERIFY2(got.at(i) == want.at(i), qPrintable(QString("line %1: \"%2\", not \"%3\"").arg(i + 1).arg(got.at(i), want.at(i))));
+        QCOMPARE(got.size(), want.size());
+        // What is written so stays so.
+        QCOMPARE(MarkdownTidy::tidy(written), written);
+        // The rules a note meets most: a blank line between blocks, lists kept tight or loose as typed,
+        // "_" for emphasis and "**" for strong, "1." for numbers, and one line end at the page's end.
+        QCOMPARE(MarkdownTidy::tidy("#  Title ##\ntext\n* one\n*   two\n> quote\nlast"), QString("# Title\n\ntext\n\n- one\n- two\n\n> quote\n> last\n"));
+        QCOMPARE(MarkdownTidy::tidy("*it* __bold__ ***both*** ___both___ un*real*ly snake_case"), QString("_it_ **bold** _**both**_ _**both**_ un*real*ly snake_case\n"));
+        QCOMPARE(MarkdownTidy::tidy("1) one\n2) two\n\n\n\nend\n\n\n"), QString("1. one\n2. two\n\nend\n"));
+        QCOMPARE(MarkdownTidy::tidy("2. two\n   still two\n3. three"), QString("2. two\n   still two\n3. three\n"));
+        QCOMPARE(MarkdownTidy::tidy("- a\n\n- b\n- c"), QString("- a\n\n- b\n- c\n"));
+        QCOMPARE(MarkdownTidy::tidy("- a\n+ b"), QString("- a\n\n* b\n"));
+        QCOMPARE(MarkdownTidy::tidy("1. a\n1. b\n1. c"), QString("1. a\n1. b\n1. c\n"));
+        QCOMPARE(MarkdownTidy::tidy("3. a\n3. b\n7. c"), QString("3. a\n4. b\n5. c\n"));
+        QCOMPARE(MarkdownTidy::tidy("a  \nb\\\nc   "), QString("a  \nb\\\nc\n"));
+        QCOMPARE(MarkdownTidy::tidy("| a | b |\n|-|:-:|\n| long | c |"), QString("| a    |  b  |\n| ---- | :-: |\n| long |  c  |\n"));
+        QCOMPARE(MarkdownTidy::tidy("```\n  as   typed\n\n\n* x\n```"), QString("```\n  as   typed\n\n\n* x\n```\n"));
+        QCOMPARE(MarkdownTidy::tidy("a\r\n\r\n\r\nb"), QString("a\n\nb\n"));
+        QCOMPARE(MarkdownTidy::tidy(""), QString()); QCOMPARE(MarkdownTidy::tidy("\n \n"), QString());
+        // Nothing typed is lost to it, however it is marked up.
+        for (const QString odd : {"*_*_ **", "> - 1. > #", "[a](b", "``` \n", "| |\n|-|", "- \n\n  x", "\t\t- a\n\t- b", "<div>\n<", "[^x]:\n[^y]: [z]: /u"}) {
+            const QString once = MarkdownTidy::tidy(odd);
+            QCOMPARE(MarkdownTidy::tidy(once), once);
+            for (const QChar c : odd) if (c.isLetterOrNumber()) QVERIFY2(once.contains(c), qPrintable(odd));
+        }
     }
     // alt f, Commands, and the editor's menu clean up a note's or the Desk's
-    // formatting as one step to undo.
+    // formatting as one step to undo, the caret keeping its place.
     void cleanUpFormattingInANoteAndOnTheDesk() {
         navigate("John 3:16"); key(Qt::Key_W); QTRY_VERIFY(item("noteEditor")->hasActiveFocus());
-        const QString typed = "#  Head\n* one\n*  two\n\n\n\nlast", even = "# Head\n\n- one\n- two\n\nlast";
-        item("noteEditor")->setProperty("text", typed); item("noteEditor")->setProperty("cursorPosition", typed.size());
-        // Keyboard: alt f, the caret kept at the end; the note is saved.
+        const QString typed = "#  Head\n* one\n*  two\n\n\n\nlast", even = "# Head\n\n- one\n- two\n\nlast\n";
+        item("noteEditor")->setProperty("text", typed); item("noteEditor")->setProperty("cursorPosition", typed.indexOf("two"));
+        // Keyboard: alt f; the caret stays before the word it stood before, and the note is saved.
         key(Qt::Key_F, Qt::AltModifier);
         QTRY_COMPARE(item("noteEditor")->property("text").toString(), even);
         QCOMPARE(toast(), QString("Formatting cleaned up")); QCOMPARE(bible->noteText(), even);
-        QCOMPARE(item("noteEditor")->property("cursorPosition").toInt(), int(even.size())); QVERIFY(item("noteEditor")->hasActiveFocus());
-        // One ctrl z brings back what was typed; even text has nothing to clean up.
+        QCOMPARE(item("noteEditor")->property("cursorPosition").toInt(), int(even.indexOf("two"))); QVERIFY(item("noteEditor")->hasActiveFocus());
+        // One ctrl z brings back what was typed, the caret where it was; even text has nothing to clean up.
         key(Qt::Key_Z, Qt::ControlModifier); QCOMPARE(item("noteEditor")->property("text").toString(), typed);
+        QCOMPARE(item("noteEditor")->property("cursorPosition").toInt(), int(typed.indexOf("two")));
         key(Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier); QCOMPARE(item("noteEditor")->property("text").toString(), even);
         key(Qt::Key_F, Qt::AltModifier); QTRY_COMPARE(toast(), QString("Nothing to clean up"));
         QCOMPARE(item("noteEditor")->property("text").toString(), even);
@@ -713,7 +732,7 @@ private slots:
         key(Qt::Key_V, Qt::AltModifier); QTRY_VERIFY(item("notePreview")->hasActiveFocus());
         key(Qt::Key_F, Qt::AltModifier); QTRY_COMPARE(bible->noteText(), even); QVERIFY(prop("notePreview").toBool());
         closeMargin();
-        // The Desk, from Commands; a passage the app quoted there is even already.
+        // The Desk, from Commands; a passage the app quoted there is written so already.
         key(Qt::Key_D); run("desk"); QTRY_VERIFY(panelOpened("desk")); QTRY_VERIFY(item("deskEditor")->hasActiveFocus());
         const QString quoted = bible->deskPage(); QVERIFY(quoted.startsWith("> "));
         key(Qt::Key_F, Qt::AltModifier); QTRY_COMPARE(toast(), QString("Nothing to clean up")); QCOMPARE(bible->deskPage(), quoted);
@@ -721,7 +740,7 @@ private slots:
         key(Qt::Key_Space, Qt::ControlModifier); QTRY_VERIFY(opened("passagePalette")); type("clean up");
         QTRY_COMPARE(item("paletteResults")->property("count").toInt(), 1);
         key(Qt::Key_Return); QTRY_VERIFY(!shown("passagePalette"));
-        QTRY_COMPARE(bible->deskPage(), quoted + "\n- more");
+        QTRY_COMPARE(bible->deskPage(), quoted + "\n- more\n");
         click(item("deskEditor"), Qt::RightButton); QTRY_VERIFY(menu()->property("opened").toBool());
         QVERIFY(menuIds().contains("tidy")); key(Qt::Key_Escape); QTRY_VERIFY(!menu()->property("visible").toBool());
         closeMargin();

@@ -44,9 +44,13 @@ public:
     void setCodeFill(const QColor &color) { setInk(m_codeFill, color); }
     QVariantList links() const { return m_links; }
     void setLinks(const QVariantList &links);
-    // The document's Markdown set evenly (MarkdownTidy), as one step to undo;
-    // false where it was even already.
-    Q_INVOKABLE bool tidy();
+    // The document's Markdown written as Prettier writes it (MarkdownTidy),
+    // as one step to undo: where the caret at `caret` stands afterwards, or
+    // -1 where nothing changed.
+    Q_INVOKABLE int tidy(int caret);
+    // Where the caret stood before tidy, while undoing would undo it (else -1):
+    // Qt's undo leaves the caret at the change's start, the page's top.
+    Q_INVOKABLE int caretBeforeTidy() const;
 signals:
     void textDocumentChanged();
     void inkChanged();
@@ -66,5 +70,6 @@ private:
     // loop, once: painting it tells the editor its text changed, which read
     // inside the binding that set them is a binding loop.
     QTimer m_repaint;
+    int m_tidyRevision = -1, m_tidyCaret = -1;
     QTextCharFormat m_markup, m_address, m_strong, m_emphasis, m_struck, m_code, m_link, m_quote, m_bullet;
 };

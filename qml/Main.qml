@@ -3296,7 +3296,10 @@ ApplicationWindow {
     // as one step to undo; the page saves as for anything typed.
     function tidyPage() {
         if (deskOpen ? deskConflict : noteConflict) { rejected("Settle the change from another window first"); return }
-        notify((deskOpen ? deskInk : noteInk).tidy() ? "Formatting cleaned up" : "Nothing to clean up", true)
+        const editor = deskOpen ? deskEditor : noteEditor
+        const caret = (deskOpen ? deskInk : noteInk).tidy(editor.cursorPosition)
+        if (caret >= 0) editor.cursorPosition = caret
+        notify(caret >= 0 ? "Formatting cleaned up" : "Nothing to clean up", true)
     }
     function toggleNotePreview() {
         if (!notesOpen || !hasSelection) { rejected(); return }
@@ -5317,17 +5320,29 @@ ApplicationWindow {
     // The Desk editor's own keys: tab and shift tab turn the Margin (an
     // editor takes them before a window shortcut can), alt enter follows the
     // link at the cursor, ctrl s and ctrl shift S settle another window's change.
-    // ctrl y redoes typing in a note, the Desk, or a mark's note written in
-    // place, as ctrl shift Z does there (the redo key in most editors; Qt
-    // gives it only on Windows). True when it was the key.
-    function typingRedoKey(editor, event) {
-        if (event.key !== Qt.Key_Y || event.modifiers !== Qt.ControlModifier) return false
-        if (editor.canRedo) editor.redo()
-        event.accepted = true
-        return true
+    // The keys a note's, the Desk's, and a mark's in-place editor share. True
+    // when the key was one of them.
+    function editorKey(editor, event, ink) {
+        // ctrl y redoes typing, as ctrl shift Z does (the redo key in most
+        // editors; Qt gives it only on Windows).
+        if (event.key === Qt.Key_Y && event.modifiers === Qt.ControlModifier) {
+            if (editor.canRedo) editor.redo()
+            event.accepted = true
+            return true
+        }
+        // ctrl z right after Clean up formatting: the caret back where it was
+        // (Qt's undo alone leaves it at the page's top).
+        if (event.key === Qt.Key_Z && event.modifiers === Qt.ControlModifier && ink && ink.caretBeforeTidy() >= 0) {
+            const caret = ink.caretBeforeTidy()
+            editor.undo()
+            editor.cursorPosition = Math.min(caret, editor.length)
+            event.accepted = true
+            return true
+        }
+        return false
     }
     function deskKey(event) {
-        if (typingRedoKey(deskEditor, event)) return
+        if (editorKey(deskEditor, event, deskInk)) return
         const enter = event.key === Qt.Key_Return || event.key === Qt.Key_Enter
         if (event.key === Qt.Key_Tab && event.modifiers === Qt.NoModifier) stepMargin(1)
         else if (event.key === Qt.Key_Backtab || (event.key === Qt.Key_Tab && event.modifiers === Qt.ShiftModifier)) stepMargin(-1)
@@ -8249,7 +8264,7 @@ ApplicationWindow {
                                 }
                                 onCursorPositionChanged: app.updateLinkSuggestions()
                                 Keys.onPressed: function(event) {
-                                    if (app.typingRedoKey(noteEditor, event)) return
+                                    if (app.editorKey(noteEditor, event, noteInk)) return
                                     const enter = event.key === Qt.Key_Return || event.key === Qt.Key_Enter
                                     // tab and shift tab turn the Margin (tab accepts a [[ suggestion
                                     // instead, below): an editor takes them before a window shortcut can.
@@ -8939,7 +8954,7 @@ ApplicationWindow {
                                         ContextMenu.menu: null
                                         ContextMenu.onRequested: function(position) { app.openTextMenu(markEditor, position) }
                                         Keys.onPressed: function(event) {
-                                            if (app.typingRedoKey(markEditor, event)) return
+                                            if (app.editorKey(markEditor, event, null)) return
                                             // tab and shift tab turn the Margin, the note saved: an editor
                                             // takes them before a window shortcut can.
                                             const back = event.key === Qt.Key_Backtab || (event.key === Qt.Key_Tab && event.modifiers === Qt.ShiftModifier)
