@@ -472,7 +472,7 @@ private slots:
         key(Qt::Key_K, Qt::ControlModifier); QVERIFY(palette->property("visible").toBool());
         QVERIFY(item("referenceInput")->hasActiveFocus()); QVERIFY(prop("modalOpen").toBool());
         key(Qt::Key_Escape); QVERIFY(!palette->property("visible").toBool());
-        // Other modals: Help, Reading settings, Versions, About open at once and close at once.
+        // Other modals: Help, Settings, Versions, About open at once and close at once.
         for (auto command : {"help", "settings", "switchVersion", "about"}) {
             QVERIFY(QMetaObject::invokeMethod(window, "runCommand", Q_ARG(QVariant, QString(command))));
             const auto name = QString(command) == "help" ? "helpDialog" : QString(command) == "settings" ? "settingsDialog"

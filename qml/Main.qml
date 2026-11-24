@@ -6496,7 +6496,8 @@ ApplicationWindow {
         // ctrl t opens Manage tags over a side panel (Marks binds it itself).
         if (sidePanel.length && action.id === "manageTags") return panelSwitchKeys && !(marksOpen && marginKeys)
         if (settingsDialog.opened && !errorDialog.visible
-                && (action.setting || ["readingMode", "defaultLayout", "larger", "smaller", "resetText", "lineLess", "lineMore", "lineReset"].includes(action.id))) return true
+                && (action.setting || ["readingMode", "defaultLayout", "larger", "smaller", "resetText", "lineLess", "lineMore", "lineReset",
+                "soundEffects", "reduceMotion", "toggleHistory"].includes(action.id))) return true
         // visible, not opened: the palette accepts keys during its fade-in.
         if (action.scope === "palette") return !modalOpen || passagePalette.visible
         if (action.scope === "global") return !modalOpen && (bible.ready || ["newWindow", "help", "about", "soundEffects", "reduceMotion", "import", "switchVersion", "removeVersion", "settings"].includes(action.id))
@@ -7211,15 +7212,22 @@ ApplicationWindow {
         helpDialog.close()
     }
 
-    // The layout icons (footer layout button, Reading settings' Layout
-    // choices), drawn on a 24×24 canvas path already begun.
-    // Reading settings' controls in order (tab's order), the ones that take
-    // the keyboard now: ↑ ↓ and j k step through them, stopping at the ends.
+    // The shown section's controls in order (tab's order), its tab first, the
+    // ones that take the keyboard now: ↑ ↓ and j k step through them,
+    // stopping at the ends.
+    function settingsTab() { return settingsTabs.children[settingsDialog.section] || null }
     function settingsControls() {
-        const list = []
-        for (let i = 0; i < settingSwitches.count; ++i) list.push(settingSwitches.itemAt(i))
-        for (let i = 0; i < readingModeChoices.count; ++i) list.push(readingModeChoices.itemAt(i))
-        list.push(fontSizeSliderItem, lineHeightSlider)
+        const list = [settingsTab()]
+        if (settingsDialog.section === 0) {
+            for (let i = 0; i < readingModeChoices.count; ++i) list.push(readingModeChoices.itemAt(i))
+            list.push(fontSizeSliderItem, lineHeightSlider)
+        } else if (settingsDialog.section === 1) {
+            for (let i = 0; i < settingSwitches.count; ++i) list.push(settingSwitches.itemAt(i))
+        } else {
+            for (const child of settingsApp.children) if (child instanceof Switch) list.push(child)
+            for (let i = 0; i < settingsFiles.count; ++i) list.push(settingsFiles.itemAt(i))
+            list.push(settingsAbout)
+        }
         return list.filter(function(control) { return !!control && control.visible && control.enabled })
     }
     function moveSetting(delta) {
@@ -7229,13 +7237,14 @@ ApplicationWindow {
         if (next < 0 || next >= controls.length) { sounds.play("boundary"); return }
         controls[next].forceActiveFocus(delta > 0 ? Qt.TabFocusReason : Qt.BacktabFocusReason)
     }
+    // The section's first control, under its tab.
     function focusFirstSetting() {
-        for (let i = 0; i < settingSwitches.count; ++i) {
-            const control = settingSwitches.itemAt(i)
-            if (control && control.enabled && control.visible) { control.forceActiveFocus(); return }
-        }
-        lineHeightSlider.forceActiveFocus()
+        const controls = settingsControls()
+        const first = controls[Math.min(1, controls.length - 1)]
+        if (first) first.forceActiveFocus()
     }
+    // The layout icons (Aa's and Settings' Layout choices), drawn on a 24×24
+    // canvas path already begun.
     function paintLayoutGlyph(ctx, mode) {
         if (mode === "verse") {
             // Verse: separate short rows, each with a small number tick.
@@ -7277,7 +7286,7 @@ ApplicationWindow {
     component VerseHighlights: Shared.VerseHighlights { controller: app }
     component SelectionMarks: Shared.SelectionMarks { ink: desktop.accent; dot: app.underlineDot; dotTop: app.underlineTop }
     component FootnoteMarks: Shared.FootnoteMarks { controller: app; theme: desktop }
-    // A step beside a Reading settings slider: − or + runs its action. Not a
+    // A step beside a Settings slider: − or + runs its action. Not a
     // tab stop: the slider's arrows and the actions' keys do the same by key.
     component SliderStep: QuietButton {
         property string command
@@ -9143,7 +9152,7 @@ ApplicationWindow {
             available: !bible.busy && !app.modalOpen
             label: "Text size, line height, and layout"
             tip: label + "\n" + app.keyText("smaller") + " " + app.keyText("larger") + " text · " + app.keyText("readingMode") + " layout · "
-                + app.keyText("settings") + " all reading settings"
+                + app.keyText("settings") + " all settings"
             onClicked: app.toggleTextPopover()
         }
         FloatingButton {
@@ -9446,8 +9455,8 @@ ApplicationWindow {
             FineRule { Layout.fillWidth: true }
             QuietButton {
                 objectName: "textPopover:settings"
-                text: "Reading settings…"; compact: true
-                keys: app.keyText("settings"); tip: "All reading settings · " + keys
+                text: "Settings…"; compact: true
+                keys: app.keyText("settings"); tip: "All settings · " + keys
                 Layout.alignment: Qt.AlignRight
                 onClicked: { textPopover.close(); app.runCommand("settings") }
             }
@@ -10477,12 +10486,33 @@ ApplicationWindow {
     ModalCard {
         id: settingsDialog
         objectName: "settingsDialog"
+        // Its sections, a tab each: Text (layout, size, line height), Show
+        // (what the page shows), App (sound, animations, History, your
+        // marks' files, About). It opens on the one last looked at.
+        property int section: 0
+        readonly property var sections: ["Text", "Show", "App"]
+        // Export, Back up, Restore, and About open once it has closed.
+        property string pendingAction: ""
+        function leaveFor(action) { pendingAction = action; close() }
+        function showSection(index, byKey) {
+            section = Math.max(0, Math.min(sections.length - 1, index))
+            settingsScroll.contentItem.contentY = 0
+            if (byKey) Qt.callLater(function() { const tab = app.settingsTab(); if (tab) tab.forceActiveFocus(Qt.TabFocusReason) })
+        }
         width: Math.min(480 * app.scale, app.width - 48)
         height: Math.min(settingsContent.implicitHeight + 48, app.height - 48)
         // Focus at once, while the modal is still fading in.
-        // Focus starts at the top: the first switch, scrolled into view.
+        // Focus starts at the top of the section: its first control, scrolled into view.
         onVisibleChanged: if (visible) { settingsScroll.contentItem.contentY = 0; app.focusFirstSetting() }
-        onClosed: app.restorePanelFocus()
+        onClosed: {
+            const action = pendingAction
+            pendingAction = ""
+            if (action) Qt.callLater(function() { app.runCommand(action) })
+            else app.restorePanelFocus()
+        }
+        // ctrl tab / ctrl shift tab: the next section, the one before.
+        Shortcut { sequence: "Ctrl+Tab"; enabled: settingsDialog.visible; onActivated: settingsDialog.showSection((settingsDialog.section + 1) % settingsDialog.sections.length, true) }
+        Shortcut { sequence: "Ctrl+Shift+Tab"; enabled: settingsDialog.visible; onActivated: settingsDialog.showSection((settingsDialog.section + settingsDialog.sections.length - 1) % settingsDialog.sections.length, true) }
         contentItem: KeyScrollView {
             id: settingsScroll
             objectName: "settingsScroll"
@@ -10497,173 +10527,250 @@ ApplicationWindow {
             x: ringRoom
             width: settingsScroll.availableWidth - 2 * ringRoom
             spacing: 12 * app.scale
-            // ↑ ↓ (j k) step through the settings as tab does; the page keys
-            // still scroll the dialog (KeyScrollView).
+            // ↑ ↓ (j k) step through the section's settings as tab does, from
+            // its tab down; on a tab, ← → (h l) turn to the section beside.
+            // The page keys still scroll the dialog (KeyScrollView).
             Keys.onPressed: function(event) {
-                const step = event.modifiers === Qt.NoModifier
-                    ? ([Qt.Key_Down, Qt.Key_J].includes(event.key) ? 1 : [Qt.Key_Up, Qt.Key_K].includes(event.key) ? -1 : 0) : 0
-                if (!step) return
-                event.accepted = true
-                app.moveSetting(step)
-            }
-            RowLayout {
-                Label { text: "Reading settings"; color: desktop.foreground; font.pixelSize: 22 * app.scale; Layout.fillWidth: true }
-            }
-            Repeater {
-                id: settingSwitches
-                model: app.actions.filter(function(action) { return !!action.setting })
-                delegate: SettingSwitch {
-                    required property var modelData
-                    catalogAction: modelData
-                    Layout.fillWidth: true
+                if (event.modifiers !== Qt.NoModifier) return
+                const step = [Qt.Key_Down, Qt.Key_J].includes(event.key) ? 1 : [Qt.Key_Up, Qt.Key_K].includes(event.key) ? -1 : 0
+                const turn = [Qt.Key_Right, Qt.Key_L].includes(event.key) ? 1 : [Qt.Key_Left, Qt.Key_H].includes(event.key) ? -1 : 0
+                const tab = app.settingsTab()
+                if (turn && tab && tab.activeFocus) {
+                    event.accepted = true
+                    const next = settingsDialog.section + turn
+                    if (next < 0 || next >= settingsDialog.sections.length) { sounds.play("boundary"); return }
+                    settingsDialog.showSection(next, true)
+                } else if (step) {
+                    event.accepted = true
+                    app.moveSetting(step)
                 }
             }
-            // The on/off switches above; the layout and sliders below.
-            FineRule { objectName: "settingsSwitchesRule"; Layout.fillWidth: true }
             RowLayout {
-                Layout.fillWidth: true
-                Label { objectName: "readingModeTitle"; text: "Layout"; color: desktop.foreground; font.pixelSize: 13 * app.scale; Layout.fillWidth: true }
-                Label { objectName: "readingModeKey"; text: app.keyRich("readingMode"); textFormat: Text.StyledText; color: desktop.muted; font.pixelSize: 12 * app.scale }
+                Label { objectName: "settingsTitle"; text: "Settings"; color: desktop.foreground; font.pixelSize: 22 * app.scale; Layout.fillWidth: true }
             }
-            RowLayout {
+            PanelTabs {
+                id: settingsTabs
+                objectName: "settingsTabs"
                 Layout.fillWidth: true
-                spacing: 4 * app.scale
-                uniformCellSizes: true
-                Repeater {
-                    id: readingModeChoices
-                    model: ["paragraph", "verse", "block"]
-                    delegate: QuietButton {
-                        id: layoutChoice
-                        required property string modelData
-                        readonly property real iconSize: 16 * app.scale
-                        readonly property real iconGap: 6 * app.scale
-                        objectName: "readingMode:" + modelData
-                        text: app.readingModeName(modelData)
-                        checkable: true
-                        autoExclusive: true
-                        checked: bible.readingMode === modelData
-                        emphasized: checked
-                        compact: true
+                labels: settingsDialog.sections
+                names: ["settingsTab:text", "settingsTab:show", "settingsTab:app"]
+                theme: desktop
+                uiScale: app.scale
+                uniform: true
+                currentIndex: settingsDialog.section
+                onActivated: function(index) { settingsDialog.showSection(index, false) }
+            }
+            // The sections share one place, as tall as the tallest, so the
+            // dialog keeps its size from tab to tab.
+            Item {
+                Layout.fillWidth: true
+                implicitHeight: Math.max(settingsText.implicitHeight, settingsShow.implicitHeight, settingsApp.implicitHeight)
+                ColumnLayout {
+                    id: settingsText
+                    objectName: "settingsText"
+                    width: parent.width
+                    visible: settingsDialog.section === 0
+                    spacing: 12 * app.scale
+                    RowLayout {
                         Layout.fillWidth: true
-                        // Room for the icon, keeping icon and name centred together.
-                        leftPadding: 10 + iconSize + iconGap
-                        rightPadding: 10
-                        onClicked: bible.setReadingMode(modelData)
-                        Accessible.name: text + " layout"
-                        // The footer layout button's icon for this layout, left of its name.
-                        Canvas {
-                            objectName: "readingModeIcon:" + layoutChoice.modelData
-                            width: layoutChoice.iconSize
-                            height: width
-                            x: layoutChoice.leftPadding + (layoutChoice.availableWidth - layoutChoice.contentItem.implicitWidth) / 2 - width - layoutChoice.iconGap
-                            y: (layoutChoice.height - height) / 2
-                            property color ink: !layoutChoice.enabled ? desktop.muted : layoutChoice.emphasized ? desktop.accent : desktop.foreground
-                            onInkChanged: requestPaint()
-                            onPaint: {
-                                const ctx = getContext("2d")
-                                ctx.reset()
-                                ctx.scale(width / 24, height / 24)
-                                ctx.strokeStyle = ink
-                                ctx.lineWidth = 1.8
-                                ctx.lineCap = "square"
-                                ctx.beginPath()
-                                app.paintLayoutGlyph(ctx, layoutChoice.modelData)
-                                ctx.stroke()
+                        Label { objectName: "readingModeTitle"; text: "Layout"; color: desktop.foreground; font.pixelSize: 13 * app.scale; Layout.fillWidth: true }
+                        Label { objectName: "readingModeKey"; text: app.keyRich("readingMode"); textFormat: Text.StyledText; color: desktop.muted; font.pixelSize: 12 * app.scale }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 4 * app.scale
+                        uniformCellSizes: true
+                        Repeater {
+                            id: readingModeChoices
+                            model: ["paragraph", "verse", "block"]
+                            delegate: QuietButton {
+                                id: layoutChoice
+                                required property string modelData
+                                readonly property real iconSize: 16 * app.scale
+                                readonly property real iconGap: 6 * app.scale
+                                objectName: "readingMode:" + modelData
+                                text: app.readingModeName(modelData)
+                                checkable: true
+                                autoExclusive: true
+                                checked: bible.readingMode === modelData
+                                emphasized: checked
+                                compact: true
+                                Layout.fillWidth: true
+                                // Room for the icon, keeping icon and name centred together.
+                                leftPadding: 10 + iconSize + iconGap
+                                rightPadding: 10
+                                onClicked: bible.setReadingMode(modelData)
+                                Accessible.name: text + " layout"
+                                // The footer layout button's icon for this layout, left of its name.
+                                Canvas {
+                                    objectName: "readingModeIcon:" + layoutChoice.modelData
+                                    width: layoutChoice.iconSize
+                                    height: width
+                                    x: layoutChoice.leftPadding + (layoutChoice.availableWidth - layoutChoice.contentItem.implicitWidth) / 2 - width - layoutChoice.iconGap
+                                    y: (layoutChoice.height - height) / 2
+                                    property color ink: !layoutChoice.enabled ? desktop.muted : layoutChoice.emphasized ? desktop.accent : desktop.foreground
+                                    onInkChanged: requestPaint()
+                                    onPaint: {
+                                        const ctx = getContext("2d")
+                                        ctx.reset()
+                                        ctx.scale(width / 24, height / 24)
+                                        ctx.strokeStyle = ink
+                                        ctx.lineWidth = 1.8
+                                        ctx.lineCap = "square"
+                                        ctx.beginPath()
+                                        app.paintLayoutGlyph(ctx, layoutChoice.modelData)
+                                        ctx.stroke()
+                                    }
+                                }
                             }
                         }
                     }
+                    Label {
+                        objectName: "readingModeDefault"
+                        text: "Paragraph is the default · " + app.keyRich("defaultLayout") + " returns to it"
+                        textFormat: Text.StyledText
+                        color: desktop.muted; font.pixelSize: 12 * app.scale
+                        Layout.fillWidth: true; wrapMode: Text.Wrap
+                    }
+                    FineRule { objectName: "settingsTextSizeRule"; Layout.fillWidth: true }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label { objectName: "textSizeTitle"; text: "Text size"; color: desktop.foreground; font.pixelSize: 13 * app.scale }
+                        Item { Layout.fillWidth: true }
+                        Label { objectName: "fontSizeValue"; text: bible.fontSize; color: desktop.accent; font.pixelSize: 14 * app.scale }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 4 * app.scale
+                        SliderStep {
+                            objectName: "fontSizeDecrease"
+                            glyph: "minus"; command: "smaller"; name: "text size"
+                            enabled: app.actionAvailable(command) && bible.fontSize > fontSizeSliderItem.from
+                        }
+                        SquareSlider {
+                            id: fontSizeSliderItem
+                            objectName: "fontSizeSlider"
+                            Layout.fillWidth: true
+                            from: 8; to: 40; stepSize: 1
+                            snapMode: Slider.SnapAlways
+                            value: bible.fontSize
+                            onMoved: app.setTextSize(Math.round(value))
+                            Accessible.name: "Text size"
+                        }
+                        SliderStep {
+                            objectName: "fontSizeIncrease"
+                            glyph: "plus"; command: "larger"; name: "text size"
+                            enabled: app.actionAvailable(command) && bible.fontSize < fontSizeSliderItem.to
+                        }
+                    }
+                    HintRow {
+                        objectName: "fontSizeHints"
+                        theme: desktop
+                        // With the slider focused, its arrows adjust it too: listed last,
+                        // so the others keep their places as it comes and goes.
+                        parts: ["smaller", "larger", "resetText"].map(function(id, index) {
+                            return [app.actionKeys(id)[0], ["decrease", "increase", "reset"][index], () => app.runCommand(id), app.actionAvailable(id)]
+                        }).concat(fontSizeSliderItem.activeFocus ? [[["Left", "Right"], "adjust"]] : [])
+                        pixelSize: 11 * app.scale
+                        Layout.fillWidth: true
+                    }
+                    FineRule { objectName: "settingsLineHeightRule"; Layout.fillWidth: true }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label { objectName: "lineHeightTitle"; text: "Line height"; color: desktop.foreground; font.pixelSize: 13 * app.scale }
+                        Item { Layout.fillWidth: true }
+                        Label { objectName: "lineHeightValue"; text: bible.lineHeight.toFixed(1); color: desktop.accent; font.pixelSize: 14 * app.scale }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 4 * app.scale
+                        SliderStep {
+                            objectName: "lineHeightDecrease"
+                            glyph: "minus"; command: "lineLess"; name: "line height"
+                            enabled: app.actionAvailable(command) && bible.lineHeight > lineHeightSlider.from
+                        }
+                        SquareSlider {
+                            id: lineHeightSlider
+                            objectName: "lineHeightSlider"
+                            Layout.fillWidth: true
+                            from: 1; to: 3; stepSize: 0.1
+                            snapMode: Slider.SnapAlways
+                            value: bible.lineHeight
+                            onMoved: bible.setLineHeight(Math.round(value * 10) / 10)
+                            Accessible.name: "Line height"
+                        }
+                        SliderStep {
+                            objectName: "lineHeightIncrease"
+                            glyph: "plus"; command: "lineMore"; name: "line height"
+                            enabled: app.actionAvailable(command) && bible.lineHeight < lineHeightSlider.to
+                        }
+                    }
+                    HintRow {
+                        objectName: "lineHeightHints"
+                        theme: desktop
+                        // With the slider focused, its arrows adjust it too: listed last,
+                        // so the others keep their places as it comes and goes.
+                        parts: ["lineLess", "lineMore", "lineReset"].map(function(id, index) {
+                            return [app.actionKeys(id)[0], ["decrease", "increase", "reset"][index], () => app.runCommand(id), app.actionAvailable(id)]
+                        }).concat(lineHeightSlider.activeFocus ? [[["Left", "Right"], "adjust"]] : [])
+                        pixelSize: 11 * app.scale
+                        Layout.fillWidth: true
+                    }
                 }
-            }
-            Label {
-                objectName: "readingModeDefault"
-                text: "Paragraph is the default · " + app.keyRich("defaultLayout") + " returns to it"
-                textFormat: Text.StyledText
-                color: desktop.muted; font.pixelSize: 12 * app.scale
-                Layout.fillWidth: true; wrapMode: Text.Wrap
-            }
-            FineRule { objectName: "settingsTextSizeRule"; Layout.fillWidth: true }
-            RowLayout {
-                Layout.fillWidth: true
-                Label { objectName: "textSizeTitle"; text: "Text size"; color: desktop.foreground; font.pixelSize: 13 * app.scale }
-                Item { Layout.fillWidth: true }
-                Label { objectName: "fontSizeValue"; text: bible.fontSize; color: desktop.accent; font.pixelSize: 14 * app.scale }
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 4 * app.scale
-                SliderStep {
-                    objectName: "fontSizeDecrease"
-                    glyph: "minus"; command: "smaller"; name: "text size"
-                    enabled: app.actionAvailable(command) && bible.fontSize > fontSizeSliderItem.from
+                ColumnLayout {
+                    id: settingsShow
+                    objectName: "settingsShow"
+                    width: parent.width
+                    visible: settingsDialog.section === 1
+                    spacing: 12 * app.scale
+                    Repeater {
+                        id: settingSwitches
+                        // Words of Jesus last: its "not marked in this version" note ends the section.
+                        model: ["numbers", "headings", "chapterOutline", "wholeBook", "marginNotes", "wordsOfJesus"].map(function(id) { return app.actionById(id) })
+                        delegate: SettingSwitch {
+                            required property var modelData
+                            catalogAction: modelData
+                            Layout.fillWidth: true
+                        }
+                    }
                 }
-                SquareSlider {
-                    id: fontSizeSliderItem
-                    objectName: "fontSizeSlider"
-                    Layout.fillWidth: true
-                    from: 8; to: 40; stepSize: 1
-                    snapMode: Slider.SnapAlways
-                    value: bible.fontSize
-                    onMoved: app.setTextSize(Math.round(value))
-                    Accessible.name: "Text size"
+                ColumnLayout {
+                    id: settingsApp
+                    objectName: "settingsApp"
+                    width: parent.width
+                    visible: settingsDialog.section === 2
+                    spacing: 12 * app.scale
+                    SettingSwitch { id: soundSwitch; catalogAction: app.actionById("soundEffects"); text: "Sound effects"; value: sounds.enabled; Layout.fillWidth: true }
+                    SettingSwitch { catalogAction: app.actionById("reduceMotion"); text: "Animations"; value: !sounds.reduceMotion; Layout.fillWidth: true }
+                    SettingSwitch {
+                        catalogAction: app.actionById("toggleHistory"); text: "History"; value: bible.historyEnabled
+                        caption: "The passages you jumped to, in " + app.keyText("history") + ". Turning it off clears it."
+                        Layout.fillWidth: true
+                    }
+                    FineRule { objectName: "settingsMarksRule"; Layout.fillWidth: true }
+                    SectionLabel { text: "YOUR MARKS"; Layout.fillWidth: true }
+                    Repeater {
+                        id: settingsFiles
+                        // [command, label]
+                        model: [["export", "Export as Markdown…"], ["backup", "Back up…"], ["restore", "Restore a backup…"]]
+                        delegate: QuietButton {
+                            required property var modelData
+                            objectName: "settings:" + modelData[0]
+                            text: modelData[1]; compact: true
+                            enabled: bible.ready && !bible.busy
+                            Layout.alignment: Qt.AlignLeft
+                            onClicked: settingsDialog.leaveFor(modelData[0])
+                        }
+                    }
+                    FineRule { Layout.fillWidth: true }
+                    QuietButton {
+                        id: settingsAbout
+                        objectName: "settings:about"
+                        text: "About & Attribution"; compact: true
+                        Layout.alignment: Qt.AlignLeft
+                        onClicked: settingsDialog.leaveFor("about")
+                    }
                 }
-                SliderStep {
-                    objectName: "fontSizeIncrease"
-                    glyph: "plus"; command: "larger"; name: "text size"
-                    enabled: app.actionAvailable(command) && bible.fontSize < fontSizeSliderItem.to
-                }
-            }
-            HintRow {
-                objectName: "fontSizeHints"
-                theme: desktop
-                // With the slider focused, its arrows adjust it too: listed last,
-                // so the others keep their places as it comes and goes.
-                parts: ["smaller", "larger", "resetText"].map(function(id, index) {
-                    return [app.actionKeys(id)[0], ["decrease", "increase", "reset"][index], () => app.runCommand(id), app.actionAvailable(id)]
-                }).concat(fontSizeSliderItem.activeFocus ? [[["Left", "Right"], "adjust"]] : [])
-                pixelSize: 11 * app.scale
-                Layout.fillWidth: true
-            }
-            FineRule { objectName: "settingsLineHeightRule"; Layout.fillWidth: true }
-            RowLayout {
-                Layout.fillWidth: true
-                Label { objectName: "lineHeightTitle"; text: "Line height"; color: desktop.foreground; font.pixelSize: 13 * app.scale }
-                Item { Layout.fillWidth: true }
-                Label { objectName: "lineHeightValue"; text: bible.lineHeight.toFixed(1); color: desktop.accent; font.pixelSize: 14 * app.scale }
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 4 * app.scale
-                SliderStep {
-                    objectName: "lineHeightDecrease"
-                    glyph: "minus"; command: "lineLess"; name: "line height"
-                    enabled: app.actionAvailable(command) && bible.lineHeight > lineHeightSlider.from
-                }
-                SquareSlider {
-                    id: lineHeightSlider
-                    objectName: "lineHeightSlider"
-                    Layout.fillWidth: true
-                    from: 1; to: 3; stepSize: 0.1
-                    snapMode: Slider.SnapAlways
-                    value: bible.lineHeight
-                    onMoved: bible.setLineHeight(Math.round(value * 10) / 10)
-                    Accessible.name: "Line height"
-                }
-                SliderStep {
-                    objectName: "lineHeightIncrease"
-                    glyph: "plus"; command: "lineMore"; name: "line height"
-                    enabled: app.actionAvailable(command) && bible.lineHeight < lineHeightSlider.to
-                }
-            }
-            HintRow {
-                objectName: "lineHeightHints"
-                theme: desktop
-                // With the slider focused, its arrows adjust it too: listed last,
-                // so the others keep their places as it comes and goes.
-                parts: ["lineLess", "lineMore", "lineReset"].map(function(id, index) {
-                    return [app.actionKeys(id)[0], ["decrease", "increase", "reset"][index], () => app.runCommand(id), app.actionAvailable(id)]
-                }).concat(lineHeightSlider.activeFocus ? [[["Left", "Right"], "adjust"]] : [])
-                pixelSize: 11 * app.scale
-                Layout.fillWidth: true
             }
         }
         }

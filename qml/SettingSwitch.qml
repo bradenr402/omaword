@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// A Reading settings switch for a catalog action: its title, its key, and
-// the setting it shows; activating it runs the action.
+// A Settings switch for a catalog action: its title, its key, and the
+// setting it shows; activating it runs the action.
 Switch {
     id: settingSwitch
     // The reader window (Main) it belongs to, and the live theme.
@@ -11,14 +11,19 @@ Switch {
     required property var theme
     required property var backend
     required property var catalogAction
+    // A state the backend does not hold as a setting (sound, animations,
+    // History): what the switch shows. Undefined: backend[catalogAction.setting].
+    property var value
+    // A line under the title, saying what the setting does.
+    property string caption: ""
     objectName: "setting" + catalogAction.id
     text: catalogAction.title
     // Words of Jesus in a version that does not mark them: off and disabled,
     // whatever the stored setting, with a note why under its title.
     readonly property bool unsupported: catalogAction.id === "wordsOfJesus" && settingSwitch.backend.ready && !settingSwitch.backend.hasWordsOfJesus
-    readonly property string note: !unsupported ? ""
+    readonly property string note: !unsupported ? caption
         : "Words of Jesus are not marked in this version" + (settingSwitch.backend.textSchema > 0 && settingSwitch.backend.textSchema < 4 ? " (re-import it in Versions to check)." : ".")
-    checked: !unsupported && !!settingSwitch.backend[catalogAction.setting]
+    checked: !unsupported && (value !== undefined ? !!value : !!settingSwitch.backend[catalogAction.setting])
     enabled: !unsupported && settingSwitch.controller.actionAvailable(catalogAction)
     implicitHeight: Math.max(40 * settingSwitch.controller.scale, settingTexts.implicitHeight + 16 * settingSwitch.controller.scale)
     padding: 0

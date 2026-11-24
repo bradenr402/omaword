@@ -547,13 +547,13 @@ private slots:
         QTRY_VERIFY(item("referenceInput")->hasActiveFocus());
         type("reading settings"); key(Qt::Key_Return);
         QTRY_VERIFY(prop("settingsDialog","opened").toBool());
-        // Focus starts at the top: the first switch.
-        QTRY_VERIFY(item("settingfocus")->hasActiveFocus());
+        // It opens on Text, the keyboard on its first control.
+        QTRY_VERIFY(item("readingMode:paragraph")->hasActiveFocus());
         QCOMPARE(prop("fontSizeValue","text").toString(),QString("18"));
         QCOMPARE(prop("fontSizeSlider","from").toInt(),8);
         QCOMPARE(prop("fontSizeSlider","to").toInt(),40);
         QCOMPARE(prop("fontSizeSlider","stepSize").toInt(),1);
-        for (const auto name : {"lineHeightSlider","fontSizeSlider","settingnumbers","readingMode:paragraph"}) {
+        for (const auto name : {"lineHeightSlider","fontSizeSlider","readingMode:paragraph"}) {
             item(name)->forceActiveFocus();
             for (int i = 0; i < 4; ++i) { key(Qt::Key_Left); key(Qt::Key_Right); }
             QCOMPARE(bible->lineHeight(),1.5);
@@ -916,7 +916,7 @@ private slots:
         key(Qt::Key_Return); QTRY_COMPARE(bible->readingMode(),QString("block"));
         key(Qt::Key_Comma,Qt::ControlModifier); QTRY_VERIFY(prop("settingsDialog","opened").toBool());
         QTest::qWait(100);
-        // Reading settings names the default and its key.
+        // Settings names the default and its key.
         QCOMPARE(plainHint(prop("readingModeDefault","text").toString()),QString("Paragraph is the default · alt shift L returns to it"));
         click(item("readingMode:paragraph"));
         QCOMPARE(bible->readingMode(),QString("paragraph"));
@@ -1053,7 +1053,7 @@ private slots:
         key(Qt::Key_Escape);
         QTRY_VERIFY(!prop("importGuide","visible").toBool());
         QVERIFY(!prop("importDialog","visible").toBool());
-        // Reading settings work before any version is installed.
+        // Settings work before any version is installed.
         key(Qt::Key_Comma,Qt::ControlModifier);
         QTRY_VERIFY(prop("settingsDialog","opened").toBool());
         key(Qt::Key_Escape); QTRY_VERIFY(!prop("settingsDialog","visible").toBool());
@@ -1631,7 +1631,7 @@ private slots:
         QCOMPARE(prop("referenceInput","text").toString(),QString("> "));
         type("reading settings"); key(Qt::Key_Return);
         QTRY_VERIFY(prop("settingsDialog","opened").toBool());
-        QTRY_VERIFY(item("settingfocus")->hasActiveFocus());
+        QTRY_VERIFY(item("readingMode:paragraph")->hasActiveFocus());
         item("lineHeightSlider")->forceActiveFocus();
         QCOMPARE(bible->lineHeight(),1.5);
         QCOMPARE(prop("lineHeightSlider","from").toDouble(),1.0);
@@ -1658,7 +1658,9 @@ private slots:
         QVERIFY(!prop("settingheadings","checked").toBool());
         QVERIFY(!item("settingversePicker"));
         capture("phase-b-settings");
-        click(item("settingfocus"));
+        // Focus mode has no switch here; its key works over the dialog.
+        QVERIFY(!item("settingfocus"));
+        key(Qt::Key_F);
         QVERIFY(prop("settingsDialog","opened").toBool());
         QVERIFY(bible->focusMode());
         key(Qt::Key_Escape); QTRY_VERIFY(!prop("settingsDialog","visible").toBool());
@@ -1783,8 +1785,9 @@ private slots:
         QTRY_VERIFY(item("referenceInput")->hasActiveFocus());
         type("reading settings"); key(Qt::Key_Return);
         QTRY_VERIFY(prop("settingsDialog","opened").toBool());
+        QVERIFY(object("settingsDialog")->setProperty("section",1)); // Show
         QTest::qWait(100);
-        for (const auto id : {"numbers","headings","chapterOutline","focus"}) {
+        for (const auto id : {"numbers","headings","chapterOutline","wholeBook"}) {
             const QByteArray name = QByteArray("setting") + id;
             auto control = item(name);
             auto label = item(name + "Label");
@@ -4022,7 +4025,7 @@ private slots:
             QCOMPARE(track->property("radius").toDouble(),qMin(desktop->cornerRadius(),qMin(track->width(),track->height()) / 2));
             QCOMPARE(track->property("color"),desktop->property("accent"));
             QCOMPARE(handle->property("color"),desktop->property("surface"));
-            item("lineHeightSlider")->forceActiveFocus(); // focus starts on the first switch
+            item("lineHeightSlider")->forceActiveFocus(); // focus starts on the layout
             const auto old = bible->lineHeight();
             key(Qt::Key_Right); QTRY_COMPARE(bible->lineHeight(),old + 0.1);
             key(Qt::Key_Left); QTRY_COMPARE(bible->lineHeight(),old);

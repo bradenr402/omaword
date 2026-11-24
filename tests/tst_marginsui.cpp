@@ -708,6 +708,7 @@ private slots:
         // The preference persists; Settings and Commands list it.
         { BibleBackend reopened; QVERIFY(reopened.chapterOutline()); }
         key(Qt::Key_Comma, Qt::ControlModifier); QTRY_VERIFY(object("settingsDialog")->property("opened").toBool());
+        QVERIFY(object("settingsDialog")->setProperty("section", 1)); // Show
         QVERIFY(item("settingchapterOutline") && item("settingchapterOutline")->isVisible());
         QVERIFY(item("settingmarginNotes") && item("settingmarginNotes")->isVisible());
         key(Qt::Key_Escape); QTRY_VERIFY(!object("settingsDialog")->property("visible").toBool());
@@ -1017,8 +1018,9 @@ private slots:
     // shown it is; an entry of another chapter goes there, as a jump.
     void wholeBookOutline() {
         bible->setChapterOutline(true);
-        // Reading settings has its switch, and Commands has it too.
+        // Settings has its switch, and Commands has it too.
         key(Qt::Key_Comma, Qt::ControlModifier); QTRY_VERIFY(object("settingsDialog")->property("opened").toBool());
+        QVERIFY(object("settingsDialog")->setProperty("section", 1)); // Show
         QVERIFY(item("settingwholeBook") && item("settingwholeBook")->isVisible());
         QCOMPARE(item("settingwholeBook")->property("text").toString(), QString("Whole book"));
         click(item("settingwholeBook")); QTRY_VERIFY(bible->wholeBook());

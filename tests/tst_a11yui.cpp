@@ -574,10 +574,12 @@ private slots:
         // Mouse: the wheel still scrolls it.
         key(Qt::Key_Home); wheel(item("aboutScroll"), -240); QTRY_VERIFY(contentY("aboutScroll") > 0);
         key(Qt::Key_Escape); QTRY_VERIFY(!shown("aboutDialog"));
-        // Reading settings: tabbing to a control below the fold scrolls it into view.
+        // Settings, in a window too short for a section: tabbing to a control below the fold scrolls it into view.
+        const QSize roomy = window->size();
+        window->resize(roomy.width(), 380); QTRY_COMPARE(window->height(), 380);
         run("settings"); QTRY_VERIFY(opened("settingsDialog"));
-        QVERIFY(travel("settingsScroll") > 20);
-        auto first = item("settingfocus"); QVERIFY(first); first->forceActiveFocus();
+        QTRY_VERIFY(travel("settingsScroll") > 20);
+        auto first = item("readingMode:paragraph"); QVERIFY(first); first->forceActiveFocus();
         QTRY_VERIFY(first->mapRectToItem(item("settingsScroll"), first->boundingRect()).top() >= -1);
         key(Qt::Key_Home); QTRY_COMPARE(contentY("settingsScroll"), 0.0);
         key(Qt::Key_PageDown); QTRY_VERIFY(contentY("settingsScroll") > 0);
@@ -588,6 +590,7 @@ private slots:
         const auto slider = line->mapRectToItem(item("settingsScroll"), line->boundingRect());
         QVERIFY2(slider.top() >= -1 && slider.bottom() <= item("settingsScroll")->height() + 1, qPrintable(QString::number(slider.top())));
         key(Qt::Key_Escape); QTRY_VERIFY(!shown("settingsDialog"));
+        window->resize(roomy); QTRY_COMPARE(window->size(), roomy);
         // Versions removal summary: arrows still choose, the other scroll keys scroll.
         window->resize(640, 480); bible->setFontSize(40);
         run("removeVersion"); QTRY_VERIFY(opened("versionDialog"));
@@ -2245,7 +2248,7 @@ private slots:
         QVERIFY(!prop("paletteTextMode").toBool());
         key(Qt::Key_Escape); QTRY_VERIFY(!shown("passagePalette"));
     }
-    // Every focus ring in Reading settings stays at least a pixel inside the
+    // Every focus ring in Settings stays at least a pixel inside the
     // dialog's clipping view, on both sides, whatever the text size makes of
     // its width (a ring on the clip edge loses its outer pixel on screen).
     void settingsFocusRingsStayInsideTheView_data() {
@@ -2261,8 +2264,12 @@ private slots:
         QVERIFY(QQuickTest::qWaitForPolish(window));
         auto scroll = item("settingsScroll");
         const QRectF view = scroll->mapRectToScene(QRectF(0, 0, scroll->width(), scroll->height()));
-        for (const QString name : {"settingfocus", "settingnumbers", "settingmarginNotes", "readingMode:paragraph", "readingMode:block"}) {
-            auto control = item(name); QVERIFY2(control, qPrintable(name));
+        // Each in its section: Text, Show, App.
+        const QList<QPair<int, QString>> controls = {{0, "readingMode:paragraph"}, {0, "readingMode:block"}, {1, "settingnumbers"},
+            {1, "settingmarginNotes"}, {2, "settingsoundEffects"}, {2, "settingtoggleHistory"}};
+        for (const auto &[section, name] : controls) {
+            QVERIFY(object("settingsDialog")->setProperty("section", section)); QVERIFY(QQuickTest::qWaitForPolish(window));
+            auto control = item(name); QVERIFY2(control && control->isVisible(), qPrintable(name));
             const QRectF ring = control->mapRectToScene(QRectF(0, 0, control->width(), control->height()));
             QVERIFY2(ring.left() >= view.left() + 1 && ring.right() <= view.right() - 1,
                 qPrintable(QString("%1: %2..%3 in %4..%5").arg(name).arg(ring.left()).arg(ring.right()).arg(view.left()).arg(view.right())));
@@ -2272,12 +2279,14 @@ private slots:
     }
     void switchesAndTagButtonsShowFocus() {
         run("settings"); QTRY_VERIFY(opened("settingsDialog"));
-        auto first = item("settingfocus"), outline = item("settingfocusFocus"), next = item("settingnumbersFocus");
+        click(item("settingsTab:show")); QTRY_VERIFY(item("settingnumbers")->isVisible());
+        auto first = item("settingnumbers"), outline = item("settingnumbersFocus"), next = item("settingheadingsFocus");
         QVERIFY(first && outline && next);
         // Keyboard: the focused switch is outlined; tab moves the outline.
+        first->forceActiveFocus(Qt::TabFocusReason);
         QTRY_VERIFY(first->hasActiveFocus()); QCOMPARE(outline->property("border").value<QObject *>()->property("width").toInt(), 1);
         shot("settings-switch-focus");
-        key(Qt::Key_Tab); QTRY_VERIFY(item("settingnumbers")->hasActiveFocus());
+        key(Qt::Key_Tab); QTRY_VERIFY(item("settingheadings")->hasActiveFocus());
         QCOMPARE(outline->property("border").value<QObject *>()->property("width").toInt(), 0);
         QCOMPARE(next->property("border").value<QObject *>()->property("width").toInt(), 1);
         // Mouse: hover tints without an outline.
@@ -2483,8 +2492,13 @@ private slots:
     void readingSettingsLayoutAndKeys() {
         run("settings"); QTRY_VERIFY(opened("settingsDialog"));
         QTest::qWait(60);
-        // Focus starts at the top.
-        QTRY_VERIFY(item("settingfocus")->hasActiveFocus()); QCOMPARE(contentY("settingsScroll"), 0.0);
+        // It opens on Text, the keyboard on its first control, under its tab.
+        QCOMPARE(object("settingsTitle")->property("text").toString(), QString("Settings"));
+        QCOMPARE(object("settingsDialog")->property("section").toInt(), 0);
+        QTRY_VERIFY(item("readingMode:paragraph")->hasActiveFocus()); QCOMPARE(contentY("settingsScroll"), 0.0);
+        QVERIFY(item("settingsText")->isVisible()); QVERIFY(!item("settingsShow")->isVisible()); QVERIFY(!item("settingsApp")->isVisible());
+        // Focus mode is a mode, with its key and its button: no switch here.
+        QVERIFY(!item("settingfocus"));
         // Layout, with the footer's icons beside each choice.
         QCOMPARE(object("readingModeTitle")->property("text").toString(), QString("Layout"));
         for (const QString mode : {"paragraph", "verse", "block"}) {
@@ -2494,15 +2508,11 @@ private slots:
             const qreal textLeft = label->x() + (label->width() - label->implicitWidth()) / 2;
             QVERIFY2(icon->x() + icon->width() <= textLeft && icon->x() >= 0, qPrintable(mode));
         }
-        // A rule under the switches, above the layout.
-        auto rule = item("settingsSwitchesRule"); QVERIFY(rule && rule->isVisible());
-        const qreal ruleY = rule->mapToScene(QPointF()).y();
-        QVERIFY(item("settingmarginNotes")->mapToScene(QPointF(0, item("settingmarginNotes")->height())).y() <= ruleY);
-        QVERIFY(item("readingModeTitle")->mapToScene(QPointF()).y() >= ruleY);
-        // The same rules between Layout and Text size, and Text size and Line height.
+        // Rules between Layout and Text size, and Text size and Line height.
         QCOMPARE(object("textSizeTitle")->property("text").toString(), QString("Text size"));
         auto below = [&](const char *name) { auto target = item(name); return target->mapToScene(QPointF(0, target->height())).y(); };
         auto top = [&](const char *name) { return item(name)->mapToScene(QPointF()).y(); };
+        auto rule = item("settingsTextSizeRule"); QVERIFY(rule && rule->isVisible());
         for (const auto &[ruleName, above, under] : {std::tuple{"settingsTextSizeRule", "readingMode:block", "textSizeTitle"},
                  std::tuple{"settingsLineHeightRule", "fontSizeHints", "lineHeightTitle"}}) {
             auto fine = item(ruleName); QVERIFY2(fine && fine->isVisible(), ruleName);
@@ -2519,41 +2529,87 @@ private slots:
         key(Qt::Key_Plus, Qt::ControlModifier); QCOMPARE(bible->fontSize(), size + 2);
         key(Qt::Key_0, Qt::ControlModifier);
         shot("reading-settings");
-        // Keyboard: tab reaches every control in order and wraps to the top.
+        // Nothing scrolls in a window this tall, and every section is as tall as the tallest.
+        QCOMPARE(travel("settingsScroll"), 0.0);
+        const qreal tall = object("settingsDialog")->property("height").toReal();
+        // Keyboard: tab reaches every control of the section in order, and shift tab the tabs above them.
         QStringList order;
-        for (int i = 0; i < 30; ++i) {
-            key(Qt::Key_Tab); const QString name = focusName();
-            if (name == "settingfocus") break;
-            order << name;
-        }
-        for (const QString name : {"settingnumbers", "settingmarginNotes", "readingMode:paragraph", "readingMode:verse", "readingMode:block",
-                 "fontSizeSlider", "lineHeightSlider"})
+        for (int i = 0; i < 6; ++i) { key(Qt::Key_Tab); order << focusName(); }
+        for (const QString name : {"readingMode:verse", "readingMode:block", "fontSizeSlider", "lineHeightSlider"})
             QVERIFY2(order.contains(name), qPrintable(order.join(", ")));
-        QVERIFY(order.indexOf("settingmarginNotes") < order.indexOf("readingMode:paragraph"));
+        item("readingMode:paragraph")->forceActiveFocus(Qt::TabFocusReason);
+        key(Qt::Key_Backtab, Qt::ShiftModifier); QVERIFY2(focusName().startsWith("settingsTab:"), qPrintable(focusName()));
         QVERIFY(order.indexOf("readingMode:block") < order.indexOf("fontSizeSlider"));
-        // Keyboard: ↓ and j step through the controls in tab's order, ↑ and k
-        // back, stopping at the ends; a disabled switch is passed over.
-        item("settingfocus")->forceActiveFocus();
+        QVERIFY(order.indexOf("fontSizeSlider") < order.indexOf("lineHeightSlider"));
+        // Keyboard: ↓ and j step through the section in tab's order from its
+        // tab, ↑ and k back, stopping at the ends.
+        item("settingsTab:text")->forceActiveFocus(Qt::TabFocusReason);
         QStringList stepped{focusName()};
         for (int i = 0; i < 30; ++i) {
             key(i % 2 ? Qt::Key_J : Qt::Key_Down);
             if (focusName() == stepped.last()) break;
             stepped << focusName();
         }
-        QCOMPARE(stepped.first(), QString("settingfocus")); QCOMPARE(stepped.last(), QString("lineHeightSlider"));
+        QCOMPARE(stepped, QStringList({"settingsTab:text", "readingMode:paragraph", "readingMode:verse", "readingMode:block", "fontSizeSlider", "lineHeightSlider"}));
         QCOMPARE(lastSound(), QString("boundary"));
-        QCOMPARE(stepped, QStringList(QStringList{"settingfocus"} << order.mid(0, order.indexOf("lineHeightSlider") + 1)));
         for (int i = stepped.size() - 2; i >= 0; --i) { key(i % 2 ? Qt::Key_K : Qt::Key_Up); QCOMPARE(focusName(), stepped[i]); }
-        key(Qt::Key_K); QCOMPARE(focusName(), QString("settingfocus")); QCOMPARE(lastSound(), QString("boundary"));
-        // Keyboard: a focused layout choice takes enter; a switch takes space.
+        key(Qt::Key_K); QCOMPARE(focusName(), QString("settingsTab:text")); QCOMPARE(lastSound(), QString("boundary"));
+        // On a tab, → and l turn to the section beside, ← and h back, stopping at the ends.
+        key(Qt::Key_Right); QCOMPARE(object("settingsDialog")->property("section").toInt(), 1);
+        QTRY_COMPARE(focusName(), QString("settingsTab:show")); QVERIFY(item("settingsShow")->isVisible()); QVERIFY(!item("settingsText")->isVisible());
+        key(Qt::Key_L); QCOMPARE(object("settingsDialog")->property("section").toInt(), 2); QTRY_COMPARE(focusName(), QString("settingsTab:app"));
+        key(Qt::Key_L); QCOMPARE(object("settingsDialog")->property("section").toInt(), 2); QCOMPARE(lastSound(), QString("boundary"));
+        key(Qt::Key_H); QCOMPARE(object("settingsDialog")->property("section").toInt(), 1);
+        key(Qt::Key_Left); QCOMPARE(object("settingsDialog")->property("section").toInt(), 0); QTRY_COMPARE(focusName(), QString("settingsTab:text"));
+        QCOMPARE(object("settingsDialog")->property("height").toReal(), tall);
+        // ctrl tab turns to the next section from anywhere in the dialog, ctrl shift tab to the one before, round.
+        item("fontSizeSlider")->forceActiveFocus();
+        key(Qt::Key_Tab, Qt::ControlModifier); QCOMPARE(object("settingsDialog")->property("section").toInt(), 1);
+        QTRY_COMPARE(focusName(), QString("settingsTab:show"));
+        key(Qt::Key_Backtab, Qt::ControlModifier | Qt::ShiftModifier); QCOMPARE(object("settingsDialog")->property("section").toInt(), 0);
+        key(Qt::Key_Backtab, Qt::ControlModifier | Qt::ShiftModifier); QCOMPARE(object("settingsDialog")->property("section").toInt(), 2);
+        key(Qt::Key_Tab, Qt::ControlModifier); QCOMPARE(object("settingsDialog")->property("section").toInt(), 0);
+        // Keyboard: a focused layout choice takes enter.
         item("readingMode:block")->forceActiveFocus(); key(Qt::Key_Return); QCOMPARE(bible->readingMode(), QString("block"));
+        click(item("readingMode:verse")); QCOMPARE(bible->readingMode(), QString("verse"));
+        // Show: what the page shows, each a switch that takes space, or a click; a disabled one is passed over.
+        click(item("settingsTab:show")); QCOMPARE(object("settingsDialog")->property("section").toInt(), 1);
+        for (const QString name : {"settingnumbers", "settingheadings", "settingchapterOutline", "settingmarginNotes", "settingwordsOfJesus", "settingwholeBook"})
+            QVERIFY2(item(name) && item(name)->isVisible(), qPrintable(name));
+        item("settingsTab:show")->forceActiveFocus(Qt::TabFocusReason);
+        QStringList switches{focusName()};
+        for (int i = 0; i < 12; ++i) { key(Qt::Key_J); if (focusName() == switches.last()) break; switches << focusName(); }
+        QCOMPARE(switches.first(), QString("settingsTab:show"));
+        QCOMPARE(switches.last(), QString(item("settingwordsOfJesus")->isEnabled() ? "settingwordsOfJesus" : "settingmarginNotes"));
         item("settingnumbers")->forceActiveFocus(); const bool numbers = bible->showVerseNumbers();
         key(Qt::Key_Space); QCOMPARE(bible->showVerseNumbers(), !numbers);
-        // Mouse: a click on each.
-        click(item("readingMode:verse")); QCOMPARE(bible->readingMode(), QString("verse"));
         click(item("settingnumbers")); QCOMPARE(bible->showVerseNumbers(), numbers);
+        QCOMPARE(object("settingsDialog")->property("height").toReal(), tall);
+        // App: sound, animations, and History are switches here too.
+        click(item("settingsTab:app")); QCOMPARE(object("settingsDialog")->property("section").toInt(), 2);
+        QVERIFY(item("settingsoundEffects")->isVisible());
+        const bool sound = sounds->property("enabled").toBool();
+        QCOMPARE(item("settingsoundEffects")->property("checked").toBool(), sound);
+        click(item("settingsoundEffects")); QCOMPARE(sounds->property("enabled").toBool(), !sound);
+        QCOMPARE(item("settingsoundEffects")->property("checked").toBool(), !sound);
+        item("settingsoundEffects")->forceActiveFocus(); key(Qt::Key_Space); QCOMPARE(sounds->property("enabled").toBool(), sound);
+        const bool motion = sounds->property("reduceMotion").toBool();
+        QCOMPARE(item("settingreduceMotion")->property("checked").toBool(), !motion);
+        click(item("settingreduceMotion")); QCOMPARE(sounds->property("reduceMotion").toBool(), !motion);
+        click(item("settingreduceMotion")); QCOMPARE(sounds->property("reduceMotion").toBool(), motion);
+        QCOMPARE(item("settingtoggleHistory")->property("checked").toBool(), bible->historyEnabled());
+        QVERIFY(object("settingtoggleHistoryNote")->property("text").toString().contains("Turning it off clears it"));
         QVERIFY(opened("settingsDialog"));
-        key(Qt::Key_Escape); QTRY_VERIFY(!shown("settingsDialog"));
+        // Your marks' files, and About: each opens once Settings has closed.
+        for (const QString name : {"settings:export", "settings:backup", "settings:restore", "settings:about"}) QVERIFY2(item(name)->isVisible(), qPrintable(name));
+        item("settings:about")->forceActiveFocus(); key(Qt::Key_Return);
+        QTRY_VERIFY(!shown("settingsDialog")); QTRY_VERIFY(opened("aboutDialog"));
+        key(Qt::Key_Escape); QTRY_VERIFY(!shown("aboutDialog"));
+        // It opens again on the section last looked at.
+        run("settings"); QTRY_VERIFY(opened("settingsDialog"));
+        QCOMPARE(object("settingsDialog")->property("section").toInt(), 2);
+        click(item("settings:backup")); QTRY_VERIFY(!shown("settingsDialog")); QTRY_VERIFY(opened("backupScope"));
+        key(Qt::Key_Escape); QTRY_VERIFY(!shown("backupScope"));
     }
 
     // ── Re-audit fixes (keyboard and mouse)
@@ -2904,7 +2960,7 @@ private slots:
         // Mouse back steps back, then closes the dialog.
         clickAt(QPoint(20, 20), Qt::BackButton); QTRY_COMPARE(object("versionDialog")->property("step").toInt(), 0);
         clickAt(QPoint(20, 20), Qt::BackButton); QTRY_VERIFY(!shown("versionDialog"));
-        // Mouse back closes Keybindings and Reading settings too.
+        // Mouse back closes Keybindings and Settings too.
         key(Qt::Key_F1); QTRY_VERIFY(opened("helpDialog")); clickAt(QPoint(20, 20), Qt::BackButton); QTRY_VERIFY(!shown("helpDialog"));
         run("settings"); QTRY_VERIFY(opened("settingsDialog")); clickAt(QPoint(20, 20), Qt::BackButton); QTRY_VERIFY(!shown("settingsDialog"));
         // Right click on the chapter title (an empty spot for the menu): the passage menu there.
