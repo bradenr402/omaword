@@ -145,6 +145,7 @@ Generated from the action catalog by `bin/shortcuts`; alternatives are separated
 - `alt enter`: Open the passage or web link at the cursor (in a note or the Desk)
 - `ctrl click`: Open the passage or web link clicked (in a note or the Desk)
 - `alt v`: Switch a note or the Desk between Write and Preview
+- `alt f`: Clean up formatting (in a note or the Desk)
 - `ctrl s`: Note or Desk changed in another window: save my draft
 - `ctrl shift S`: Note or Desk changed in another window: use the saved text
 - `ctrl ↓`: From a note to its Linked from list (esc returns)

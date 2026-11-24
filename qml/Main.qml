@@ -2703,7 +2703,11 @@ ApplicationWindow {
             entries = entries.concat([menuDivider,
                 { id: "openLink", text: "Open link", shortcut: menuKey("openNoteLink"), enabled: !!noteLinkAtCursor || noteUrlAtCursor.length > 0,
                     run: function() { app.openNoteLinkAtCursor() } },
-                { id: "preview", text: "Preview", shortcut: menuKey("notePreview"), enabled: hasSelection, run: function() { app.toggleNotePreview() } }])
+                { id: "preview", text: "Preview", shortcut: menuKey("notePreview"), enabled: hasSelection, run: function() { app.toggleNotePreview() } },
+                { id: "tidy", text: "Clean up formatting", shortcut: menuKey("noteTidy"), enabled: hasSelection && field.length > 0, run: function() { app.runCommand("noteTidy") } }])
+        } else if (field === deskEditor) {
+            entries = entries.concat([menuDivider,
+                { id: "tidy", text: "Clean up formatting", shortcut: menuKey("noteTidy"), enabled: field.length > 0, run: function() { app.runCommand("noteTidy") } }])
         } else if (field === notePreviewText) {
             entries = entries.concat([menuDivider,
                 { id: "write", text: "Write", shortcut: menuKey("notePreview"), enabled: hasSelection, run: function() { app.toggleNotePreview() } }])
@@ -3288,6 +3292,12 @@ ApplicationWindow {
         noteEditor.insert(noteEditor.cursorPosition, "[[")
     }
     // alt v: Write ↔ Preview, from the editor or anywhere in the Notes panel.
+    // alt f: the open note's or the Desk's Markdown set evenly (MarkdownTidy),
+    // as one step to undo; the page saves as for anything typed.
+    function tidyPage() {
+        if (deskOpen ? deskConflict : noteConflict) { rejected("Settle the change from another window first"); return }
+        notify((deskOpen ? deskInk : noteInk).tidy() ? "Formatting cleaned up" : "Nothing to clean up", true)
+    }
     function toggleNotePreview() {
         if (!notesOpen || !hasSelection) { rejected(); return }
         if (notePreview) {
@@ -3450,7 +3460,7 @@ ApplicationWindow {
             return "Select a verse first"
         if (action.id === "selectMark" && !hasSelection) return "Select a verse in a mark first"
         if (action.id === "swapEnds" && bible.ready) return "Nothing to swap: select a range first · " + keyText("visual") + " starts one"
-        if (["noteLinkSuggest", "openNoteLink", "notePreview", "noteKeepDraft", "noteUseSaved", "noteLinkedFrom"].includes(action.id) && !notesOpen && !deskOpen)
+        if (["noteLinkSuggest", "openNoteLink", "notePreview", "noteTidy", "noteKeepDraft", "noteUseSaved", "noteLinkedFrom"].includes(action.id) && !notesOpen && !deskOpen)
             return "Open a note first · " + keyText("notes")
         if (action.id === "noteLinkedFrom" && !linkedFrom.length) return "No other notes link here"
         if (action.id === "compare" && hasSelection && bible.versions.length < 2) return "Add another version to compare"
@@ -6195,6 +6205,7 @@ ApplicationWindow {
         { id: "openNoteLink", group: "Annotate", title: "Open the passage or web link at the cursor (in a note or the Desk)", sequences: ["Alt+Return"], scope: "noteEditor" },
         { id: "noteLinkClick", group: "Annotate", title: "Open the passage or web link clicked (in a note or the Desk)", sequences: ["Ctrl+Click"], scope: "noteEditor", explanation: true },
         { id: "notePreview", group: "Annotate", title: "Switch a note or the Desk between Write and Preview", sequences: ["Alt+V"], scope: "noteEditor" },
+        { id: "noteTidy", group: "Annotate", title: "Clean up formatting (in a note or the Desk)", sequences: ["Alt+F"], scope: "noteEditor", command: true, keywords: "format markdown tidy" },
         { id: "noteKeepDraft", group: "Annotate", title: "Note or Desk changed in another window: save my draft", sequences: ["Ctrl+S"], scope: "noteEditor" },
         { id: "noteUseSaved", group: "Annotate", title: "Note or Desk changed in another window: use the saved text", sequences: ["Ctrl+Shift+S"], scope: "noteEditor" },
         { id: "noteLinkedFrom", group: "Annotate", title: "From a note to its Linked from list (esc returns)", sequences: ["Ctrl+Down"], scope: "noteEditor" },
@@ -6503,8 +6514,8 @@ ApplicationWindow {
         if (action.id === "ribbon" || action.id === "removeRibbon") return bible.ready && !!bible.ribbon.versionId
         if (action.id === "reselect") return bible.ready && !!earlierRange
         // Notes editor keys, run from Keybindings: they act in an open Notes panel.
-        if (["openNoteLink", "notePreview"].includes(action.id) && deskOpen) return true
-        if (["noteLinkSuggest", "openNoteLink", "notePreview"].includes(action.id)) return notesOpen && hasSelection
+        if (["openNoteLink", "notePreview", "noteTidy"].includes(action.id) && deskOpen) return true
+        if (["noteLinkSuggest", "openNoteLink", "notePreview", "noteTidy"].includes(action.id)) return notesOpen && hasSelection
         if (action.id === "noteKeepDraft") return deskOpen ? canKeepDeskDraft : notesOpen && canKeepDraft
         if (action.id === "noteUseSaved") return deskOpen ? deskConflict : notesOpen && noteConflict
         if (action.id === "noteLinkedFrom") return notesOpen && hasSelection && linkedFrom.length > 0
@@ -7015,6 +7026,7 @@ ApplicationWindow {
         case "noteLinkSuggest": startNoteLink(); break
         case "openNoteLink": if (deskOpen) openDeskLinkAtCursor(); else openNoteLinkAtCursor(); break
         case "notePreview": if (deskOpen) toggleDeskPreview(); else toggleNotePreview(); break
+        case "noteTidy": tidyPage(); break
         case "noteKeepDraft": if (deskOpen) { keepDeskDraft(); deskEditor.forceActiveFocus() } else { keepNoteDraft(); noteEditor.forceActiveFocus() } break
         case "noteUseSaved": if (deskOpen) { useSavedDesk(); deskEditor.forceActiveFocus() } else { useSavedNote(); noteEditor.forceActiveFocus() } break
         case "noteLinkedFrom": if (linkedList.activeFocus) noteEditor.forceActiveFocus(); else focusLinkedFrom(); break
@@ -8286,7 +8298,7 @@ ApplicationWindow {
                                     event.accepted = true
                                 }
                                 Accessible.name: "Markdown note for " + bible.selectionReference
-                                WriteInk { objectName: "noteInk"; textDocument: noteEditor.textDocument; links: app.noteLinks }
+                                WriteInk { id: noteInk; objectName: "noteInk"; textDocument: noteEditor.textDocument; links: app.noteLinks }
                                 // ctrl click: open the passage (or web) link clicked, as alt enter does at the cursor.
                                 TapHandler {
                                     objectName: "noteEditorLinkClick"
@@ -8594,7 +8606,7 @@ ApplicationWindow {
                                 Keys.onPressed: function(event) { app.deskKey(event) }
                                 Keys.onEscapePressed: function(event) { app.closePanel(); event.accepted = true }
                                 Accessible.name: "The Desk, in Markdown"
-                                WriteInk { objectName: "deskInk"; textDocument: deskEditor.textDocument; links: app.deskLinks }
+                                WriteInk { id: deskInk; objectName: "deskInk"; textDocument: deskEditor.textDocument; links: app.deskLinks }
                                 // ctrl click: open the passage (or web) link clicked, as alt enter does at the cursor.
                                 TapHandler {
                                     objectName: "deskEditorLinkClick"
@@ -11645,6 +11657,14 @@ ApplicationWindow {
         // Without a selection there is no note: the key sounds the error.
         enabled: app.active && app.marginOpen && app.focusWithin(notesDrawer.contentItem) && !app.modalOpen
         onActivated: if (app.deskOpen) app.toggleDeskPreview(); else app.toggleNotePreview()
+    }
+    // alt f in a note or on the Desk, written or previewed.
+    Shortcut {
+        objectName: "noteTidyShortcut"
+        context: Qt.ApplicationShortcut
+        sequences: app.actionKeys("noteTidy")
+        enabled: app.active && (app.notesOpen || app.deskOpen) && app.focusWithin(notesDrawer.contentItem) && !app.modalOpen
+        onActivated: app.runCommand("noteTidy")
     }
     // tab / shift tab with the keyboard in the Margin: its next panel, the one before.
     Shortcut { sequence: "Tab"; enabled: app.active && app.marginOpen && app.marginKeys && !app.modalOpen; onActivated: app.stepMargin(1) }

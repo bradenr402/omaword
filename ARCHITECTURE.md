@@ -26,7 +26,7 @@ libraries shared by the app and tests:
 | Source-text selection and quotation | `src/textselection.*` |
 | Flowing text and offset mapping | `src/blockdocument.*`, `qml/BlockReader.qml` |
 | Markdown previews | `src/markdownquotes.*`, `qml/QuoteBars.qml`, Main's `previewMarkdown` |
-| Markdown as written (Write mode) | `src/markdownhighlighter.*`, Main's `WriteInk` |
+| Markdown as written (Write mode) | `src/markdownhighlighter.*`, `src/markdowntidy.*`, Main's `WriteInk` |
 | Windows, IPC, CLI | `src/windowmanager.*`, `src/singleinstance.*`, `src/commandline.*`, `src/main.cpp` |
 | Reader and action dispatch | `qml/Main.qml` |
 | Adjacent chapters | `qml/ContextChapter.qml` |
@@ -386,6 +386,11 @@ user's real data for development or tests.
   links or colors on the next pass of the event loop: painting tells the
   editor its text changed, which inside the binding that set them is a
   binding loop.
+- Clean up formatting (`noteTidy`, `MarkdownTidy::tidy`) sets a note's or the
+  Desk's Markdown evenly without changing what it means, and must leave even
+  text, and a quotation the app wrote, untouched. The highlighter applies it
+  (`tidy()`), replacing only what differs inside one edit block: one step to
+  undo, the caret kept.
 - `tab` and `shift tab` step through a surface's tabs: the Margin's panels
   (`stepMargin`, with the keyboard in the Margin), the palette's modes, and
   Settings' sections. An editor takes `tab` before a window shortcut can, so

@@ -31,6 +31,7 @@
 #include "biblebackend.h"
 #include "blockdocument.h"
 #include "desktop.h"
+#include "markdowntidy.h"
 #include "soundeffects.h"
 #include <tuple>
 
@@ -666,6 +667,66 @@ private slots:
         key(Qt::Key_End, Qt::ControlModifier); type("!");
         key(Qt::Key_Tab); QTRY_VERIFY(panelOpened("related"));
         QCOMPARE(bible->noteText(), note + "!");
+    }
+    // Clean up formatting sets Markdown evenly and keeps what it means.
+    void tidyingMarkdownSetsItEvenly() {
+        const QString typed = "#  Title ##\nText under title.   \n\n\n* one\n*   two\n+ three\n1) first\n1) second\n   * nested\nAnother paragraph  \nwith a break\n***\n"
+            ">quoted\n> second\n>> deep\n\nSetext\n======\n| a | bb |\n|---|:-:|\n| long cell | c |\n```\n  raw   \n\n\n* x\n```\nafter\n- [X] done\n-   [ ] open\n\n\n";
+        const QString even = "# Title\n\nText under title.\n\n- one\n- two\n- three\n1) first\n2) second\n   - nested\nAnother paragraph  \nwith a break\n\n---\n\n"
+            "> quoted\n> second\n> > deep\n\n# Setext\n\n| a         | bb  |\n| --------- | :-: |\n| long cell | c   |\n\n```\n  raw   \n\n\n* x\n```\n\nafter\n- [x] done\n- [ ] open\n";
+        QCOMPARE(MarkdownTidy::tidy(typed), even);
+        // What is even stays as it is, and so does what only looks like a mark.
+        QCOMPARE(MarkdownTidy::tidy(even), even);
+        for (const QString kept : {"#hashtag and *emphasis* here", "**Bold** opens the line", "    indented code  *\n    * stays", "Title\nof two lines\n---",
+                                   "1986. A year\n\ntext\n\n5. five", "- item\n\n  more of it\n- next", "> quote  \n> — John 3:16"})
+            QCOMPARE(MarkdownTidy::tidy(kept), kept);
+        QCOMPARE(MarkdownTidy::tidy("Under\n---\ntext"), QString("## Under\n\ntext"));
+        QCOMPARE(MarkdownTidy::tidy("a | b\n---"), QString("## a | b"));
+        QCOMPARE(MarkdownTidy::tidy("\n\n"), QString());
+        QCOMPARE(MarkdownTidy::tidy("a\r\n\r\n\r\nb"), QString("a\n\nb"));
+        QCOMPARE(MarkdownTidy::tidy("3. c\n3. d\n7. e"), QString("3. c\n4. d\n5. e"));
+        QCOMPARE(MarkdownTidy::tidy("```\nnever closed  \n\n* x"), QString("```\nnever closed  \n\n* x"));
+    }
+    // alt f, Commands, and the editor's menu clean up a note's or the Desk's
+    // formatting as one step to undo.
+    void cleanUpFormattingInANoteAndOnTheDesk() {
+        navigate("John 3:16"); key(Qt::Key_W); QTRY_VERIFY(item("noteEditor")->hasActiveFocus());
+        const QString typed = "#  Head\n* one\n*  two\n\n\n\nlast", even = "# Head\n\n- one\n- two\n\nlast";
+        item("noteEditor")->setProperty("text", typed); item("noteEditor")->setProperty("cursorPosition", typed.size());
+        // Keyboard: alt f, the caret kept at the end; the note is saved.
+        key(Qt::Key_F, Qt::AltModifier);
+        QTRY_COMPARE(item("noteEditor")->property("text").toString(), even);
+        QCOMPARE(toast(), QString("Formatting cleaned up")); QCOMPARE(bible->noteText(), even);
+        QCOMPARE(item("noteEditor")->property("cursorPosition").toInt(), int(even.size())); QVERIFY(item("noteEditor")->hasActiveFocus());
+        // One ctrl z brings back what was typed; even text has nothing to clean up.
+        key(Qt::Key_Z, Qt::ControlModifier); QCOMPARE(item("noteEditor")->property("text").toString(), typed);
+        key(Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier); QCOMPARE(item("noteEditor")->property("text").toString(), even);
+        key(Qt::Key_F, Qt::AltModifier); QTRY_COMPARE(toast(), QString("Nothing to clean up"));
+        QCOMPARE(item("noteEditor")->property("text").toString(), even);
+        // Mouse: the editor's menu.
+        item("noteEditor")->setProperty("text", typed);
+        click(item("noteEditor"), Qt::RightButton); QTRY_VERIFY(menu()->property("opened").toBool());
+        QVERIFY(menuIds().contains("tidy")); QCOMPARE(menuShortcut("tidy"), QString("alt f"));
+        chooseMenu("tidy"); QTRY_COMPARE(item("noteEditor")->property("text").toString(), even);
+        // In Preview too, which shows it.
+        item("noteEditor")->setProperty("text", typed);
+        key(Qt::Key_V, Qt::AltModifier); QTRY_VERIFY(item("notePreview")->hasActiveFocus());
+        key(Qt::Key_F, Qt::AltModifier); QTRY_COMPARE(bible->noteText(), even); QVERIFY(prop("notePreview").toBool());
+        closeMargin();
+        // The Desk, from Commands; a passage the app quoted there is even already.
+        key(Qt::Key_D); run("desk"); QTRY_VERIFY(panelOpened("desk")); QTRY_VERIFY(item("deskEditor")->hasActiveFocus());
+        const QString quoted = bible->deskPage(); QVERIFY(quoted.startsWith("> "));
+        key(Qt::Key_F, Qt::AltModifier); QTRY_COMPARE(toast(), QString("Nothing to clean up")); QCOMPARE(bible->deskPage(), quoted);
+        key(Qt::Key_End, Qt::ControlModifier); for (int i = 0; i < 4; ++i) key(Qt::Key_Return); type("*  more");
+        key(Qt::Key_Space, Qt::ControlModifier); QTRY_VERIFY(opened("passagePalette")); type("clean up");
+        QTRY_COMPARE(item("paletteResults")->property("count").toInt(), 1);
+        key(Qt::Key_Return); QTRY_VERIFY(!shown("passagePalette"));
+        QTRY_COMPARE(bible->deskPage(), quoted + "\n- more");
+        click(item("deskEditor"), Qt::RightButton); QTRY_VERIFY(menu()->property("opened").toBool());
+        QVERIFY(menuIds().contains("tidy")); key(Qt::Key_Escape); QTRY_VERIFY(!menu()->property("visible").toBool());
+        closeMargin();
+        // With no note or Desk open, the command says why it cannot act.
+        const int plays = playCount(); run("noteTidy"); QCOMPARE(playCount(), plays + 1); QCOMPARE(lastSound(), QString("error"));
     }
     void paletteRecentsAndLinkedNotesHaveRowMenus() {
         // Recent searches: Search again · Copy · Copy plain text (no Desk; no list keys shown).
@@ -3130,7 +3191,7 @@ private slots:
         navigate("John 3:16"); key(Qt::Key_W); QTRY_VERIFY(item("noteEditor")->hasActiveFocus());
         type("see John 1:1");
         click(item("noteEditor"), Qt::RightButton); QTRY_VERIFY(menu()->property("opened").toBool());
-        QCOMPARE(menuIds(), QStringList({"cut", "copyField", "paste", "selectAll", "|", "openLink", "preview"}));
+        QCOMPARE(menuIds(), QStringList({"cut", "copyField", "paste", "selectAll", "|", "openLink", "preview", "tidy"}));
         chooseMenu("preview"); QTRY_VERIFY(prop("notePreview").toBool());
     }
     void reauditContextMenuScrollsInShortWindows() {

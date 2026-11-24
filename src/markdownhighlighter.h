@@ -44,6 +44,9 @@ public:
     void setCodeFill(const QColor &color) { setInk(m_codeFill, color); }
     QVariantList links() const { return m_links; }
     void setLinks(const QVariantList &links);
+    // The document's Markdown set evenly (MarkdownTidy), as one step to undo;
+    // false where it was even already.
+    Q_INVOKABLE bool tidy();
 signals:
     void textDocumentChanged();
     void inkChanged();

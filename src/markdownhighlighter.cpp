@@ -1,10 +1,12 @@
 #include "markdownhighlighter.h"
 #include "brand.h"
+#include "markdowntidy.h"
 
 #include <QCoreApplication>
 #include <QQmlEngine>
 #include <QRegularExpression>
 #include <QTextBlock>
+#include <QTextCursor>
 #include <QTextDocument>
 
 static void registerMarkdownHighlighter()
@@ -65,6 +67,26 @@ void MarkdownHighlighter::setLinks(const QVariantList &links)
     m_links = links;
     m_repaint.start();
     emit linksChanged();
+}
+
+bool MarkdownHighlighter::tidy()
+{
+    QTextDocument *page = document();
+    if (!page) return false;
+    const QString before = page->toPlainText(), after = MarkdownTidy::tidy(before);
+    if (after == before) return false;
+    // Only what differs is replaced, so the caret keeps its place outside it.
+    const int shorter = std::min(before.size(), after.size());
+    int same = 0, tail = 0;
+    while (same < shorter && before.at(same) == after.at(same)) ++same;
+    while (tail < shorter - same && before.at(before.size() - 1 - tail) == after.at(after.size() - 1 - tail)) ++tail;
+    QTextCursor cursor(page);
+    cursor.beginEditBlock();
+    cursor.setPosition(same);
+    cursor.setPosition(before.size() - tail, QTextCursor::KeepAnchor);
+    cursor.insertText(after.mid(same, after.size() - same - tail));
+    cursor.endEditBlock();
+    return true;
 }
 
 // A format laid over what the line already has: a heading stays bold under
