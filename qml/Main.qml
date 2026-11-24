@@ -10436,6 +10436,8 @@ ApplicationWindow {
         // The highlighted catalog row: ↑ ↓ from the search field choose, enter
         // installs it, shift enter shows its Details & Attribution.
         property int catalogIndex: 0
+        // Where the catalog comes from, what installs, and Refresh: shown for the asking.
+        property bool aboutShown: false
         readonly property var catalogEntry: catalogResults.model[catalogIndex] || null
         function moveCatalog(delta) {
             if (!catalogResults.count) { sounds.play("boundary"); return }
@@ -10480,7 +10482,7 @@ ApplicationWindow {
         readonly property real uiScale: Math.min(app.scale, Math.max(1, (app.height - 48) / 360))
         height: Math.min(650 * app.scale, app.height - 48)
         // Focus at once, while the modal is still fading in.
-        onVisibleChanged: if (visible) { catalogSearch.text = ""; catalogIndex = 0; catalogSearch.forceActiveFocus() }
+        onVisibleChanged: if (visible) { catalogSearch.text = ""; catalogIndex = 0; aboutShown = false; catalogSearch.forceActiveFocus() }
         onClosed: {
             // Closing ends an attempt, alert and all; a download still running
             // goes on, its outcome shown when the guide opens again.
@@ -10530,6 +10532,7 @@ ApplicationWindow {
                     if (paging) app.scrollKey(catalogResults, event)
                 }
             }
+            // Language and coverage, side by side.
             RowLayout {
                 Layout.fillWidth: true
                 ComboBox {
@@ -10544,19 +10547,19 @@ ApplicationWindow {
                     }
                     onCurrentIndexChanged: importGuide.catalogIndex = 0
                     Layout.fillWidth: true
+                    Layout.preferredWidth: 1
                 }
-                QuietButton { objectName: "catalogRefresh"; text: "Refresh"; compact: true; enabled: !bible.busy && !catalog.busy; onClicked: importGuide.refreshCatalog() }
+                ComboBox {
+                    id: catalogCoverage
+                    objectName: "catalogCoverage"
+                    Accessible.name: "Catalog coverage"
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    textRole: "name"; valueRole: "id"
+                    model: [{id: "", name: "All coverage"}, {id: "portion", name: "Portions (fewer than 27 books)"}, {id: "apocrypha", name: "Includes apocrypha"}]
+                    onCurrentIndexChanged: importGuide.catalogIndex = 0
+                }
             }
-            ComboBox {
-                id: catalogCoverage
-                objectName: "catalogCoverage"
-                Accessible.name: "Catalog coverage"
-                Layout.fillWidth: true
-                textRole: "name"; valueRole: "id"
-                model: [{id: "", name: "All coverage"}, {id: "portion", name: "Portions (fewer than 27 books)"}, {id: "apocrypha", name: "Includes apocrypha"}]
-                onCurrentIndexChanged: importGuide.catalogIndex = 0
-            }
-            Label { objectName: "importSupported"; visible: importGuide.height >= 520 * importGuide.uiScale; text: "AO Lab catalog · available offline. English LTR editions are supported subject to book/numbering validation; other languages remain discoverable."; color: desktop.muted; font.pixelSize: 13 * importGuide.uiScale; wrapMode: Text.Wrap; Layout.fillWidth: true }
                     ListView {
                         id: catalogResults
                         objectName: "catalogResults"
@@ -10567,15 +10570,31 @@ ApplicationWindow {
                         reuseItems: true
                         // Versions already installed are not offered (Versions re-imports
                         // them), save one downloading again, which shows its progress.
+                        // The versions to begin with come first, under their own heading;
+                        // where none is left to offer, the list has no headings.
                         model: {
                             const query = catalogSearch.text.trim().toLowerCase()
                             const installed = Array.from(bible.versions).map(function(version) { return version.id })
-                            return Array.from(catalog.entries).filter(function(entry) {
+                            const offered = Array.from(catalog.entries).filter(function(entry) {
                                  return (!installed.includes(entry.id) || entry.id === app.downloadId)
                                     && (!catalogLanguage.currentValue || entry.language === catalogLanguage.currentValue)
                                     && (!catalogCoverage.currentValue || (catalogCoverage.currentValue === "apocrypha" ? entry.numberOfApocryphalBooks > 0 : entry.coverage === catalogCoverage.currentValue))
                                     && (!query || (entry.name + " " + entry.englishName + " " + entry.id + " " + entry.abbreviation).toLowerCase().includes(query))
                             })
+                            const suggested = offered.filter(function(entry) { return entry.suggested > 0 })
+                                .sort(function(a, b) { return a.suggested - b.suggested })
+                            if (!suggested.length) return offered
+                            return suggested.map(function(entry) { return Object.assign({}, entry, { group: "Suggested" }) })
+                                .concat(offered.filter(function(entry) { return !(entry.suggested > 0) })
+                                    .map(function(entry) { return Object.assign({}, entry, { group: "All versions" }) }))
+                        }
+                        section.property: "group"
+                        section.delegate: Item {
+                            required property string section
+                            objectName: "catalogGroup:" + section
+                            width: catalogResults.width
+                            height: section.length ? catalogGroupLabel.implicitHeight + 6 * importGuide.uiScale : 0
+                            SectionLabel { id: catalogGroupLabel; visible: parent.section.length > 0; x: Math.round(12 * importGuide.uiScale); text: parent.section.toUpperCase() }
                         }
                         delegate: Item {
                             id: catalogRow
@@ -10614,7 +10633,7 @@ ApplicationWindow {
                             readonly property bool downloading: catalog.busy && app.downloadId === catalogRow.modelData.id
                             Label { text: catalogRow.modelData.abbreviation + " · " + catalogRow.modelData.name; textFormat: Text.PlainText; color: desktop.foreground; font.pixelSize: 14 * importGuide.uiScale; wrapMode: Text.Wrap; Layout.fillWidth: true }
                             // What it is, when, how big, under what terms, and what it carries.
-                            Label { objectName: "catalogDescription:" + catalogRow.modelData.id; text: catalogRow.modelData.description; textFormat: Text.PlainText; color: desktop.foreground; font.pixelSize: 13 * importGuide.uiScale; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                            Label { objectName: "catalogDescription:" + catalogRow.modelData.id; text: catalogRow.modelData.blurb || catalogRow.modelData.description; textFormat: Text.PlainText; color: desktop.foreground; font.pixelSize: 13 * importGuide.uiScale; wrapMode: Text.Wrap; Layout.fillWidth: true }
                             Label {
                                 objectName: "catalogFacts:" + catalogRow.modelData.id
                                 text: catalogRow.modelData.compatibilityReason || (catalogRow.modelData.languageEnglishName || catalogRow.modelData.language)
@@ -10653,6 +10672,30 @@ ApplicationWindow {
                 QuietButton { objectName: "catalogCancel"; text: "Cancel"; focusTarget: catalogSearch; onClicked: app.cancelDownload() }
                 QuietButton { objectName: "catalogRetry"; text: "Retry"; focusTarget: catalogSearch; visible: !catalog.busy; enabled: !bible.busy; onClicked: { if (app.pendingDownload.toString().length) app.importDownloaded(); else app.installVersion(app.downloadId) } }
             }
+            // About this catalog: where it comes from, what installs, and Refresh.
+            ColumnLayout {
+                objectName: "catalogAbout"
+                visible: importGuide.aboutShown
+                Layout.fillWidth: true
+                spacing: 8 * importGuide.uiScale
+                FineRule { Layout.fillWidth: true }
+                Label {
+                    objectName: "importSupported"
+                    text: "These versions come from AO Lab's catalog, kept with " + desktop.appName + " so it lists them offline. English versions install once their books and numbering check out; other languages are listed, but not yet supported."
+                    color: desktop.muted; font.pixelSize: 13 * importGuide.uiScale; wrapMode: Text.Wrap; Layout.fillWidth: true
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Label { text: "Refresh to list what AO Lab has added since."; color: desktop.muted; font.pixelSize: 13 * importGuide.uiScale; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                    QuietButton {
+                        objectName: "catalogRefresh"; text: "Refresh"; compact: true
+                        font.pixelSize: 13 * importGuide.uiScale
+                        keys: KeyNotation.format("Ctrl+R"); tip: "Refresh the catalog from AO Lab · " + keys
+                        enabled: !bible.busy && !catalog.busy; focusTarget: catalogSearch
+                        onClicked: importGuide.refreshCatalog()
+                    }
+                }
+            }
             FineRule { Layout.fillWidth: true }
             RowLayout {
                 Layout.fillWidth: true
@@ -10666,6 +10709,15 @@ ApplicationWindow {
                     enabled: !bible.busy && !catalog.busy
                     tip: "Import a version from a file on this computer · " + KeyNotation.format("Ctrl+I")
                     onClicked: { if (bible.busy || catalog.busy || !app.flushNote()) return; importGuide.choosePending = true; importGuide.close() }
+                }
+                QuietButton {
+                    objectName: "catalogAboutToggle"
+                    text: "About this catalog"
+                    font.pixelSize: 13 * importGuide.uiScale
+                    compact: true
+                    emphasized: importGuide.aboutShown
+                    focusTarget: catalogSearch
+                    onClicked: importGuide.aboutShown = !importGuide.aboutShown
                 }
                 Item { Layout.fillWidth: true }
                 QuietButton { objectName: "importCancel"; text: "Close"; font.pixelSize: 14 * importGuide.uiScale; onClicked: importGuide.close() }
