@@ -2556,22 +2556,18 @@ ApplicationWindow {
     // Visual mode's keys (its header): those the selection mode makes its own.
     function visualHintParts() {
         const ready = verseMode && !bible.busy
-        return [[["J", "K"], "extend"], ["O", "swap", app.swapEnds, ready],
-            ["X", bible.selectionHighlighted ? "unhighlight" : "highlight", function() { app.runCommand("highlight") }, ready],
+        return [["X", bible.selectionHighlighted ? "unhighlight" : "highlight", function() { app.runCommand("highlight") }, ready],
             ["W", "note", function() { app.runCommand("notes") }, ready],
-            ["Y", "quotation", function() { app.runCommand("copy") }, ready],
-            ["Shift+Y", "plain text", function() { app.runCommand("copyPlain") }, ready],
-            ["Escape", "exit", function() { if (app.setVisualMode(false)) app.readerFocus() }, verseMode]]
+            ["Y", "copy", function() { app.runCommand("copy") }, ready],
+            ["O", "swap", app.swapEnds, ready], moreHint]
     }
     // A range of verses outside Visual mode: the keys that act on it.
     function rangeHintParts() {
         const ready = rangeSelected && !bible.busy
-        return [["O", "swap", app.swapEnds, ready],
-            ["X", bible.selectionHighlighted ? "unhighlight" : "highlight", function() { app.runCommand("highlight") }, ready],
+        return [["X", bible.selectionHighlighted ? "unhighlight" : "highlight", function() { app.runCommand("highlight") }, ready],
             ["W", "note", function() { app.runCommand("notes") }, ready],
-            ["Y", "quotation", function() { app.runCommand("copy") }, ready],
-            ["Shift+Y", "plain text", function() { app.runCommand("copyPlain") }, ready],
-            ["Escape", "collapse", function() { if (app.setVisualMode(false)) app.readerFocus() }, rangeSelected]]
+            ["Y", "copy", function() { app.runCommand("copy") }, ready],
+            ["O", "swap", app.swapEnds, ready], moreHint]
     }
     // Chapter find's matches: how many, which, and the keys between them.
     readonly property string findCount: searchError || (searchMatches.length ? (searchMatchIndex < 0
@@ -2587,10 +2583,9 @@ ApplicationWindow {
     }
     function characterHintParts() {
         const ready = charMode && !bible.busy
-        return [[["H", "L", "W", "B", "E", "J", "K"], "move"], ["O", "swap", app.swapEnds, ready],
-            ["Y", "quotation", function() { app.copyCharSelection(false) }, ready],
+        return [["Y", "copy", function() { app.copyCharSelection(false) }, ready],
             ["Shift+Y", "plain text", function() { app.copyCharSelection(true) }, ready],
-            ["Escape", "exit", function() { app.endCharMode(); app.readerFocus() }, charMode]]
+            ["O", "swap", app.swapEnds, ready], moreHint]
     }
     function passageMenuEntries(sceneX, sceneY) {
         return [
@@ -5098,9 +5093,8 @@ ApplicationWindow {
         }
     }
     // While the reader has the keyboard, a side panel's hints are this one;
-    // while the panel has it, its hints end with the way back and esc.
+    // while the panel has it, its own few keys, then "more" (moreHint).
     readonly property var panelAwayHints: [[actionKeys("switchPane")[0], "keys here", switchPane]]
-    readonly property var panelReturnHint: [actionKeys("switchPane")[0], "to the text", switchPane]
     // The current row of a side panel's list while the reader has the
     // keyboard: grey, as an inactive selection (the accent tint while it has it).
     readonly property color inactiveRowColor: tint(desktop.muted, 0.16)
@@ -6396,40 +6390,33 @@ ApplicationWindow {
         if (paletteHistory && !paletteTextMode && !referenceInput.text.trim().startsWith(">")) {
             const entry = paletteResults.model[paletteResults.currentIndex]
             const ready = !!entry && !bible.busy
-            return [[["Up", "Down"], "choose"], ["Return", "open", app.acceptPalette, ready],
-                ["Delete", "remove", function() { app.removeHistoryItem(entry.recent.id) }, ready],
+            return [["Return", "open", app.acceptPalette, ready],
                 [actionKeys("historyClearKeys")[0], "clear", app.requestClearHistory, bible.history.length > 0 && !bible.busy],
-                ["Backspace", "back", app.backToBooks], ["Escape", "close", app.escapePalette]]
+                ["Backspace", "back", app.backToBooks], moreHint]
         }
-        const current = paletteResults.model[paletteResults.currentIndex]
-        return [[paletteChapterGrid ? ["Left", "Right", "Up", "Down"] : ["Up", "Down"], "choose"],
-            paletteMoreResults ? ["Down", "more", function() { app.loadMorePalette() }] : null,
-            paletteTextMode && paletteSearchCurrent && bible.searchBooks.length > 1 ? [["Ctrl+Up", "Ctrl+Down"], "books", function() { app.jumpSearchBook(1) }] : null,
+        // The keys of the mode shown; tab / shift tab cycle Passage → Search → Command.
+        return [["Return", "select", app.acceptPalette, !!paletteDestination.entry || paletteResolution.valid],
             paletteTextMode && bible.versions.length > 1 ? [actionKeys("searchScope")[0], bible.searchAllVersions ? bible.versionAbbreviation + " only" : "all versions", app.toggleSearchScope] : null,
-            ["Return", "select", app.acceptPalette, !!paletteDestination.entry || paletteResolution.valid],
-            !paletteTextMode && !referenceInput.text.length && paletteRemovable(current)
-                ? ["Delete", "remove", function() { app.removePaletteEntry(current) }, !bible.busy] : null,
+            paletteTextMode && paletteSearchCurrent && bible.searchBooks.length > 1 ? [["Ctrl+Up", "Ctrl+Down"], "books", function() { app.jumpSearchBook(1) }] : null,
             paletteChapterGrid ? ["Backspace", "books", app.backToBooks] : paletteLeftGoesBack ? ["Left", "back", app.backToBooks] : null,
-            // tab / shift tab cycle Passage → Search → Command.
-            bible.ready ? ["Tab", "mode", function() { app.cyclePaletteMode(1) }] : null, ["Escape", "close", app.escapePalette]]
+            bible.ready ? ["Tab", "mode", function() { app.cyclePaletteMode(1) }] : null,
+            paletteTextMode ? moreHint : null]
     }
     function versionHintParts() {
         const ready = !bible.busy
         const back = ["Backspace", "back", app.backVersion, ready]
-        if (versionDialog.step === 2) return [[["Left", "Right"], "choose"], ["Return", "select", app.acceptVersion, ready], back, ["Escape", "cancel", function() { versionDialog.close() }]]
+        if (versionDialog.step === 2) return [[["Left", "Right"], "choose"], ["Return", "select", app.acceptVersion, ready], back]
         const select = ["Return", "select", app.acceptVersion, ready && versionResults.currentIndex >= 0 && versionResults.count > 0]
         const reimport = reimportableVersion()
         const entry = versionResults.model[versionResults.currentIndex]
         const besideReady = ready && bible.ready && !!entry && !entry.active
-        if (!versionDialog.removing) return [[["Up", "Down"], "choose"],
-            versionDialog.comparing ? ["Y", "copy", function() { app.copyComparedVersion(false) }, ready] : null,
-            [actionKeys("addVersion")[0], "add", app.addVersionFromPicker, ready],
-            reimport ? [actionKeys("reimportVersion")[0], "re-import", function() { app.reimportVersion(app.reimportableVersion()) }, ready && !catalog.busy] : null,
-            select,
+        if (!versionDialog.removing) return [select,
             bible.versions.length > 1 ? [actionKeys("versionBeside")[0], "beside",
                 function() { app.openVersionBeside(versionResults.model[versionResults.currentIndex]) }, besideReady] : null,
-            ["Escape", "cancel", function() { versionDialog.close() }]]
-        return [[["Up", "Down"], "choose"], versionSearch.activeFocus ? null : [["Home", "End"], "jump"], select, versionDialog.step > 0 ? back : null, ["Escape", "cancel", function() { versionDialog.close() }]]
+            [actionKeys("addVersion")[0], "add", app.addVersionFromPicker, ready],
+            reimport ? [actionKeys("reimportVersion")[0], "re-import", function() { app.reimportVersion(app.reimportableVersion()) }, ready && !catalog.busy] : null,
+            moreHint]
+        return [select, versionDialog.step > 0 ? back : null]
     }
     function savedHintParts() {
         if (!marginKeys) return panelAwayHints
@@ -6438,18 +6425,15 @@ ApplicationWindow {
             : [["Escape", "done", function() { app.finishMarkNote(true) }]]
         const entry = focusedSavedEntry()
         const ready = !!entry && !bible.busy
-        const search = savedSearchVisible ? ["/", "filter", app.focusSavedSearch] : null
         return [["Return", "open", function() { app.openSaved(app.focusedSavedEntry()) }, ready],
             ["W", "note", function() { app.editMarkNote(app.focusedSavedEntry()) }, ready],
             ["T", "tags", function() { app.openPassageTags(tagsUi.snapshot(app.focusedSavedEntry())) }, ready],
-            ["Y", "copy", function() { app.copyScope(app.focusedSavedEntry()) }, ready],
-            ["D", "Desk", function() { app.addToDesk(app.focusedSavedEntry()) }, ready],
-            ["Delete", "delete", app.deleteSaved, ready], search, panelReturnHint, ["Escape", "close", app.escapeSaved]]
+            ["Y", "copy", function() { app.copyScope(app.focusedSavedEntry()) }, ready], moreHint]
     }
     // Confirmations: arrows move between Cancel and Confirm; enter presses the focused one.
     function confirmationHintParts(cancel, confirm, dialog) {
         return [[["Left", "Right"], "choose"], ["Return", "select", function() { (confirm.activeFocus ? confirm : cancel).clicked() },
-            !bible.busy && (cancel.activeFocus || (confirm.activeFocus && confirm.enabled))], ["Escape", "cancel", function() { dialog.close() }]]
+            !bible.busy && (cancel.activeFocus || (confirm.activeFocus && confirm.enabled))]]
     }
     function hintRow(parts) { return KeyNotation.hint(parts, desktop.foreground, desktop.muted) }
     function hintPlain(parts) { return KeyNotation.hintPlain(parts) }
@@ -8329,16 +8313,15 @@ ApplicationWindow {
                         visible: !app.marginKeys || noteEditor.activeFocus || notePreviewText.activeFocus
                         theme: desktop
                         parts: !app.marginKeys ? app.panelAwayHints
-                            : app.linkSuggesting ? [[["Up", "Down"], "choose"], ["Return", "insert", function() { app.acceptLinkSuggestion() }, app.linkSuggestions.length > 0],
+                            : app.linkSuggesting ? [["Return", "insert", function() { app.acceptLinkSuggestion() }, app.linkSuggestions.length > 0],
                                 ["Escape", "dismiss", app.dismissLinkSuggestions]]
-                            : notePreviewText.activeFocus ? [[["J", "K"], "scroll"], [app.actionKeys("notePreview")[0], "write", app.toggleNotePreview],
-                                app.panelReturnHint, ["Escape", "close", app.closePanel]]
+                            : notePreviewText.activeFocus ? [[app.actionKeys("notePreview")[0], "write", app.toggleNotePreview], app.moreHint]
                             : app.noteConflict ? [[app.actionKeys("noteKeepDraft")[0], "save my draft", app.keepNoteDraft, app.canKeepDraft],
                                 [app.actionKeys("noteUseSaved")[0], "use saved text", app.useSavedNote]]
                             : [app.noteLinkAtCursor || app.noteUrlAtCursor.length ? ["Alt+Return", "open link", app.openNoteLinkAtCursor] : null,
                                 [app.actionKeys("notePreview")[0], "preview", app.toggleNotePreview],
                                 app.linkedFrom.length ? [app.actionKeys("noteLinkedFrom")[0], "linked from", app.focusLinkedFrom] : null,
-                                app.panelReturnHint, ["Escape", "close", app.closePanel]]
+                                app.moreHint]
                         pixelSize: 11 * app.scale
                         Layout.fillWidth: true
                     }
@@ -8399,7 +8382,7 @@ ApplicationWindow {
                             visible: linkedList.activeFocus
                             theme: desktop
                             readonly property var row: app.linkedFrom[linkedList.currentIndex] || null
-                            parts: [[["Up", "Down"], "choose"], ["Return", "open", function() { app.openLinkedNote(app.linkedFrom[linkedList.currentIndex]) }, !!row],
+                            parts: [["Return", "open", function() { app.openLinkedNote(app.linkedFrom[linkedList.currentIndex]) }, !!row],
                                 ["Y", "copy", function() { app.copyScope(app.linkedFrom[linkedList.currentIndex]) }, !!row],
                                 ["D", "Desk", function() { app.addToDesk(app.linkedFrom[linkedList.currentIndex]) }, !!row],
                                 ["Escape", "back to the note", function() { noteEditor.forceActiveFocus() }]]
@@ -8629,13 +8612,11 @@ ApplicationWindow {
                         visible: !app.marginKeys || deskEditor.activeFocus || deskPreviewText.activeFocus
                         theme: desktop
                         parts: !app.marginKeys ? app.panelAwayHints
-                            : deskPreviewText.activeFocus ? [[["J", "K"], "scroll"], [app.actionKeys("notePreview")[0], "write", app.toggleDeskPreview],
-                                app.panelReturnHint, ["Escape", "close", app.closePanel]]
+                            : deskPreviewText.activeFocus ? [[app.actionKeys("notePreview")[0], "write", app.toggleDeskPreview], app.moreHint]
                             : app.deskConflict ? [[app.actionKeys("noteKeepDraft")[0], "save my draft", app.keepDeskDraft, app.canKeepDeskDraft],
                                 [app.actionKeys("noteUseSaved")[0], "use saved text", app.useSavedDesk]]
                             : [app.deskLinkAtCursor || app.deskUrlAtCursor.length ? ["Alt+Return", "open link", app.openDeskLinkAtCursor] : null,
-                                [app.actionKeys("notePreview")[0], "preview", app.toggleDeskPreview],
-                                app.panelReturnHint, ["Escape", "close", app.closePanel]]
+                                [app.actionKeys("notePreview")[0], "preview", app.toggleDeskPreview], app.moreHint]
                         pixelSize: 11 * app.scale
                         Layout.fillWidth: true
                     }
@@ -10449,8 +10430,7 @@ ApplicationWindow {
                 objectName: "keybindingHints"
                 theme: desktop
                 readonly property var current: keybindingResults.model[keybindingResults.currentIndex]
-                parts: [[["Up", "Down"], "choose"], ["Return", "select", () => app.activateKeybinding(current), !!current && app.actionAvailable(current)],
-                    ["Escape", "close", () => helpDialog.close()]]
+                parts: [["Return", "select", () => app.activateKeybinding(current), !!current && app.actionAvailable(current)]]
                 pixelSize: 11 * app.scale
                 Layout.fillWidth: true
             }
@@ -10694,7 +10674,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 theme: desktop
                 pixelSize: 11 * app.scale
-                parts: [[["J", "K"], "scroll"], ["Escape", "close", function() { aboutDialog.close() }]]
+                parts: [[["J", "K"], "scroll"]]
             }
         }
     }
@@ -11000,12 +10980,10 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 theme: desktop
                 pixelSize: 11 * importGuide.uiScale
-                parts: [[["Up", "Down"], "choose"],
-                    ["Return", "install", function() { importGuide.installCurrent() }, !!importGuide.catalogEntry && !bible.busy && !catalog.busy],
+                parts: [["Return", "install", function() { importGuide.installCurrent() }, !!importGuide.catalogEntry && !bible.busy && !catalog.busy],
                     ["Shift+Return", "details", function() { importGuide.showCurrentDetails() }, !!importGuide.catalogEntry],
                     ["Ctrl+I", "import a file…", function() { importGuide.chooseZip() }, !bible.busy && !catalog.busy],
-                    ["Ctrl+R", "refresh", function() { importGuide.refreshCatalog() }, !bible.busy && !catalog.busy],
-                    ["Escape", "close", function() { importGuide.close() }]]
+                    ["Ctrl+R", "refresh", function() { importGuide.refreshCatalog() }, !bible.busy && !catalog.busy]]
             }
         }
     }
@@ -11041,7 +11019,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 theme: desktop
                 pixelSize: 11 * app.scale
-                parts: [[["J", "K"], "scroll"], ["Escape", "close", function() { catalogDetails.close() }]]
+                parts: [[["J", "K"], "scroll"]]
             }
         }
     }
@@ -11243,7 +11221,7 @@ ApplicationWindow {
     // docked Notes (what can follow a waiting key shows in the key header).
     function introParts() {
         return [[["J", "K"], "verses"], [["H", "L"], "chapters"], [actionKeys("books")[0], "go to", function() { app.runCommand("books") }],
-            [actionKeys("bibleSearch")[0], "search", function() { app.runCommand("bibleSearch") }], [actionKeys("notes")[0], "note", function() { app.runCommand("notes") }],
+            [actionKeys("notes")[0], "note", function() { app.runCommand("notes") }],
             [actionKeys("help")[0], "all keys", function() { app.dismissKeyStrip(); app.runCommand("help") }]]
     }
     Rectangle {
@@ -11319,7 +11297,7 @@ ApplicationWindow {
             HintRow {
                 objectName: "errorDialogHints"
                 theme: desktop
-                parts: [["Return", "dismiss", function() { errorDialog.close() }], ["Escape", "close", function() { errorDialog.close() }]]
+                parts: [["Return", "dismiss", function() { errorDialog.close() }]]
                 pixelSize: 11 * app.scale
                 Layout.fillWidth: true
             }

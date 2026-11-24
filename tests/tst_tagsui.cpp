@@ -177,7 +177,8 @@ ApplicationWindow {
     function closePanel() { closeNotes() }
     function switchPane() { if (marginKeys) { reader.forceActiveFocus(); marginKeys = false } else { marginKeys = true; tags.focusResults() } }
     property var panelAwayHints: [["Ctrl+W", "keys here", switchPane]]
-    property var panelReturnHint: ["Ctrl+W", "to the text", switchPane]
+    property var moreHint: ["?", "more", function() { helpOpened = true }]
+    property bool helpOpened: false
     property color inactiveRowColor: tint(theme.muted, 0.16)
     onActiveFocusItemChanged: {
         for (let at = activeFocusItem; at; at = at.parent) if (at === relatedHost) { marginKeys = true; return }
@@ -581,7 +582,8 @@ private slots:
         key(Qt::Key_Down); QTRY_VERIFY(item("studyList")->hasActiveFocus());
         // esc closes See also, as in Marks; the reader takes the keyboard, and
         // reopening clears the filter.
-        QVERIFY(item("studyHints")->property("plainText").toString().endsWith("ctrl w to the text    esc close"));
+        // Its hints are the list's own few keys, then "more" (esc and ctrl w go unsaid).
+        QCOMPARE(item("studyHints")->property("plainText").toString(), QString("enter open    t tag    y copy    / filter    ? more"));
         key(Qt::Key_Escape); QTRY_VERIFY(item("reader")->hasActiveFocus()); QVERIFY(!seeAlsoOpen());
         QVERIFY(!root->property("marginKeys").toBool());
         openSeeAlso(); QCOMPARE(prop("studyQuery").toString(), QString());
@@ -925,9 +927,8 @@ private slots:
         key(Qt::Key_K); QCOMPARE(list->property("currentIndex").toInt(), 1);
         key(Qt::Key_K); QCOMPARE(list->property("currentIndex").toInt(), 0);
         key(Qt::Key_G, Qt::ShiftModifier); QCOMPARE(list->property("currentIndex").toInt(), 2);
-        // Hints: the row's keys.
-        const QString hints = item("savedHints")->property("text").toString();
-        QVERIFY(hints.contains("note")); QVERIFY(hints.contains("tags")); QVERIFY(hints.contains("delete"));
+        // Hints: the row's first keys, then "more"; delete goes unsaid (the row's menu has it).
+        QCOMPARE(item("savedHints")->property("plainText").toString(), QString("enter open    w note    t tags    y copy    ? more"));
         // The context menu.
         key(Qt::Key_Menu);
         QTRY_VERIFY(root->findChild<QObject *>("contextMenu")->property("visible").toBool());

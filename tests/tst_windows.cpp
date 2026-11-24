@@ -618,8 +618,8 @@ private slots:
         QCOMPARE(version->property("tip").toString(),QString());
         QVERIFY(!windowObject(lookup,"lookupHints")->property("plainText").toString().contains("tab"));
         lookup->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(lookup));
-        // A pointing hand over the hints a click acts on (enter show, esc
-        // close), never over the others (↑ ↓ choose).
+        // A pointing hand over the hint a click acts on (enter show); choosing
+        // and esc go unsaid.
         const auto cursorOver = [&](const QString &part) {
             auto *hint = qobject_cast<QQuickItem *>(windowObject(lookup,"lookupHintsPart:" + part));
             if (!hint) return Qt::BlankCursor;
@@ -628,8 +628,8 @@ private slots:
             return lookup->cursor().shape();
         };
         QCOMPARE(cursorOver("show"), Qt::PointingHandCursor);
-        QCOMPARE(cursorOver("choose"), Qt::ArrowCursor);
-        QCOMPARE(cursorOver("close"), Qt::PointingHandCursor);
+        QCOMPARE(cursorOver("choose"), Qt::BlankCursor);
+        QCOMPARE(cursorOver("close"), Qt::BlankCursor);
         QVERIFY(QMetaObject::invokeMethod(lookup,"show",Q_ARG(QVariant,0)));
         QVERIFY(lookup->property("reading").toBool());
         QTest::keyClick(lookup,Qt::Key_Tab); QCOMPARE(version->property("text").toString(),bible->versionAbbreviation());

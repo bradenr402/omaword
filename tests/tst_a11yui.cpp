@@ -373,18 +373,20 @@ private slots:
     void hintPartsAreClickableOnlyWhenTheyAct() {
         QVERIFY(bible->navigate("John 3:5")); QVERIFY(!bible->appendToDesk().isEmpty());
         navigate("John 3:3");
-        // The Desk's page in Preview: its scroll keys only show; the rest act.
+        // The Desk's page in Preview: its own key, then "more" (the scroll
+        // keys, ctrl w, and esc go unsaid); both act.
         run("desk"); QTRY_VERIFY(item("deskEditor")->hasActiveFocus());
         key(Qt::Key_V, Qt::AltModifier); QTRY_VERIFY(item("deskPreview")->hasActiveFocus());
         // The row's parts are rebuilt whenever what they can do changes: look
         // them up by name each time, once the layout has settled where the
         // pointer will go.
         QVERIFY(QQuickTest::qWaitForPolish(window));
-        auto scroll = [this] { return item("deskHintsPart:scroll"); };
+        auto more = [this] { return item("deskHintsPart:more"); };
         auto write = [this] { return item("deskHintsPart:write"); };
         auto tint = [this] { return item("deskHintsPart:write:tint"); };
-        QVERIFY(scroll() && write());
-        QVERIFY(!scroll()->property("clickable").toBool()); QVERIFY(write()->property("clickable").toBool());
+        QVERIFY(more() && write());
+        QVERIFY(more()->property("clickable").toBool()); QVERIFY(write()->property("clickable").toBool());
+        QCOMPARE(object("deskHints")->property("plainText").toString(), QString("alt v write    ? more"));
         // The row reads as before: the same markup.
         QVERIFY(object("deskHints")->property("text").toString().contains("alt&nbsp;v"));
         // Unhovered parts show no tint; hovering a clickable one tints it under a pointing hand.
@@ -397,11 +399,7 @@ private slots:
             return nullptr;
         };
         QVERIFY(areaOf(write())); QCOMPARE(areaOf(write())->cursor().shape(), Qt::PointingHandCursor);
-        QTest::mouseMove(window, center(scroll())); QTRY_VERIFY(!tint()->isVisible());
-        QVERIFY(!item("deskHintsPart:scroll:tint")->isVisible());
-        // A part a click cannot act on never shows the pointing hand (a
-        // disabled MouseArea still sets the cursor).
-        QVERIFY(areaOf(scroll())); QCOMPARE(areaOf(scroll())->cursor().shape(), Qt::ArrowCursor);
+        QTest::mouseMove(window, center(more())); QTRY_VERIFY(!tint()->isVisible());
         // Mouse: a part runs what its key does, and the keyboard stays in the Margin.
         click(write()); QTRY_VERIFY(item("deskEditor")->hasActiveFocus()); QVERIFY(!prop("deskPreview").toBool());
         // Keyboard: the key itself still works.
@@ -410,30 +408,51 @@ private slots:
         // On a link the page offers alt enter, which follows it.
         item("deskEditor")->setProperty("cursorPosition", bible->deskPage().lastIndexOf("John 3:5") + 2);
         clickHint("deskHintsPart:open link"); QTRY_COMPARE(bible->selectionReference(), QString("John 3:5"));
-        // "to the text" gives the keyboard to the reader, the Desk staying; its
-        // hints are then "keys here" alone, which brings it back; "close" closes.
-        clickHint("deskHintsPart:to the text"); QTRY_VERIFY(readerFocused()); QVERIFY(opened("notesDrawer"));
+        // ctrl w gives the keyboard to the reader, the Desk staying; its hints
+        // are then "keys here" alone, which brings it back.
+        key(Qt::Key_W, Qt::ControlModifier); QTRY_VERIFY(readerFocused()); QVERIFY(opened("notesDrawer"));
         QTRY_COMPARE(item("deskHints")->property("plainText").toString(), QString("ctrl w keys here"));
         clickHint("deskHintsPart:keys here"); QTRY_VERIFY(item("deskEditor")->hasActiveFocus());
-        clickHint("deskHintsPart:close"); QTRY_VERIFY(!shown("notesDrawer")); QTRY_VERIFY(readerFocused());
+        // Typing, "more" names F1 (? would type); it opens Keybindings on the
+        // Desk's keys first, and closing it returns to the page.
+        QVERIFY(object("deskHints")->property("plainText").toString().endsWith("F1 more"));
+        clickHint("deskHintsPart:more"); QTRY_VERIFY(opened("helpDialog"));
+        QCOMPARE(value(window->property("helpContext")).toMap()["title"].toString(), QString("The Desk"));
+        QCOMPARE(value(object("keybindingResults")->property("model")).toList().first().toMap()["group"].toString(), QString("The Desk"));
+        QVERIFY(!item("keybindingEssentials")->isVisible());
+        key(Qt::Key_Escape); QTRY_VERIFY(!shown("helpDialog")); QTRY_VERIFY(item("deskEditor")->hasActiveFocus());
+        key(Qt::Key_Escape); QTRY_VERIFY(!shown("notesDrawer")); QTRY_VERIFY(readerFocused());
+        // Opened from the reader, Keybindings leads with nothing: its essentials, then every group.
+        run("help"); QTRY_VERIFY(opened("helpDialog"));
+        QVERIFY(value(window->property("helpContext")).isNull()); QVERIFY(item("keybindingEssentials")->isVisible());
+        QCOMPARE(value(object("keybindingResults")->property("model")).toList().first().toMap()["group"].toString(), QString("Navigate"));
+        key(Qt::Key_Escape); QTRY_VERIFY(!shown("helpDialog"));
     }
     void everyPanelHintRowIsClickable() {
-        // Palette: esc close and enter select.
+        // Palette: enter select (choosing and esc go unsaid).
         run("books"); QTRY_VERIFY(opened("passagePalette"));
-        QVERIFY(!item("paletteHintsPart:choose")->property("clickable").toBool());
-        clickHint("paletteHintsPart:close"); QTRY_VERIFY(!shown("passagePalette"));
+        QVERIFY(!item("paletteHintsPart:choose")); QVERIFY(!item("paletteHintsPart:close"));
+        key(Qt::Key_Escape); QTRY_VERIFY(!shown("passagePalette"));
         run("books"); QTRY_VERIFY(opened("passagePalette")); type("john 3:16");
         clickHint("paletteHintsPart:select"); QTRY_VERIFY(!shown("passagePalette"));
         QCOMPARE(bible->selectionReference(), QString("John 3:16"));
         // Help: a disabled (explanation) row cannot be selected by its hint.
         run("help"); QTRY_VERIFY(opened("helpDialog")); type("click");
         QTRY_VERIFY(!item("keybindingHintsPart:select")->property("clickable").toBool());
-        clickHint("keybindingHintsPart:close"); QTRY_VERIFY(!shown("helpDialog"));
-        // Versions: cancel by its hint.
+        key(Qt::Key_Escape); QTRY_VERIFY(!shown("helpDialog"));
+        // Versions: its hints act; "more" opens Keybindings over it, on its keys, and returns to it.
         run("switchVersion"); QTRY_VERIFY(opened("versionDialog"));
         QVERIFY(item("versionHintsPart:select")->property("clickable").toBool());
-        clickHint("versionHintsPart:cancel"); QTRY_VERIFY(!shown("versionDialog"));
-        // Reading settings: increase / reset.
+        QVERIFY(object("versionHints")->property("plainText").toString().endsWith("F1 more"));
+        clickHint("versionHintsPart:more"); QTRY_VERIFY(opened("helpDialog")); QVERIFY(shown("versionDialog"));
+        QCOMPARE(value(object("keybindingResults")->property("model")).toList().first().toMap()["group"].toString(), QString("Versions"));
+        key(Qt::Key_Escape); QTRY_VERIFY(!shown("helpDialog")); QVERIFY(opened("versionDialog"));
+        QTRY_VERIFY(item("versionSearch")->hasActiveFocus());
+        // F1 does the same from the dialog.
+        key(Qt::Key_F1); QTRY_VERIFY(opened("helpDialog"));
+        key(Qt::Key_Escape); QTRY_VERIFY(!shown("helpDialog")); QTRY_VERIFY(item("versionSearch")->hasActiveFocus());
+        key(Qt::Key_Escape); QTRY_VERIFY(!shown("versionDialog"));
+        // Settings: increase / reset.
         run("settings"); QTRY_VERIFY(opened("settingsDialog"));
         const int size = bible->fontSize();
         clickHint("fontSizeHintsPart:increase"); QCOMPARE(bible->fontSize(), size + 1);
@@ -454,9 +473,18 @@ private slots:
         clickHint("savedHintsPart:open"); QTRY_COMPARE(bible->selectionReference(), QString("John 3:9"));
         QVERIFY(panelShown("marks")); // Marks stays beside the passage it opened.
         closeMargin();
-        // Confirmations: cancel by the hint, confirm with enter on the focused button.
+        // Confirmations: the arrows' hint only shows; enter's presses the focused button.
         QVERIFY(bible->recordHistory()); run("clearHistory"); QTRY_VERIFY(opened("clearHistoryConfirmation"));
-        clickHint("clearHistoryHintsPart:cancel"); QTRY_VERIFY(!shown("clearHistoryConfirmation"));
+        QCOMPARE(object("clearHistoryHints")->property("plainText").toString(), QString::fromUtf8("← → choose    enter select"));
+        QVERIFY(!item("clearHistoryHintsPart:choose")->property("clickable").toBool());
+        {
+            // A part a click cannot act on never shows the pointing hand (a
+            // disabled MouseArea still sets the cursor).
+            QQuickItem *area = nullptr;
+            for (auto child : item("clearHistoryHintsPart:choose")->childItems()) if (QByteArray(child->metaObject()->className()).contains("MouseArea")) area = child;
+            QVERIFY(area); QCOMPARE(area->cursor().shape(), Qt::ArrowCursor);
+        }
+        key(Qt::Key_Escape); QTRY_VERIFY(!shown("clearHistoryConfirmation"));
         QCOMPARE(bible->history().size(), 1);
         run("clearHistory"); QTRY_VERIFY(opened("clearHistoryConfirmation"));
         key(Qt::Key_Right); QVERIFY(item("clearHistoryConfirm")->hasActiveFocus());
@@ -467,12 +495,12 @@ private slots:
         QTRY_VERIFY(item("studyHintsPart:filter")); QVERIFY(item("studyHintsPart:filter")->property("clickable").toBool());
         clickHint("studyHintsPart:filter"); QTRY_VERIFY(item("studySearch")->hasActiveFocus());
         key(Qt::Key_Escape); QTRY_VERIFY(item("studyList")->hasActiveFocus());
-        clickHint("studyHintsPart:to the text"); QTRY_VERIFY(readerFocused()); QVERIFY(panelShown("related"));
+        key(Qt::Key_W, Qt::ControlModifier); QTRY_VERIFY(readerFocused()); QVERIFY(panelShown("related"));
         clickHint("studyHintsPart:keys here"); QTRY_VERIFY(item("studyList")->hasActiveFocus());
-        clickHint("studyHintsPart:close"); QTRY_VERIFY(!shown("notesDrawer"));
+        key(Qt::Key_Escape); QTRY_VERIFY(!shown("notesDrawer"));
         run("tags"); QTRY_VERIFY(opened("tagsSurface")); type("Grace");
         clickHint("tagsHintsPart:toggle / create"); QTRY_COMPARE(bible->tags().size(), 1);
-        clickHint("tagsHintsPart:close"); QTRY_VERIFY(!shown("tagsSurface"));
+        key(Qt::Key_Escape); QTRY_VERIFY(!shown("tagsSurface"));
     }
     void everyListRowSharesOneMenu() {
         const QStringList shared = {"open", "copy", "copyPlain", "desk"};
@@ -726,13 +754,13 @@ private slots:
             QTRY_COMPARE(results->property("count").toInt(), 100); QCOMPARE(bible->searchResultCount(), 167);
         };
         search();
-        // The hint row offers ↓ more while a page is left.
-        QVERIFY(item("paletteHintsPart:more") && item("paletteHintsPart:more")->property("clickable").toBool());
+        // "Show more" is there while a page is left.
+        QVERIFY(item("searchLoadMore")->isVisible());
         // Keyboard: end reaches the last loaded row, end again loads the next page.
         key(Qt::Key_Down); key(Qt::Key_End); QCOMPARE(results->property("currentIndex").toInt(), 99);
         key(Qt::Key_End); QTRY_COMPARE(results->property("count").toInt(), 167);
         QCOMPARE(results->property("currentIndex").toInt(), 100);
-        QTRY_VERIFY(!item("paletteHintsPart:more"));
+        QTRY_VERIFY(!item("searchLoadMore")->isVisible());
         key(Qt::Key_Home); QCOMPARE(results->property("currentIndex").toInt(), 0);
         key(Qt::Key_Escape); QTRY_VERIFY(!shown("passagePalette"));
         // ↓ past the last row and pgdn load too.
@@ -751,10 +779,10 @@ private slots:
         QTRY_COMPARE(results->property("count").toInt(), 167);
         QVERIFY(pages > 1); QVERIFY(results->property("currentIndex").toInt() > 99);
         key(Qt::Key_Escape); QTRY_VERIFY(!shown("passagePalette"));
-        // Mouse: the "↓ more" hint loads the next page.
+        // Mouse: "Show more" loads the next page.
         run("books"); key(Qt::Key_Escape); QTRY_VERIFY(!shown("passagePalette"));
         search();
-        clickHint("paletteHintsPart:more"); QTRY_COMPARE(results->property("count").toInt(), 167);
+        click(item("searchLoadMore")); QTRY_COMPARE(results->property("count").toInt(), 167);
     }
     void reimportFromVersionsByKeyAndButton() {
         const QString id = bible->versionId();
@@ -1470,7 +1498,7 @@ private slots:
             // Mouse: the hint parts act; quotation copies (the later verse
             // numbered) and leaves.
             QGuiApplication::clipboard()->clear();
-            clickHint("characterHintsPart:quotation");
+            clickHint("characterHintsPart:copy");
             QTRY_VERIFY(!prop("charMode").toBool());
             QVERIFY2(QGuiApplication::clipboard()->text().contains(QStringLiteral("Son. ¹⁷ Origin")), qPrintable(QGuiApplication::clipboard()->text()));
             QVERIFY(QGuiApplication::clipboard()->text().endsWith(QStringLiteral("— John 3:16–17")));
@@ -1478,7 +1506,7 @@ private slots:
             key(Qt::Key_V); QTRY_VERIFY(prop("charMode").toBool());
             click("modeControl"); QVERIFY(!prop("charMode").toBool()); QVERIFY(readerFocused());
             key(Qt::Key_V); QTRY_VERIFY(prop("charMode").toBool());
-            clickHint("characterHintsPart:exit"); QVERIFY(!prop("charMode").toBool());
+            key(Qt::Key_Escape); QVERIFY(!prop("charMode").toBool());
             key(Qt::Key_V); QTRY_VERIFY(prop("charMode").toBool());
             const QPoint inside = charPoint(18, 3); QVERIFY2(!inside.isNull(), qPrintable(mode));
             clickAt(inside); QTRY_VERIFY2(!prop("charMode").toBool(), qPrintable(mode + QString(" %1,%2").arg(inside.x()).arg(inside.y())));
@@ -1494,22 +1522,27 @@ private slots:
         QVERIFY(shown("visualStatus")); QVERIFY(!shown("characterStatus"));
         QCOMPARE(item("visualTitle")->property("text").toString(), QString("Visual"));
         QCOMPARE(item("visualHints")->property("plainText").toString(),
-                 QString("j k extend    o swap    x highlight    w note    y quotation    shift Y plain text    esc exit"));
+                 QString("x highlight    w note    y copy    o swap    ? more"));
         // Characters take the same header, theirs in place of Visual's.
         const QByteArray shell = item("visualStatus")->metaObject()->className();
         key(Qt::Key_V); QTRY_VERIFY(prop("charMode").toBool());
         QVERIFY(!shown("visualStatus")); QVERIFY(shown("characterStatus"));
         QCOMPARE(QByteArray(item("characterStatus")->metaObject()->className()), shell);
         key(Qt::Key_Escape); QTRY_VERIFY(!prop("charMode").toBool());
-        // Mouse: quotation copies the range and leaves, as y does; exit leaves.
+        // Mouse: copy copies the range and leaves, as y does; esc leaves.
         key(Qt::Key_V, Qt::ShiftModifier); QTRY_VERIFY(prop("verseMode").toBool());
         key(Qt::Key_J); QTRY_COMPARE(bible->selectionReference(), QString("John 3:16–17"));
         QGuiApplication::clipboard()->clear();
-        clickHint("visualHintsPart:quotation");
+        clickHint("visualHintsPart:copy");
         QTRY_VERIFY(QGuiApplication::clipboard()->text().endsWith(QStringLiteral("— John 3:16–17")));
         QTRY_VERIFY(!prop("verseMode").toBool()); QVERIFY(!shown("visualStatus"));
         key(Qt::Key_V, Qt::ShiftModifier); QTRY_VERIFY(shown("visualStatus"));
-        clickHint("visualHintsPart:exit");
+        // "more" opens Keybindings on the keys of selecting verses.
+        clickHint("visualHintsPart:more"); QTRY_VERIFY(opened("helpDialog"));
+        QCOMPARE(value(object("keybindingResults")->property("model")).toList().first().toMap()["group"].toString(), QString("Selecting verses"));
+        key(Qt::Key_Escape); QTRY_VERIFY(!shown("helpDialog")); QTRY_VERIFY(readerFocused());
+        QVERIFY(prop("verseMode").toBool());
+        key(Qt::Key_Escape);
         QTRY_VERIFY(!prop("verseMode").toBool()); QVERIFY(!shown("visualStatus"));
     }
     // A range of verses outside Visual mode (from the palette, m, or the
@@ -1521,9 +1554,9 @@ private slots:
         QVERIFY(!prop("verseMode").toBool());
         QCOMPARE(item("rangeTitle")->property("text").toString(), QString("Range"));
         QCOMPARE(item("rangeHints")->property("plainText").toString(),
-                 QString("o swap    x highlight    w note    y quotation    shift Y plain text    esc collapse"));
+                 QString("x highlight    w note    y copy    o swap    ? more"));
         clickHint("rangeHintsPart:swap"); QTRY_COMPARE(bible->cursorVerse(), 16);
-        clickHint("rangeHintsPart:collapse");
+        key(Qt::Key_Escape);
         QTRY_COMPARE(bible->selectionReference(), QString("John 3:16")); QVERIFY(!shown("rangeStatus"));
         // Visual mode's own header takes its place while it is on.
         bible->selectVerses(16, 18); QTRY_VERIFY(shown("rangeStatus"));
@@ -1618,13 +1651,13 @@ private slots:
         // Mouse: Confirm merges.
         const int before = bible->tags().size();
         click("confirmTagManagement"); QTRY_COMPARE(bible->tags().size(), before - 1);
-        // Mouse: the hint parts switch pages and ask to delete.
+        // Mouse: the hint parts switch pages; delete asks to delete.
         clickHint("tagsHintsPart:back"); QCOMPARE(tags->property("page").toString(), QString("picker"));
         clickHint("tagsHintsPart:manage"); QCOMPARE(tags->property("page").toString(), QString("manage"));
         click(item("tag:" + tagId("Gamma"))); QTRY_VERIFY(item("tagRenameInput")->hasActiveFocus());
         clickHint("tagsHintsPart:merge"); QTRY_VERIFY(item("tagMergeTargets")->hasActiveFocus());
         key(Qt::Key_Escape); QTRY_VERIFY(item("tagList")->hasActiveFocus());
-        clickHint("tagsHintsPart:delete…"); QTRY_COMPARE(value(tags->property("confirmation")).toMap()["action"].toString(), QString("delete"));
+        key(Qt::Key_Delete); QTRY_COMPARE(value(tags->property("confirmation")).toMap()["action"].toString(), QString("delete"));
         click("confirmTagManagement"); QTRY_VERIFY(tagId("Gamma").isEmpty());
         key(Qt::Key_Escape); QTRY_VERIFY(!shown("tagsSurface"));
     }
@@ -1671,9 +1704,9 @@ private slots:
         clickHint("notesHintsPart:preview"); QTRY_VERIFY(prop("notePreview").toBool());
         clickHint("notesHintsPart:write"); QTRY_VERIFY(!prop("notePreview").toBool());
         QVERIFY(toolTipOf(item("previewButton"))->property("text").toString().contains("alt v"));
-        // Mouse: "to the text" hands the keyboard back to the reader, Notes still
-        // open; the panel's Close closes it.
-        clickHint("notesHintsPart:to the text"); QTRY_VERIFY(readerFocused()); QVERIFY(opened("notesDrawer"));
+        // ctrl w hands the keyboard back to the reader, Notes still open; the
+        // panel's Close closes it.
+        key(Qt::Key_W, Qt::ControlModifier); QTRY_VERIFY(readerFocused()); QVERIFY(opened("notesDrawer"));
         QVERIFY(toolTipOf(item("notesClose"))->property("text").toString().contains("esc"));
         click(item("notesClose")); QTRY_VERIFY(!shown("notesDrawer")); QVERIFY(readerFocused());
         QDesktopServices::unsetUrlHandler("https");
@@ -1713,7 +1746,7 @@ private slots:
         clickHint("importGuideHintsPart:details"); QTRY_VERIFY(opened("catalogDetails"));
         QTRY_VERIFY(item("detailsScroll")->hasActiveFocus());
         key(Qt::Key_Escape); QTRY_VERIFY(!shown("catalogDetails"));
-        clickHint("importGuideHintsPart:close"); QTRY_VERIFY(!shown("importGuide"));
+        key(Qt::Key_Escape); QTRY_VERIFY(!shown("importGuide"));
     }
     static QQuickItem *visualPrefix(QQuickItem *root, const QString &prefix) {
         if (root->objectName().startsWith(prefix)) return root;
@@ -2159,7 +2192,7 @@ private slots:
         key(Qt::Key_Slash); QTRY_VERIFY(item("studySearch")->hasActiveFocus()); type("zz");
         key(Qt::Key_Escape); QTRY_VERIFY(item("studyList")->hasActiveFocus());
         QCOMPARE(tags->property("studyQuery").toString(), QString("zz"));
-        QVERIFY(object("studyHints")->property("plainText").toString().endsWith("ctrl w to the text    esc close"));
+        QVERIFY(object("studyHints")->property("plainText").toString().endsWith("? more"));
         key(Qt::Key_Escape); QTRY_VERIFY(!shown("notesDrawer")); QTRY_VERIFY(readerFocused());
         // Reopened, the query is gone.
         openTags(); QCOMPARE(tags->property("studyQuery").toString(), QString());
@@ -2167,8 +2200,8 @@ private slots:
         // following it); ctrl w again (or F6) brings it back.
         key(Qt::Key_W, Qt::ControlModifier); QTRY_VERIFY(readerFocused()); QVERIFY(panelShown("related"));
         key(Qt::Key_F6); QTRY_VERIFY(item("studyList")->hasActiveFocus());
-        // Mouse: the esc hint closes it too, as does its ×.
-        clickHint("studyHintsPart:close"); QTRY_VERIFY(!shown("notesDrawer"));
+        // esc from the list closes it, as does its ×.
+        key(Qt::Key_Escape); QTRY_VERIFY(!shown("notesDrawer"));
         openTags(); click(item("studyClose")); QTRY_VERIFY(!shown("notesDrawer"));
     }
     void versionsSearchHomeAndEndMoveTheCaret() {
@@ -2177,10 +2210,7 @@ private slots:
         type("ac");
         key(Qt::Key_Home); QCOMPARE(search->property("cursorPosition").toInt(), 0);
         key(Qt::Key_End); QCOMPARE(search->property("cursorPosition").toInt(), 2);
-        // The list's home/end hint shows only where those keys move the list.
-        QVERIFY(!object("versionHints")->property("plainText").toString().contains("jump"));
         item("versionResults")->forceActiveFocus();
-        QTRY_VERIFY(object("versionHints")->property("plainText").toString().contains("home end jump"));
         // Mouse: clicking into the field puts the caret where clicked, and home still moves it.
         QTest::mouseClick(window, Qt::LeftButton, {}, search->mapToScene(QPointF(search->width() - 8, search->height() / 2)).toPoint());
         QTRY_VERIFY(search->hasActiveFocus()); QCOMPARE(search->property("cursorPosition").toInt(), 2);
@@ -2765,11 +2795,10 @@ private slots:
         QTRY_VERIFY(item("keybindingScrollbar")->isVisible());
         QCOMPARE(current->width(), results->width() - item("keybindingScrollbar")->width());
         key(Qt::Key_Escape); QTRY_VERIFY(!shown("helpDialog"));
-        // A book's chapter grid names its keys: arrows choose, backspace returns
+        // A book's chapter grid names its key back: backspace returns
         // to the books; with a number typed ← moves the caret. ↑ on Back is an error.
         run("books"); QTRY_VERIFY(opened("passagePalette"));
         type("John"); key(Qt::Key_Right); QTRY_VERIFY(prop("paletteBook").toInt() > 0);
-        QVERIFY(object("paletteHints")->property("plainText").toString().contains("← → ↑ ↓ choose"));
         QVERIFY(object("paletteHints")->property("plainText").toString().contains("backspace books"));
         type("3"); window->setProperty("paletteArrowUsed", false);
         QTRY_VERIFY(!prop("paletteLeftGoesBack").toBool());
@@ -2824,7 +2853,7 @@ private slots:
         QTRY_VERIFY(object("backupScopeHints")->property("plainText").toString().contains("enter select"));
         key(Qt::Key_Left); QVERIFY(item("backupCancel")->hasActiveFocus());
         key(Qt::Key_Right); QVERIFY(item("backupChoose")->hasActiveFocus());
-        clickHint("backupScopeHintsPart:cancel"); QTRY_VERIFY(!shown("backupScope"));
+        key(Qt::Key_Escape); QTRY_VERIFY(!shown("backupScope"));
         auto error = object("errorDialog"); error->setProperty("message", "Something failed");
         QVERIFY(QMetaObject::invokeMethod(error, "open")); QTRY_VERIFY(opened("errorDialog"));
         QTRY_VERIFY(object("errorDialogHints")->property("plainText").toString().contains("enter dismiss"));

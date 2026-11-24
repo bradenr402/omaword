@@ -447,13 +447,11 @@ Item {
     // Clickable hint rows (HintRow): each part runs what its key would.
     function studyHintParts() {
         if (!app.marginKeys) return app.panelAwayHints
-        const escape = function() { panel.handleStudyEscape() }
         if (studySearch.activeFocus) return [[["Return", "Down"], "passages", function() { panel.leaveStudySearch() }], ["Escape", "leave filter", function() { panel.leaveStudySearch() }]]
         return [["Return", "open", function() { panel.openStudyRow(studyList.currentIndex) }, listKeys],
             ["T", "tag", function() { panel.tagCurrentRow() }, relatedMoveKeys && !bible.busy],
             ["Y", "copy", function() { panel.app.copyScope(panel.listScope()) }, listKeys],
-            ["D", "Desk", function() { panel.app.addToDesk(panel.listScope()) }, listKeys],
-            ["/", "filter", function() { panel.showStudySearch() }, relatedMoveKeys], app.panelReturnHint, ["Escape", "close", escape]]
+            ["/", "filter", function() { panel.showStudySearch() }, relatedMoveKeys], app.moreHint]
     }
     // The picker's enter: create or toggle from the search field, toggle in the list.
     function pickerEnter() {
@@ -465,25 +463,22 @@ Item {
     function pickerHintParts() {
         const inList = !search.activeFocus && tagList.currentIndex >= 0 && tagList.currentIndex < tagList.count
         const enter = search.activeFocus ? (page === "picker" && validName && scopeValid) || tagList.count > 0 : inList
-        const escape = ["Escape", "close", function() { panel.handleEscape() }]
         // Confirmation: enter presses the focused button (Cancel first), as other confirmations do.
         if (confirmation) return [[["Left", "Right"], "choose"], ["Return", "select", function() { (confirmManagementButton.activeFocus ? confirmManagementButton : cancelManagement).clicked() },
-                cancelManagement.activeFocus || (confirmManagementButton.activeFocus && !bible.busy)],
-            ["Escape", "cancel", function() { panel.handleEscape() }]]
+                cancelManagement.activeFocus || (confirmManagementButton.activeFocus && !bible.busy)]]
         const pageKey = ["Ctrl+T", page === "picker" ? "manage" : "picker", function() { panel.togglePage() }]
         if (page !== "picker") {
             const chosen = !!tagById(managedId)
-            if (mergeList.activeFocus) return [[["J", "K"], "choose"], ["Return", "merge…", function() { panel.chooseMerge() }, mergeList.count > 0 && !bible.busy],
+            if (mergeList.activeFocus) return [["Return", "merge…", function() { panel.chooseMerge() }, mergeList.count > 0 && !bible.busy],
                 ["Escape", "back", function() { panel.handleEscape() }]]
             if (renameInput.activeFocus) return [["Return", "rename…", function() { panel.requestManagement("rename") }, chosen && !bible.busy],
                 ["Ctrl+M", "merge", function() { panel.focusMerge() }, chosen && mergeList.count > 0], ["Escape", "back", function() { panel.handleEscape() }]]
             return [["Return", "rename", function() { panel.pickerEnter() }, enter && !bible.busy],
-                ["Delete", "delete…", function() { panel.requestDeleteTag() }, (inList || chosen) && !bible.busy],
                 ["Ctrl+M", "merge", function() { panel.focusMerge() }, chosen && mergeList.count > 0],
-                search.activeFocus && !query.length ? ["Backspace", "back", function() { panel.back() }] : pageKey, escape]
+                search.activeFocus && !query.length ? ["Backspace", "back", function() { panel.back() }] : pageKey, app.moreHint]
         }
         return [["Space", "toggle", function() { panel.pickerEnter() }, inList && scopeValid && !bible.busy],
-            ["Return", "toggle / create", function() { panel.pickerEnter() }, enter && scopeValid && !bible.busy], pageKey, escape]
+            ["Return", "toggle / create", function() { panel.pickerEnter() }, enter && scopeValid && !bible.busy], pageKey]
     }
     // See also keys: the keyboard in See also, not typing, behind the picker or
     // a menu, or while closing.

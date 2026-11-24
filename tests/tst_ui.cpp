@@ -2281,12 +2281,12 @@ private slots:
             QVERIFY(QRectF(16,16,608,448).contains(hints->mapRectToScene(hints->boundingRect())));
             const auto text = plainHint(hints->property("text").toString());
             if (mode == "commands") {
-                QCOMPARE(text,QString::fromUtf8("↑ ↓ choose    enter select    tab mode    esc close"));
+                QCOMPARE(text,QString("enter select    tab mode"));
                 QVERIFY(!item("paletteBack")->isVisible());
             } else if (mode == "chapters") {
-                // A book's chapter grid: every arrow chooses; backspace returns to the books.
-                QCOMPARE(text,QString::fromUtf8("← → ↑ ↓ choose    enter select    backspace books    tab mode    esc close"));
-            } else QCOMPARE(text,QString::fromUtf8("↑ ↓ choose    enter select    tab mode    esc close"));
+                // A book's chapter grid: backspace returns to the books (the arrows that choose go unsaid).
+                QCOMPARE(text,QString("enter select    backspace books    tab mode"));
+            } else QCOMPARE(text,QString(mode == "text" ? "enter select    tab mode    F1 more" : "enter select    tab mode"));
         }
     }
     void normalVisualAndShiftedSelection() {
@@ -5238,7 +5238,7 @@ private slots:
         QCOMPARE(prop("referenceInput","text").toString(),QString("> headings"));
         key(Qt::Key_P,Qt::ControlModifier | Qt::ShiftModifier);
         QCOMPARE(prop("referenceInput","text").toString(),QString("> headings"));
-        QCOMPARE(plainHint(prop("paletteHints","text").toString()),QString::fromUtf8("↑ ↓ choose    enter select    tab mode    esc close"));
+        QCOMPARE(plainHint(prop("paletteHints","text").toString()),QString("enter select    tab mode"));
         // One esc closes with a query; space resumes it.
         key(Qt::Key_Escape); QTRY_VERIFY(!prop("passagePalette","visible").toBool());
         QTRY_VERIFY(item("readerSurface")->hasActiveFocus());
@@ -5884,7 +5884,7 @@ private slots:
         QVERIFY(add->x() > search->x() + search->width());
         QCOMPARE(add->x() + add->width(),item("versionResults")->width());
         QCOMPARE(prop("versionAdd","tip").toString(),QString("Add version · ctrl i"));
-        QCOMPARE(plainHint(prop("versionHints","text").toString()),QString::fromUtf8("↑ ↓ choose    ctrl i add    ctrl shift I re-import    enter select    esc cancel"));
+        QCOMPARE(plainHint(prop("versionHints","text").toString()),QString("enter select    ctrl i add    ctrl shift I re-import    F1 more"));
         type("no such version");
         QCOMPARE(prop("versionResults","count").toInt(),0);
         QVERIFY(item("versionEmpty")->isVisible());
@@ -7467,10 +7467,10 @@ private slots:
         QTRY_COMPARE(bible->noteText(),QString("See Joel 4 and John 4:2"));
         // On a link, the hint row offers alt enter.
         QTRY_VERIFY(item("notesHints")->isVisible());
-        QCOMPARE(plainHint(prop("notesHints","text").toString()),QString("alt enter open link    alt v preview    ctrl w to the text    esc close"));
+        QCOMPARE(plainHint(prop("notesHints","text").toString()),QString("alt enter open link    alt v preview    F1 more"));
         // Away from a link, alt v, ctrl w, and esc remain.
         item("noteEditor")->setProperty("cursorPosition",1);
-        QTRY_COMPARE(plainHint(prop("notesHints","text").toString()),QString("alt v preview    ctrl w to the text    esc close"));
+        QTRY_COMPARE(plainHint(prop("notesHints","text").toString()),QString("alt v preview    F1 more"));
         item("noteEditor")->setProperty("cursorPosition",20);
         QTRY_VERIFY(plainHint(prop("notesHints","text").toString()).startsWith("alt enter open link"));
         // alt enter follows the link as a History jump; Notes stays open.

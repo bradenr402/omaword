@@ -730,7 +730,8 @@ private slots:
         key(Qt::Key_K, Qt::ControlModifier); QTRY_VERIFY(object("passagePalette")->property("opened").toBool());
         QCOMPARE(paletteRows().first().toMap()["title"].toString(), QString("Continue · John 1:5"));
         QCOMPARE(paletteRow(), 0);
-        QVERIFY(object("paletteHints")->property("plainText").toString().contains("delete remove"));
+        // delete removes it, unsaid in the hints (the row's menu names it).
+        QVERIFY(!object("paletteHints")->property("plainText").toString().contains("delete"));
         QVariant menu; QMetaObject::invokeMethod(window, "paletteRowMenu", Q_RETURN_ARG(QVariant, menu), Q_ARG(QVariant, paletteRows().first()));
         QVERIFY(value(menu).toList().last().toMap()["text"].toString() == "Remove the ribbon");
         key(Qt::Key_Delete); removed("John 1:5");

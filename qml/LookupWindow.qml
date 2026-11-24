@@ -411,11 +411,9 @@ Window {
             pixelSize: Math.round(11 * lookup.controlScale)
             readonly property var version: lookup.choosable ? ["Tab", "version", function() { lookup.cycleVersion(1) }] : null
             parts: lookup.reading
-                ? [["Y", "copy", function() { lookup.copy(false) }], ["Shift+Y", "plain", function() { lookup.copy(true) }],
-                   ["Return", "open in " + lookup.theme.appName, lookup.openInReader], ["Backspace", "back", lookup.back], version,
-                   ["Escape", "close", function() { lookup.close() }]]
-                : [[["Up", "Down"], "choose"], ["Return", "show", function() { lookup.show(lookup.current) }, lookup.candidates.length > 0],
-                   version, ["Escape", "close", function() { lookup.close() }]]
+                ? [["Y", "copy", function() { lookup.copy(false) }], ["Return", "open in " + lookup.theme.appName, lookup.openInReader],
+                   ["Backspace", "back", lookup.back], version]
+                : [["Return", "show", function() { lookup.show(lookup.current) }, lookup.candidates.length > 0], version]
         }
     }
     AppContextMenu {

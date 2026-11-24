@@ -204,7 +204,7 @@ private slots:
         type("Thoughts.");
         QCOMPARE(desk(), quote() + "\nThoughts.");
         QTRY_COMPARE(summary(), QString("1 passage · %1 words").arg(words + 1));
-        QVERIFY(hints().endsWith("ctrl w to the text    esc close"));
+        QVERIFY2(hints().endsWith("alt v preview    F1 more"), qPrintable(hints()));
         // The page has the keyboard: an accent edge toward the text, the
         // text a little behind it (a 10% veil of the background), the footer not.
         QCOMPARE(item("deskPanelEdge")->property("color").value<QColor>(), desktop->property("accent").value<QColor>());
