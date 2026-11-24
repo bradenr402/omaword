@@ -4036,7 +4036,10 @@ ApplicationWindow {
         pulseDestination()
     }
     property bool toastInFocus: false
-    function notify(message, inFocus) { toastInFocus = !!inFocus; toast.text = message; toastTimer.restart() }
+    // A toast stays as long as it takes to read: two seconds for a few
+    // words, longer for a sentence, never more than seven.
+    function toastDuration(message) { return Math.max(2000, Math.min(7000, 1200 + 55 * String(message).length)) }
+    function notify(message, inFocus) { toastInFocus = !!inFocus; toast.text = message; toastTimer.interval = toastDuration(message); toastTimer.restart() }
     // The first sound effect anyone hears says how to turn them off, after the
     // message of the action that made it (most notify just before they play).
     Connections {
@@ -11025,7 +11028,7 @@ ApplicationWindow {
         transform: Translate { y: (1 - toastFrame.opacity) * 8 * app.scale }
         Label { id: toast; objectName: "toast"; anchors.centerIn: parent; width: parent.width - 36; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter; color: desktop.foreground; font.pixelSize: 13 * app.scale; Accessible.role: Accessible.AlertMessage }
     }
-    Timer { id: toastTimer; objectName: "toastTimer"; interval: 3000 }
+    Timer { id: toastTimer; objectName: "toastTimer"; interval: 2000 }
     Timer { id: countTimer; interval: 2000; onTriggered: app.clearCount() }
     Timer { id: positionSaveTimer; interval: 350; onTriggered: app.savePosition() }
     Timer { id: historyDwellTimer; objectName: "historyDwellTimer"; interval: app.historyDwellMs; onTriggered: app.recordVisit() }

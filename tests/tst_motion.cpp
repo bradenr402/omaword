@@ -593,11 +593,20 @@ private slots:
         auto toast = item("toastFrame");
         QVERIFY(toast->isVisible()); QVERIFY(toast->opacity() < 1.0);
         QTRY_COMPARE(toast->opacity(), 1.0);
+        // A few words stay two seconds.
+        QCOMPARE(object("toastTimer")->property("interval").toInt(), 2000);
         QVERIFY(QMetaObject::invokeMethod(object("toastTimer"), "stop"));
         QCoreApplication::processEvents();
         QVERIFY(toast->isVisible()); QVERIFY(!toast->property("shown").toBool());
         QTRY_VERIFY(toast->opacity() < 1.0);
         QTRY_VERIFY(!toast->isVisible());
+        // A sentence stays longer, as long as it takes to read, and never past seven seconds.
+        const QString sentence("No side panel is open · one of four keys opens one");
+        QVERIFY(QMetaObject::invokeMethod(window, "notify", Q_ARG(QVariant, sentence), Q_ARG(QVariant, true)));
+        QCOMPARE(object("toastTimer")->property("interval").toInt(), 1200 + 55 * int(sentence.size()));
+        QVERIFY(QMetaObject::invokeMethod(window, "notify", Q_ARG(QVariant, sentence.repeated(4)), Q_ARG(QVariant, true)));
+        QCOMPARE(object("toastTimer")->property("interval").toInt(), 7000);
+        QVERIFY(QMetaObject::invokeMethod(object("toastTimer"), "stop"));
     }
     // A right click elsewhere while a menu is open: the new menu appears at
     // once, as the old one's ghost starts leaving from where it was opened.
