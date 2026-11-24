@@ -396,7 +396,12 @@ user's real data for development or tests.
   place, and back where it was when that step is undone (`editorKey`).
 - Qt's Markdown underlines `_emphasis_` and makes a list item's hard break a
   new item, so `previewMarkdown` rewrites underscore emphasis with asterisks
-  (`starredLine`) and joins a list item's further lines across U+2028.
+  (`starredLine`) and joins a list item's further lines across U+2028. It has
+  no footnotes and keeps no trace of where one code block ends and the next
+  begins, so `previewMarkdown` sets a footnote's label between marks (U+2064)
+  and marks each code block's first line (U+200B); `MarkdownQuotes` raises the
+  one, starts a block at the other, and reports each code block's place
+  (`codeBlocks`) for the panel `QuoteBars` draws behind it.
 - `tab` and `shift tab` step through a surface's tabs: the Margin's panels
   (`stepMargin`, with the keyboard in the Margin), the palette's modes, and
   Settings' sections. An editor takes `tab` before a window shortcut can, so

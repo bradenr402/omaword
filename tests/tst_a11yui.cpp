@@ -809,6 +809,54 @@ private slots:
         QVERIFY(table); QTRY_VERIFY(table->format().topMargin() >= 10);
         shot("note-preview-list-table");
     }
+    // Preview stands each code block on a panel with a gap around it, sets a
+    // quote and code in a list item under the item's words, draws a rule in
+    // the quote bar's muted color, and raises a footnote's label.
+    void previewSetsCodeBlocksQuotesInItemsRulesAndFootnotes() {
+        navigate("John 3:16"); key(Qt::Key_W); QTRY_VERIFY(item("noteEditor")->hasActiveFocus());
+        item("noteEditor")->setProperty("text", QString("para\n\n```js\nconst a = 1;\n\nif (a) {}\n```\n```\nsecond\n```\n\n    indented code\n      deeper\n\ntext\n\n---\n\n6. four\n\n   > a quote in four\n\n   ```sh\n   echo code\n   more code\n   ```\n\nRef[^1] and[^note].\n\n[^1]: The first.\n\n[^note]:\n    A named\n    second line.\n"));
+        key(Qt::Key_V, Qt::AltModifier); QTRY_VERIFY(prop("notePreview").toBool());
+        auto preview = documentOf("notePreview");
+        const auto blockOf = [&](const QString &text) {
+            for (auto block = preview->begin(); block.isValid(); block = block.next()) if (block.text() == text) return block;
+            return QTextBlock();
+        };
+        // Four code blocks, each on its panel, one after another with room between, the text set in from the panel's edge.
+        QTRY_VERIFY(item("noteQuoteBars:code:3")); QVERIFY(!item("noteQuoteBars:code:4"));
+        for (int i = 0; i < 4; ++i) {
+            auto panel = item("noteQuoteBars:code:" + QString::number(i));
+            QVERIFY(panel->width() > 100 && panel->height() > 10);
+            QCOMPARE(panel->property("color").value<QColor>(), prop("codeFill").value<QColor>());
+            if (i > 0) QVERIFY2(panel->y() > item("noteQuoteBars:code:" + QString::number(i - 1))->y() + item("noteQuoteBars:code:" + QString::number(i - 1))->height() + 3, qPrintable(QString::number(i)));
+        }
+        QTRY_VERIFY(blockOf("const a = 1;").isValid());
+        QVERIFY(blockOf("const a = 1;").blockFormat().topMargin() > 0); QVERIFY(blockOf("const a = 1;").blockFormat().leftMargin() > 0);
+        QCOMPARE(blockOf("if (a) {}").blockFormat().topMargin(), 0.0);
+        // A fence right under another, and an indented block, start blocks of their own; their lines run on, as typed.
+        QVERIFY(blockOf("second").blockFormat().topMargin() > 0);
+        QVERIFY(blockOf("indented code").blockFormat().topMargin() > 0); QCOMPARE(blockOf("  deeper").blockFormat().topMargin(), 0.0);
+        // In the list item: the quote's bar and the code's panel stand under the item's words, not at the page's edge.
+        const qreal words = blockOf("four").layout()->lineAt(0).naturalTextRect().left() + blockOf("four").layout()->position().x();
+        auto bar = item("noteQuoteBars:0"); QVERIFY(bar);
+        QVERIFY2(qAbs(bar->x() - item("notePreview")->property("leftPadding").toReal() - words) <= 2, qPrintable(QString("%1 %2").arg(bar->x()).arg(words)));
+        auto inItem = item("noteQuoteBars:code:3");
+        QVERIFY2(qAbs(inItem->x() - bar->x()) <= 2, qPrintable(QString("%1 %2").arg(inItem->x()).arg(bar->x())));
+        QVERIFY(blockOf("echo code").isValid()); QVERIFY(blockOf("more code").isValid()); QCOMPARE(blockOf("more code").blockFormat().topMargin(), 0.0);
+        // The rule is drawn in the quote bar's color.
+        QTextBlock rule;
+        for (auto block = preview->begin(); block.isValid(); block = block.next()) if (block.blockFormat().hasProperty(QTextFormat::BlockTrailingHorizontalRulerWidth)) rule = block;
+        QVERIFY(rule.isValid()); QCOMPARE(rule.blockFormat().background().color(), prop("quoteBarColor").value<QColor>());
+        // A footnote's label is raised where it is referred to and where it is written; its note's lines are with it.
+        const QString page = preview->toPlainText();
+        QVERIFY2(!page.contains("[^") && !page.contains(QChar(0x2064)) && !page.contains(QChar(0x200b)), qPrintable(page));
+        QVERIFY(blockOf("Ref1 andnote.").isValid()); QVERIFY(blockOf("1 The first.").isValid()); QVERIFY(blockOf("note A named").isValid());
+        int raised = 0;
+        for (auto block = preview->begin(); block.isValid(); block = block.next())
+            for (auto it = block.begin(); !it.atEnd(); ++it)
+                if (it.fragment().charFormat().verticalAlignment() == QTextCharFormat::AlignSuperScript) { ++raised; QVERIFY(it.fragment().text() == "1" || it.fragment().text() == "note"); }
+        QCOMPARE(raised, 4);
+        shot("note-preview-code-blocks");
+    }
     void paletteRecentsAndLinkedNotesHaveRowMenus() {
         // Recent searches: Search again · Copy · Copy plain text (no Desk; no list keys shown).
         QVERIFY(bible->recordQuery("loved"));

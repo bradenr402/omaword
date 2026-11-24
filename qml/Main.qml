@@ -3198,6 +3198,8 @@ ApplicationWindow {
     // HTML shows as typed, its "<" escaped. Code spans, autolinks
     // (<https://…>), and a link destination in brackets stay as written.
     readonly property string previewImageMark: "\u2063"
+    // Around a footnote's label, which MarkdownQuotes raises (Qt's Markdown has no footnotes).
+    readonly property string previewNoteMark: "\u2064"
     readonly property var previewAutolink: /^<(?:[A-Za-z][A-Za-z0-9+.\-]{1,31}:[^\s<>]*|[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~\-]+@[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?)*)>/
     function inertMarkdownLine(line) {
         let out = ""
@@ -3217,6 +3219,10 @@ ApplicationWindow {
                 }
                 out += line.slice(i, end); i = end
                 continue
+            }
+            if (c === "[" && line.charAt(i + 1) === "^") {
+                const close = line.indexOf("]", i), label = close > 0 ? line.slice(i + 2, close) : ""
+                if (label.length && !/\s/.test(label)) { out += previewNoteMark + label + previewNoteMark; i = close + 1; continue }
             }
             if (c === "!" && line.charAt(i + 1) === "[") {
                 out += previewImageMark + "[" + (line.charAt(i + 2) === "]" ? "image" : "")
@@ -3289,24 +3295,65 @@ ApplicationWindow {
     // Markdown's rule. In a list item Qt would turn such a break into an
     // item, so a line the item goes on with joins the line before it across
     // a line separator (U+2028), which breaks the line within its block.
+    // Each code block's first line is marked too, so one right after another
+    // stands apart from it. A footnote is words with its label raised: its
+    // reference, and its note where it is written, the lines under it with it.
     function previewMarkdown(text) {
-        const lines = linkedMarkdown(text).split("\n")
+        let lines = linkedMarkdown(text).split("\n")
+        const fenceOpen = /^([ \t]*)(`{3,}|~{3,})/, fenceClose = /^[ \t]*(`{3,}|~{3,})[ \t]*$/
+        const closes = function(line, opened) {
+            const close = fenceClose.exec(line)
+            return !!close && close[1].charAt(0) === opened.charAt(0) && close[1].length >= opened.length
+        }
+        const noteStart = /^( {0,3})\[\^([^\]\s]+)\]:[ \t]*(.*)$/
+        for (let i = 0, inFence = ""; i < lines.length; ++i) {
+            const opens = /^ {0,3}(`{3,}|~{3,})/.exec(lines[i])
+            if (inFence) { if (closes(lines[i], inFence)) inFence = ""; continue }
+            if (opens) { inFence = opens[1]; continue }
+            const note = noteStart.exec(lines[i])
+            if (!note) continue
+            let words = note[3], next = i + 1
+            for (; next < lines.length && /^(\t| {4})\s*\S/.test(lines[next]); ++next) {
+                if (words.length) lines[next] = lines[next].trim()
+                else { words = lines[next].trim(); lines[next] = null }
+            }
+            lines[i] = note[1] + previewNoteMark + note[2] + previewNoteMark + " " + words
+            i = next - 1
+        }
+        lines = lines.filter(function(line) { return line !== null })
         const fence = /^ {0,3}(```|~~~)/, listMarker = /^ {0,3}([-*+]|\d{1,9}[.)])( +|$)/
         const delimiterRow = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
         const content = function(line) { return line.replace(/^ {0,3}(?:> ?)*/, "") }
         // A line joined to the one before it (null) was words.
         const blank = function(line) { return line !== null && !content(line).trim().length }
         const startsBlock = /^(?:#{1,6}(?:\s|$)|>|```|~~~|\|)/
-        let quoting = false, opening = false, fenced = false, listing = false, indentedCode = false, kept = -1
+        let quoting = false, opening = false, fenced = "", listing = false, indentedCode = false, kept = -1, codeStart = -1
         for (let i = 0; i < lines.length; ++i) {
-            if (fence.test(lines[i])) { fenced = !fenced; kept = -1; continue }
-            if (fenced) continue
+            // A fence, in a list item's indent too: code to the fence that closes it.
+            if (fenced) {
+                if (closes(lines[i], fenced)) fenced = ""
+                else if (codeStart >= 0) {
+                    const lead = Math.min(codeStart, /^[ \t]*/.exec(lines[i])[0].length)
+                    lines[i] = lines[i].slice(0, lead) + "\u200b" + lines[i].slice(lead)
+                }
+                codeStart = -1
+                continue
+            }
+            const opens = fenceOpen.exec(lines[i])
+            if (opens && (fence.test(lines[i]) || listing)) {
+                fenced = opens[2]
+                codeStart = opens[1].length
+                kept = -1
+                continue
+            }
+            const wasCode = indentedCode
             // An indented code block: four spaces in (inside a quote, past its
             // marks), after a blank line or more code, outside a list.
             const inner = /^ {0,3}>/.test(lines[i]) ? content(lines[i]) : lines[i]
             indentedCode = !listing && /^(\t| {4})/.test(inner) && (indentedCode || i === 0 || blank(lines[i - 1]))
                 || (indentedCode && blank(lines[i]))
-            const line = indentedCode ? lines[i] : starredLine(inertMarkdownLine(lines[i]))
+            const line = !indentedCode ? starredLine(inertMarkdownLine(lines[i]))
+                : wasCode || blank(lines[i]) ? lines[i] : lines[i].replace(/^(\t| {4})/, "$1\u200b")
             const marks = /^( {0,3}(?:> ?)+)/.exec(line), body = content(line)
             if (marks && !quoting) opening = true
             if (listMarker.test(body)) listing = true
@@ -3327,7 +3374,7 @@ ApplicationWindow {
             // A blank line ends a quote; other lines continue it (lazily).
             quoting = !!marks || (quoting && line.trim().length > 0)
             const next = lines[i + 1]
-            if (next !== undefined && !listing && !blank(line) && !blank(next) && !fence.test(next) && !/^(\t| {4})/.test(body)
+            if (next !== undefined && !listing && !indentedCode && !blank(line) && !blank(next) && !fence.test(next) && !/^(\t| {4})/.test(body)
                     && body.indexOf("|") < 0 && !delimiterRow.test(content(next)) && !listMarker.test(content(next)))
                 out = out.replace(/\s+$/, "") + "\u200b  "
             lines[i] = out
@@ -8428,7 +8475,7 @@ ApplicationWindow {
                                 background: Item {}
                                 onLinkActivated: function(link) { app.activateNoteLink(link) }
                                 Accessible.name: "Note preview"
-                                QuoteBars { objectName: "noteQuoteBars"; target: notePreviewText; color: app.quoteBarColor; linkColor: desktop.accent; codeFill: app.codeFill; uiScale: app.scale }
+                                QuoteBars { objectName: "noteQuoteBars"; target: notePreviewText; color: app.quoteBarColor; linkColor: desktop.accent; codeFill: app.codeFill; cornerRadius: desktop.cornerRadius; uiScale: app.scale }
                             }
                         }
                         Label {
@@ -8736,7 +8783,7 @@ ApplicationWindow {
                                 background: Item {}
                                 onLinkActivated: function(link) { app.activateNoteLink(link) }
                                 Accessible.name: "Desk preview"
-                                QuoteBars { objectName: "deskQuoteBars"; target: deskPreviewText; color: app.quoteBarColor; linkColor: desktop.accent; codeFill: app.codeFill; uiScale: app.scale }
+                                QuoteBars { objectName: "deskQuoteBars"; target: deskPreviewText; color: app.quoteBarColor; linkColor: desktop.accent; codeFill: app.codeFill; cornerRadius: desktop.cornerRadius; uiScale: app.scale }
                             }
                         }
                         // The empty page, written on or previewed: what goes on it.

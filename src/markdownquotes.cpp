@@ -88,6 +88,22 @@ void MarkdownQuotes::setCodeFill(const QColor &color)
     emit codeFillChanged();
 }
 
+void MarkdownQuotes::setRuleColor(const QColor &color)
+{
+    if (color == m_ruleColor) return;
+    m_ruleColor = color;
+    narrow();
+    emit ruleColorChanged();
+}
+
+void MarkdownQuotes::setCodePad(qreal pad)
+{
+    if (qFuzzyCompare(pad, m_codePad)) return;
+    m_codePad = pad;
+    narrow();
+    emit codePadChanged();
+}
+
 void MarkdownQuotes::setListIndent(qreal indent)
 {
     if (qFuzzyCompare(indent, m_listIndent)) return;
@@ -97,7 +113,9 @@ void MarkdownQuotes::setListIndent(qreal indent)
 }
 
 namespace {
-enum Flag { StartsQuote = 1, Continues = 2 };
+enum Flag { StartsQuote = 1, Continues = 2, StartsCode = 4 };
+// previewMarkdown's marks around a footnote's label (U+2064, invisible).
+const QChar noteMark(0x2064);
 // previewMarkdown's mark for an image it made a link (U+2063, invisible).
 const QChar imageMark(0x2063);
 // An image glyph for a link's text em pixels high: a framed picture (a sun
@@ -133,7 +151,8 @@ enum Kind { Paragraph, List, Code, Heading };
 Kind kind(const QTextBlock &block)
 {
     const auto format = block.blockFormat();
-    if (format.hasProperty(QTextFormat::BlockCodeFence) || format.nonBreakableLines()) return Code;
+    // A fenced block's lines do not break; an indented one's carry only the (empty) language.
+    if (format.hasProperty(QTextFormat::BlockCodeFence) || format.hasProperty(QTextFormat::BlockCodeLanguage) || format.nonBreakableLines()) return Code;
     if (block.textList()) return List;
     if (format.headingLevel() > 0) return Heading;
     return Paragraph;
@@ -184,9 +203,20 @@ void MarkdownQuotes::narrow()
             const int depth = list->format().indent();
             if (!resumed) shifts.insert(list, depths.value(depth - 1) + std::max<qreal>(0, markerRoom(list) - m_listIndent));
             shift = depths[depth] = shifts.value(list);
+        } else if (format.indent() > 0) {
+            // What an item holds besides its words (a quote, code, a further paragraph) stands under them.
+            shift = depths.value(format.indent());
         }
+        const bool code = kind(block) == Code;
         // Fresh text (previewMarkdown's): read its markers into the block, then drop them.
-        if (block.userState() < 0) {
+        if (block.userState() < 0 && code) {
+            const bool starts = block.text().startsWith(marker);
+            block.setUserState(starts ? StartsCode : 0);
+            if (starts) {
+                cursor.setPosition(block.position());
+                cursor.deleteChar();
+            }
+        } else if (block.userState() < 0) {
             const QString text = block.text();
             const bool starts = level > 0 && text.startsWith(marker), continues = text.endsWith(marker) && text.size() > (starts ? 1 : 0);
             block.setUserState((starts ? StartsQuote : 0) | (continues ? Continues : 0));
@@ -212,6 +242,27 @@ void MarkdownQuotes::narrow()
                 cursor.setPosition(block.position() + block.length() - 1, QTextCursor::KeepAnchor);
                 cursor.mergeCharFormat(look);
                 cursor.mergeBlockCharFormat(look);
+            }
+            // A rule in its own color, not the text's.
+            if (m_ruleColor.isValid() && format.hasProperty(QTextFormat::BlockTrailingHorizontalRulerWidth)) {
+                QTextBlockFormat ruled;
+                ruled.setBackground(m_ruleColor);
+                cursor.setPosition(block.position());
+                cursor.mergeBlockFormat(ruled);
+            }
+            // A footnote's label, between its marks, is raised; the marks go.
+            for (int open = block.text().indexOf(noteMark); open >= 0; open = block.text().indexOf(noteMark)) {
+                const int close = block.text().indexOf(noteMark, open + 1);
+                cursor.setPosition(block.position() + open);
+                cursor.deleteChar();
+                if (close < 0) break;
+                cursor.setPosition(block.position() + close - 1);
+                cursor.deleteChar();
+                QTextCharFormat raised;
+                raised.setVerticalAlignment(QTextCharFormat::AlignSuperScript);
+                cursor.setPosition(block.position() + open);
+                cursor.setPosition(block.position() + close - 1, QTextCursor::KeepAnchor);
+                cursor.mergeCharFormat(raised);
             }
             // An image's mark becomes its glyph, in the size and color of the
             // link the image became, and a part of it: a click follows it.
@@ -253,18 +304,20 @@ void MarkdownQuotes::narrow()
             const int previousLevel = std::max(0, previous.blockFormat().intProperty(QTextFormat::BlockQuoteLevel));
             if (before == Paragraph && now == Paragraph && (previous.userState() & Continues) && previousLevel == level
                 && !(block.userState() & StartsQuote)) top = 0;
-            else if (before == Code && now == Code) top = 0;
+            // A code block's lines run on; the next code block starts after a gap.
+            else if (before == Code && now == Code && !(block.userState() > 0 && (block.userState() & StartsCode))) top = 0;
             // A list's items run on, into a list nested in one and back out
             // to it; a new list beside them starts after a gap.
             else if (before == List && now == List && (previous.textList() == list || resumed
                      || list->format().indent() > previous.textList()->format().indent())) top = 0;
         }
-        const qreal left = (level > 0 ? level * m_indent : list ? 0 : format.leftMargin()) + shift;
+        const bool placed = level > 0 || list || code || format.indent() > 0;
+        const qreal left = placed ? level * m_indent + shift + (code ? m_codePad : 0) : format.leftMargin();
         if (!qFuzzyCompare(format.leftMargin() + 1, left + 1) || !qFuzzyIsNull(format.rightMargin())
             || !qFuzzyCompare(format.topMargin() + 1, top + 1) || !qFuzzyIsNull(format.bottomMargin())) {
             QTextBlockFormat spaced;
             if (level > 0) spaced.setRightMargin(0);
-            if (level > 0 || list) spaced.setLeftMargin(left);
+            if (placed) spaced.setLeftMargin(left);
             spaced.setTopMargin(top);
             spaced.setBottomMargin(0);
             cursor.setPosition(block.position());
@@ -340,30 +393,55 @@ void MarkdownQuotes::fillCode(QTextCursor &cursor)
 
 void MarkdownQuotes::measure()
 {
-    QVariantList bars;
+    QVariantList bars, codeBlocks;
     if (m_document) {
         auto *layout = m_document->documentLayout();
         const qreal margin = m_document->documentMargin();
+        // Each code block, from its first line to its last, as wide as the text.
+        const qreal right = layout->documentSize().width() - margin;
+        QRectF run;
+        auto closeCode = [&] {
+            if (run.isValid()) codeBlocks.append(QVariantMap{{"x", run.left()}, {"y", run.top()}, {"width", right - run.left()}, {"height", run.height()}});
+            run = QRectF();
+        };
         // One bar per level for each run of blocks quoted at least that deep,
         // from its first line's top to its last line's bottom.
         QList<QPair<qreal, qreal>> open;
+        // Where the open quote's first bar stands: under an item's words, where it is in one.
+        qreal base = 0;
         auto close = [&](int keep) {
             while (open.size() > keep) {
                 const auto span = open.takeLast();
-                bars.append(QVariantMap{{"x", margin + open.size() * m_indent}, {"y", span.first},
+                bars.append(QVariantMap{{"x", margin + base + open.size() * m_indent}, {"y", span.first},
                                         {"height", span.second - span.first}, {"level", open.size() + 1}});
             }
         };
         for (auto block = m_document->begin(); block.isValid(); block = block.next()) {
-            const int level = std::max(0, block.blockFormat().intProperty(QTextFormat::BlockQuoteLevel));
+            const auto format = block.blockFormat();
+            const int level = std::max(0, format.intProperty(QTextFormat::BlockQuoteLevel));
+            const bool code = kind(block) == Code;
+            // Where the block's own column starts: a list item's, where it is in one.
+            const qreal column = format.indent() * m_document->indentWidth() + format.leftMargin() - level * m_indent - (code ? m_codePad : 0);
+            if (!code || (block.userState() > 0 && (block.userState() & StartsCode))) closeCode();
+            if (code && !block.textList()) {
+                const QRectF rect = layout->blockBoundingRect(block);
+                const QRectF line(margin + column + level * m_indent, rect.top(), 1, rect.height());
+                run = run.isValid() ? run.united(line) : line;
+            }
             // A quote right after another starts its own bars.
             close(block.userState() > 0 && (block.userState() & StartsQuote) ? 0 : level);
             if (!level) continue;
             const QRectF rect = layout->blockBoundingRect(block);
+            if (open.isEmpty()) base = column;
             for (auto &span : open) span.second = rect.bottom();
             while (open.size() < level) open.append({rect.top(), rect.bottom()});
         }
         close(0);
+        closeCode();
+    }
+    if (codeBlocks != m_codeBlocks) {
+        m_codeBlocks = codeBlocks;
+        emit codeBlocksChanged();
     }
     if (bars != m_bars) {
         m_bars = bars;

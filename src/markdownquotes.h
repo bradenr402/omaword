@@ -28,7 +28,14 @@ class QTextDocument;
 // on in the next. They are read into each block's user state and removed.
 // Links take `linkColor` (the theme's), not the palette's Qt gives them, and
 // inline code stands on `codeFill` (Qt's import only sets it in the system's
-// fixed-width face, which is no different where the text is in one).
+// fixed-width face, which is no different where the text is in one). A code
+// block stands apart from what is around it, another code block too (the
+// text marks each one's first line with a zero-width space: Qt keeps no
+// trace of where one ends and the next begins), set in by `codePad`, and
+// `codeBlocks` reports where each lies ({x, y, width, height}) for the fill
+// QuoteBars draws behind it. A quote or code in a list item stands under the
+// item's words, a rule is drawn in `ruleColor`, and a footnote's label,
+// which the text sets between invisible marks (U+2064), is raised.
 class MarkdownQuotes : public QObject
 {
     Q_OBJECT
@@ -38,6 +45,9 @@ class MarkdownQuotes : public QObject
     Q_PROPERTY(qreal gap READ gap WRITE setGap NOTIFY gapChanged)
     Q_PROPERTY(QColor linkColor READ linkColor WRITE setLinkColor NOTIFY linkColorChanged)
     Q_PROPERTY(QColor codeFill READ codeFill WRITE setCodeFill NOTIFY codeFillChanged)
+    Q_PROPERTY(QColor ruleColor READ ruleColor WRITE setRuleColor NOTIFY ruleColorChanged)
+    Q_PROPERTY(qreal codePad READ codePad WRITE setCodePad NOTIFY codePadChanged)
+    Q_PROPERTY(QVariantList codeBlocks READ codeBlocks NOTIFY codeBlocksChanged)
     Q_PROPERTY(QVariantList bars READ bars NOTIFY barsChanged)
 public:
     explicit MarkdownQuotes(QObject *parent = nullptr);
@@ -53,6 +63,11 @@ public:
     void setLinkColor(const QColor &color);
     QColor codeFill() const { return m_codeFill; }
     void setCodeFill(const QColor &color);
+    QColor ruleColor() const { return m_ruleColor; }
+    void setRuleColor(const QColor &color);
+    qreal codePad() const { return m_codePad; }
+    void setCodePad(qreal pad);
+    QVariantList codeBlocks() const { return m_codeBlocks; }
     QVariantList bars() const { return m_bars; }
 signals:
     void documentChanged();
@@ -61,6 +76,9 @@ signals:
     void gapChanged();
     void linkColorChanged();
     void codeFillChanged();
+    void ruleColorChanged();
+    void codePadChanged();
+    void codeBlocksChanged();
     void barsChanged();
 private:
     void narrow();
@@ -76,6 +94,9 @@ private:
     qreal m_gap = 9;
     QColor m_linkColor;
     QColor m_codeFill;
+    QColor m_ruleColor;
+    qreal m_codePad = 8;
+    QVariantList m_codeBlocks;
     bool m_narrowing = false;
     QVariantList m_bars;
     // Coalesces layout changes into one measurement per event loop pass.
