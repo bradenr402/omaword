@@ -50,6 +50,7 @@ void MarkdownHighlighter::setInk(QColor &ink, const QColor &color)
     if (ink == color) return;
     ink = color;
     m_markup.setForeground(m_quiet);
+    m_address.setForeground(m_faint);
     m_quote.setForeground(m_soft);
     m_link.setForeground(m_accent);
     m_bullet.setForeground(m_accent);
@@ -175,15 +176,16 @@ void MarkdownHighlighter::inlineMarks(QString &mask, int from, QList<bool> &code
         blank(mask, at, end - at);
         at = mask.indexOf(QLatin1Char('`'), end);
     }
-    // A link or an image: its text in the link's ink, its brackets and address quiet.
-    static const QRegularExpression link(QStringLiteral("(!?\\[)([^\\]\\[]*)(\\]\\([^()\\s]*(?:\\s+\"[^\"]*\")?\\))"));
+    // A link or an image: its text in the link's ink, its brackets quiet,
+    // and its address, which is not read as the text is, fainter still.
+    static const QRegularExpression link(QStringLiteral("(!?\\[)([^\\]\\[]*)(\\]\\()([^()\\s]*(?:\\s+\"[^\"]*\")?)(\\))"));
     for (auto it = link.globalMatch(mask, from); it.hasNext();) {
         const auto match = it.next();
         mix(match.capturedStart(2), match.capturedLength(2), m_link);
-        mix(match.capturedStart(1), match.capturedLength(1), m_markup);
-        mix(match.capturedStart(3), match.capturedLength(3), m_markup);
+        mix(match.capturedStart(4), match.capturedLength(4), m_address);
+        for (const int mark : {1, 3, 5}) mix(match.capturedStart(mark), match.capturedLength(mark), m_markup);
         blank(mask, match.capturedStart(1), match.capturedLength(1));
-        blank(mask, match.capturedStart(3), match.capturedLength(3));
+        blank(mask, match.capturedStart(3), match.capturedEnd(5) - match.capturedStart(3));
     }
     // A web address as typed (an underscore in one is no emphasis).
     static const QRegularExpression address(QStringLiteral("https?://[^\\s<>\"'\\]\\[()]+"));

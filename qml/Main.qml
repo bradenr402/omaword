@@ -7264,6 +7264,7 @@ ApplicationWindow {
     // quote's between the text's and the muted marks'.
     component WriteInk: MarkdownHighlighter {
         quiet: desktop.muted
+        faint: app.tint(desktop.muted, 0.6)
         soft: Qt.rgba((desktop.foreground.r + desktop.muted.r) / 2, (desktop.foreground.g + desktop.muted.g) / 2, (desktop.foreground.b + desktop.muted.b) / 2, 1)
         accent: desktop.accent
         codeFill: app.codeFill

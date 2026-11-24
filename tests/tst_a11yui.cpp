@@ -625,7 +625,10 @@ private slots:
         QCOMPARE(ink("> quoted").foreground().color(), muted); QVERIFY(ink("quoted").fontItalic());
         QCOMPARE(ink("- item").foreground().color(), accent);
         QCOMPARE(ink("site").foreground().color(), accent); QCOMPARE(ink("[site").foreground().color(), muted);
-        QCOMPARE(ink("https://").foreground().color(), muted);
+        // A link's address is fainter than its brackets.
+        QCOMPARE(ink("https://").foreground().color().rgb(), muted.rgb());
+        QVERIFY(qAbs(ink("https://").foreground().color().alphaF() - 0.6) < 0.01);
+        QCOMPARE(ink("](https").foreground().color(), muted); QCOMPARE(ink("org)", 3).foreground().color(), muted);
         QVERIFY(ink("gone").fontStrikeOut());
         // The passage the note links to, as a link.
         QTRY_COMPARE(ink("John 3:5").foreground().color(), accent); QVERIFY(ink("John 3:5").fontUnderline());
