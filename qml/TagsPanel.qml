@@ -761,7 +761,7 @@ Item {
                             AppToolTip {
                                 theme: panel.desktop; uiScale: panel.uiScale
                                 visible: sectionSource.containsMouse
-                                text: "The version's own, then OpenBible.info's, by its readers' votes (CC BY 4.0)"
+                                text: "The version's own, then OpenBible.info's by its readers' votes · CC BY 4.0"
                             }
                         }
                         // The passage's tags: click one to keep only its passages.

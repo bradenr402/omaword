@@ -66,6 +66,7 @@ Every action is in the `actions` catalog in `qml/Main.qml`, which feeds Keybindi
 
 - Follow the live Omarchy theme, font, and corner radius (`src/desktop.*`); never hardcode colors, fonts, or radii.
 - Reuse the shared pieces: `HintRow`, `AppContextMenu` with `RowMenu.js` (every list row gets the same menu, and a `RowMore` "⋯" that opens it), `AppToolTip`, `ExitGhost`, `EmptyState` (what an empty panel says), `PanelTabs`, `ModeHeader` (a selection mode's keys), and Main's controls (`QuietButton`, `ModalCard`, …). A side panel is a mode of the Margin (`marginMode`): a `SidePanel` under a `SidePanelHeader`, whose tabs are the Margin's panels (a new panel joins its `panels` and the footer's right group); a modal is a `ModalCard`; each has a `HintRow`, and `tst_ui`'s `panelsAndModalsShareTheirShells` checks the details.
+- A tooltip says what the control does, then its key (`Marks · shift M`): no instructions, asides, or other controls' keys.
 - Say "version" for a Bible everywhere a reader sees it ("translation" is the command line's alias and its `--translation` flag; "edition" is internal). Removing a reader's own marks or tags is "delete"; taking a row out of History, recents, or the library is "remove".
 - A QML file that needs the window takes `controller` and `theme`, which Main binds once in a same-named inline component. Inside one, a property named like an outer id binds to itself (`app: app` is undefined): name it differently.
 - Everything works by keyboard and by mouse (`a11yui` checks), and respects Disable animations and Disable sound effects.

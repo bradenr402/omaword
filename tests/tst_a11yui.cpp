@@ -1817,7 +1817,7 @@ private slots:
             QVERIFY(!toolTipOf(marker));
             QTest::mouseMove(window, center(marker)); QTRY_VERIFY(toolTipOf(marker));
             auto tip = toolTipOf(marker); QTRY_VERIFY(tip->property("visible").toBool());
-            QVERIFY2(tip->property("text").toString().endsWith(QStringLiteral("Click or i: peek")), qPrintable(tip->property("text").toString()));
+            QVERIFY2(tip->property("text").toString().endsWith(QStringLiteral("Peek · i")), qPrintable(tip->property("text").toString()));
             QTest::mouseMove(window, QPoint(5, window->height() / 2));
             // Keyboard: tab never stops on a footnote marker.
             call("readerFocus");
@@ -2177,17 +2177,16 @@ private slots:
         QTest::mouseMove(window, center(title)); QTRY_VERIFY(toolTipOf(title)->property("visible").toBool());
         QVERIFY(toolTipOf(title)->property("text").toString().contains("{"));
         QTest::mouseMove(window, center(entry)); QTRY_VERIFY(toolTipOf(entry)->property("visible").toBool());
-        QCOMPARE(toolTipOf(entry)->property("text").toString(), QStringLiteral("Jump to this section · { } step between sections"));
+        QCOMPARE(toolTipOf(entry)->property("text").toString(), QStringLiteral("Jump to this section · { }"));
         shot("outline-entry-tooltip");
         // Keyboard: } and { do what the tooltip says.
         call("readerFocus"); key(Qt::Key_BraceRight); QTRY_COMPARE(bible->cursorVerse(), 20);
         key(Qt::Key_BraceLeft); QTRY_VERIFY(bible->cursorVerse() < 20);
-        // A margin note names w, and alt enter for its links.
+        // A margin note's tooltip says what a click does.
         navigate("John 3:14");
         QTRY_VERIFY(item("marginNote:John 3:16") && item("marginNote:John 3:16")->isVisible());
         auto note = item("marginNote:John 3:16"); auto tip = toolTipOf(note); QVERIFY(tip);
-        QVERIFY(tip->property("text").toString().contains(QStringLiteral("Click: open it in Notes · w")));
-        QVERIFY(tip->property("text").toString().contains(QStringLiteral("alt enter")));
+        QCOMPARE(tip->property("text").toString(), QStringLiteral("Open the note on John 3:16"));
         QTest::mouseMove(window, note->mapToScene(QPointF(note->width() - 4, note->height() - 3)).toPoint());
         QTest::mouseMove(window, note->mapToScene(QPointF(note->width() - 3, note->height() - 3)).toPoint());
         // Keyboard: w on the passage opens Notes, where alt enter follows the link.
@@ -2396,7 +2395,7 @@ private slots:
         // Mouse: hovering a verse number shows the tooltip and a pointing hand.
         QTest::mouseMove(window, number + QPoint(1, 0)); QTest::mouseMove(window, number);
         QTRY_VERIFY(tip->property("visible").toBool());
-        QCOMPARE(tip->property("text").toString(), QStringLiteral("Select verse 17 · shift click extends · middle click copies"));
+        QCOMPARE(tip->property("text").toString(), QStringLiteral("Select verse 17"));
         shot("block-number-tooltip");
         // The click selects; shift click extends.
         clickAt(number); QTRY_COMPARE(bible->selectionReference(), QString("John 3:17"));

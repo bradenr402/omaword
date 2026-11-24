@@ -606,7 +606,7 @@ private slots:
         QCOMPARE(where("guideInstall"), QString("Add version guide"));
         QVERIFY(where("manageRename").startsWith("Tag picker"));
         QCOMPARE(where("clickMenu"), QString("Reader gesture"));
-        QCOMPARE(where("books"), QString("This window · passage and command search · also while writing a note or on the Desk"));
+        QCOMPARE(where("books"), QString("This window, also while typing"));
     }
     void hebrewFirstTextStaysLeftToRight_data() {
         QTest::addColumn<QString>("mode");

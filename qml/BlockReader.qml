@@ -698,7 +698,7 @@ Item {
                 x: mouseArea.hoverPoint.x + 12 * uiScale
                 y: mouseArea.hoverPoint.y + 18 * uiScale
                 visible: mouseArea.hoveredNumber > 0 && !root.pressed && !root.backend.focusMode
-                text: "Select verse " + mouseArea.hoveredNumber + " · " + KeyNotation.format("Shift+Click") + " extends · " + KeyNotation.format("MiddleClick") + " copies"
+                text: "Select verse " + mouseArea.hoveredNumber
             }
         }
     }
@@ -762,9 +762,8 @@ Item {
             readonly property var marker: root.inlineMarkers[index] || modelData
             readonly property bool opening: marker.edge !== "close"
             readonly property bool footnote: marker.kind === "footnote"
-            readonly property string hint: footnote ? "Footnote · " + (marker.text || "") + "\n" + (root.controller.footnoteHint || "Click: peek")
-                : (marker.kind === "note" ? "Note" : "Tag") + "\n"
-                + marker.reference + (marker.edge === "continuation" ? " (continued from previous chapter)" : "")
+            readonly property string hint: footnote ? "Footnote · " + (marker.text || "") + "\n" + (root.controller.footnoteHint || "Peek")
+                : (marker.kind === "note" ? "Note" : "Tag") + " · " + marker.reference
                 + (marker.kind === "tag" ? " · " + root.tagsPlainText(marker.tags) : "")
             objectName: root.namePrefix + "blockInlineMarker:" + marker.kind + ":" + marker.edge + ":" + marker.reference
             x: marker.x; y: marker.y

@@ -215,7 +215,7 @@ Window {
                 readonly property real gap: Math.round(10 * lookup.controlScale)
                 readonly property var other: lookup.versionOrder.find(function(row) { return row.id !== lookup.backend.versionId }) || null
                 readonly property string tip: dropdown
-                    ? "Choose a version · " + KeyNotation.format("RightClick") + " or " + KeyNotation.format("Tab") + " next · " + KeyNotation.format("Shift+Tab") + " previous"
+                    ? "Choose a version · " + KeyNotation.format("Tab")
                     : other ? "Switch to " + (other.abbreviation || other.name) + " · " + KeyNotation.format("Tab") : ""
                 text: lookup.backend.versionAbbreviation
                 textFormat: Text.PlainText

@@ -1683,7 +1683,7 @@ ApplicationWindow {
                             theme: desktop
                             uiScale: app.scale
                             visible: true
-                            text: "Select verse " + verseRow.modelData.number + " · " + KeyNotation.format("Shift+Click") + " extends · " + KeyNotation.format("MiddleClick") + " copies" + (verseRow.modelData.hasNote ? "\nHas a note" : "") + (verseRow.modelData.hasTags ? "\nTagged" : "")
+                            text: "Select verse " + verseRow.modelData.number + (verseRow.modelData.hasNote ? " · has a note" : "") + (verseRow.modelData.hasTags ? " · tagged" : "")
                         }
                     }
                 }
@@ -4227,7 +4227,7 @@ ApplicationWindow {
     // drawn cell: a larger, invisible target that never moves the text.
     readonly property real markerHitMargin: 5 * readerScale
     // Footnote markers stay out of the tab order; their tooltips name the key.
-    readonly property string footnoteHint: "Click or " + keyText("peek") + ": peek"
+    readonly property string footnoteHint: "Peek · " + keyText("peek")
     function footnoteMark(caller) { return /^[A-Za-z0-9]{1,3}$/.test(caller || "") ? caller : "\u2020" }
     // Verse rows reserve footnote cells like BlockDocument: a word joiner and a
     // transparent image at each note's plain-text offset. Paint-only markers
@@ -6503,22 +6503,21 @@ ApplicationWindow {
     function scopeTitle(action) {
         if (action.scope === "list") return "List panels · Marks, Desk, History, See also"
         if (action.scope === "history") return "History in the palette only"
-        if (action.scope === "search") return "Bible search in the palette (" + keyText("bibleSearch") + ")"
+        if (action.scope === "search") return "Bible search in the palette · " + keyText("bibleSearch")
         if (action.scope === "versions") return "Versions dialog"
         if (action.scope === "compare") return "Compare · " + keyText("compare")
         if (action.scope === "notes") return "Reader or notes preview"
         if (action.scope === "noteEditor") return "Writing a note or on the Desk"
         if (action.scope === "characters") return "Character selection · " + keyText("characterVisual")
         if (action.scope === "importGuide") return "Add version guide"
-        if (action.scope === "tags") return "Tag picker · Manage tags (" + keyText("manageTags") + ")"
+        if (action.scope === "tags") return "Tag picker and Manage tags · " + keyText("manageTags")
         if (action.explanation) return "Reader gesture"
-        if (textSizeActions.includes(action.id)) return "Anywhere in this window · panels, dialogs, and while typing"
-        if (noteEditorLaunchActions.includes(action.id)) return (action.scope === "palette" ? "This window · passage and command search" : "This window")
-            + " · also while writing a note or on the Desk" + (action.id === "help" ? " (" + KeyNotation.format("F1") + ")" : "")
-        if (action.scope === "global") return "This window · also with a side panel open, but not while typing"
+        if (textSizeActions.includes(action.id)) return "Anywhere in this window, also while typing"
+        if (noteEditorLaunchActions.includes(action.id)) return "This window, also while typing" + (action.id === "help" ? " as " + KeyNotation.format("F1") : "")
+        if (action.scope === "global") return "This window, except while typing"
         if (action.scope === "palette") return "This window · passage and command search"
-        if (undoActions.includes(action.id)) return "Reader and side panels · also selecting characters, not while typing"
-        return "Reader · outside text editing and dialogs"
+        if (undoActions.includes(action.id)) return "Reader and side panels, except while typing"
+        return "Reader"
     }
     // Keybindings come group by group (each under its sticky header), in the
     // order the groups first appear in the catalog.
@@ -7508,7 +7507,7 @@ ApplicationWindow {
                             book: bible.book; chapterNumber: bible.chapter; title: bible.passage
                             // A link: a click opens the Passage palette at this book's chapter list.
                             link: bible.ready
-                            tip: bible.focusMode ? "" : "Choose another chapter · " + app.menuKey("books") + " for any passage"
+                            tip: bible.focusMode ? "" : "Choose another chapter · " + app.menuKey("chapterList")
                             onActivated: app.openChapterList()
                         }
                         // The Verse layout: the chapter read's view (a VerseView of the
@@ -7633,8 +7632,7 @@ ApplicationWindow {
                                     theme: desktop
                                     uiScale: app.scale
                                     visible: marginNoteMouse.containsMouse && !noteText.hoveredLink
-                                    text: "Note on " + marginNote.modelData.reference + "\nClick: open it in Notes · " + app.menuKey("notes") + " on the selected passage"
-                                        + (noteText.text.indexOf("<a ") >= 0 ? "\nLinks: " + app.menuKey("openNoteLink") + " opens the one at the cursor in Notes" : "")
+                                    text: "Open the note on " + marginNote.modelData.reference
                                 }
                                 // "{" before the note, "}" after the passage text, and an
                                 // arrow between their tips (HandDrawn.js, seeded per note).
@@ -7712,9 +7710,8 @@ ApplicationWindow {
                     onLeave: app.readerFocus()
                     onBoundary: sounds.play("boundary")
                     onStepHeading: function(direction) { app.runCommand(direction > 0 ? "nextHeading" : "previousHeading") }
-                    titleTip: app.bookWindow ? "Jump to the book's first chapter · " + app.menuKey("previousBook") + " " + app.menuKey("nextBook") + " other books"
-                        : "Jump to the chapter top · " + app.menuKey("previousHeading") + " steps back to it"
-                    entryTip: "Jump to this section · " + app.menuKey("previousHeading") + " " + app.menuKey("nextHeading") + " step between sections"
+                    titleTip: app.bookWindow ? "Jump to the book's first chapter" : "Jump to the chapter top · " + app.menuKey("previousHeading")
+                    entryTip: "Jump to this section · " + app.menuKey("previousHeading") + " " + app.menuKey("nextHeading")
                 }
                 // A continuous fade keeps floating controls legible without a
                 // footer surface, divider, or shortening the reading viewport.
@@ -8027,8 +8024,7 @@ ApplicationWindow {
                         theme: desktop
                         uiScale: app.scale
                         visible: ribbonTabMouse.containsMouse
-                        text: "Ribbon · " + (bible.ribbon.reference || "") + " · " + app.keyText("ribbon") + " returns here, "
-                            + app.keyText("placeRibbon") + " moves it, " + app.keyText("removeRibbon") + " removes it"
+                        text: "Ribbon · " + (bible.ribbon.reference || "") + " · " + app.keyText("ribbon")
                     }
                 }
             }
@@ -8153,7 +8149,7 @@ ApplicationWindow {
                             QuietButton {
                                 id: noteRetry
                                 objectName: "noteRetry"
-                                text: "Save my draft"; tip: "Replace the saved note with your draft · " + app.keyText("noteKeepDraft") + " in the note"
+                                text: "Save my draft"; tip: "Replace the saved note with your draft · " + app.keyText("noteKeepDraft")
                                 focusTarget: noteEditor
                                 enabled: app.noteScopeMatches && app.hasSelection && !bible.busy
                                 onClicked: app.retryNote()
@@ -8162,7 +8158,7 @@ ApplicationWindow {
                                 id: noteUseSaved
                                 objectName: "noteUseSaved"
                                 text: "Use saved text"
-                                tip: "Replace your draft with the saved note · " + app.keyText("noteUseSaved") + " in the note"
+                                tip: "Replace your draft with the saved note · " + app.keyText("noteUseSaved")
                                 focusTarget: noteEditor
                                 onClicked: app.loadSavedNote()
                             }
@@ -8503,7 +8499,7 @@ ApplicationWindow {
                             text: "Clean…"; compact: true
                             enabled: bible.deskPage.length > 0 && !bible.busy
                             keys: app.keyText("cleanDesk")
-                            tip: "Clean Desk · " + keys + ": empty the page in every window (asks first; " + app.keyText("undo") + " brings it back)"
+                            tip: "Clean Desk · " + keys
                             onClicked: app.requestCleanDesk()
                         }
                     }
@@ -8521,14 +8517,14 @@ ApplicationWindow {
                         RowLayout {
                             QuietButton {
                                 objectName: "deskKeepDraft"
-                                text: "Save my draft"; tip: "Replace the saved page with your draft · " + app.keyText("noteKeepDraft") + " on the page"
+                                text: "Save my draft"; tip: "Replace the saved page with your draft · " + app.keyText("noteKeepDraft")
                                 focusTarget: deskEditor
                                 enabled: app.canKeepDeskDraft
                                 onClicked: app.keepDeskDraft()
                             }
                             QuietButton {
                                 objectName: "deskUseSaved"
-                                text: "Use saved text"; tip: "Replace your draft with the saved page · " + app.keyText("noteUseSaved") + " on the page"
+                                text: "Use saved text"; tip: "Replace your draft with the saved page · " + app.keyText("noteUseSaved")
                                 focusTarget: deskEditor
                                 onClicked: app.useSavedDesk()
                             }
@@ -9116,9 +9112,7 @@ ApplicationWindow {
             selected: textPopover.visible
             visible: app.footerShowsText
             available: !bible.busy && !app.modalOpen
-            label: "Text size, line height, and layout"
-            tip: label + "\n" + app.keyText("smaller") + " " + app.keyText("larger") + " text · " + app.keyText("readingMode") + " layout · "
-                + app.keyText("settings") + " all settings"
+            label: "Text size and layout"
             onClicked: app.toggleTextPopover()
         }
         FloatingButton {
@@ -9130,10 +9124,8 @@ ApplicationWindow {
             selected: app.verseMode || app.charMode
             visible: bible.ready
             available: !bible.busy && !app.modalOpen
-            label: app.charMode ? "Character selection · switch to normal"
-                : app.verseMode ? "Visual mode · switch to normal" : "Normal mode · switch to visual"
+            label: app.charMode ? "Character selection · leave" : app.verseMode ? "Visual mode · leave" : "Visual mode"
             keys: app.charMode ? KeyNotation.format("Escape") : app.keyText("visual")
-            tip: label + " · " + keys + (app.charMode ? "" : "\nCharacters · " + app.keyText("characterVisual"))
             onClicked: {
                 if (app.charMode) app.endCharMode()
                 else app.setVisualMode(!app.verseMode)
@@ -9203,9 +9195,8 @@ ApplicationWindow {
             objectName: "versionControl"
             width: Math.min(implicitWidth, locationControls.availableWidth * 0.4)
             text: bible.versionAbbreviation + (app.following ? " ⇄ " + app.followPartner : "")
-            label: bible.edition + " · Switch version" + (app.following ? " · following the window beside, reading " + app.followPartner : "")
+            label: bible.edition + (app.following ? ", following " + app.followPartner : "") + " · Switch version"
             keys: app.keyText("switchVersion")
-            tip: label + " · " + keys + "\nOpen a version beside · " + app.keyText("openBeside") + ", or right-click"
             visible: bible.ready
             available: !bible.busy && !app.modalOpen
             onClicked: app.openVersions(false)
@@ -9390,7 +9381,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.minimumWidth: implicitWidth
                         keys: app.keyText("readingMode")
-                        tip: app.readingModeName(modelData) + " layout · " + keys + " cycles"
+                        tip: app.readingModeName(modelData) + " layout"
                         Accessible.name: text + " layout"
                         leftPadding: 10 + 16 * app.scale + 6 * app.scale
                         implicitWidth: contentItem.implicitWidth + leftPadding + rightPadding

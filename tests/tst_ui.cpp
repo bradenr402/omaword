@@ -5737,7 +5737,7 @@ private slots:
         // Aa is drawn, as tall as its neighbours' glyphs, in a square button like theirs.
         QCOMPARE(aa->property("glyph").toString(),QString("text"));
         QCOMPARE(aa->width(),aa->height()); QCOMPARE(aa->width(),item("modeControl")->width());
-        QVERIFY(aa->property("tip").toString().contains("alt l"));
+        QCOMPARE(aa->property("tip").toString(),QString("Text size and layout"));
         const double fullHeight = item("reading")->height();
         click(aa); QTRY_VERIFY(prop("textPopover","opened").toBool());
         QVERIFY(item("readerSurface")->hasActiveFocus() || window->activeFocusItem() == item("readerSurface"));
