@@ -1052,6 +1052,8 @@ private slots:
         QVERIFY(!bible->error().isEmpty());
         QVERIFY(item("errorMessage")->isVisible());
         QCOMPARE(prop("errorMessage","text").toString(),bible->error());
+        // The error's title says what could not be done.
+        QCOMPARE(prop("errorTitle","text").toString(),QString("Couldn't import that file"));
         QVERIFY(!bible->ready());
         QVERIFY(item("setupScroll")->isVisible());
     }
@@ -2913,6 +2915,8 @@ private slots:
             key(Qt::Key_Y);
             QVERIFY(!bible->error().isEmpty());
             QVERIFY(item("errorMessage")->isVisible());
+            // An error no named attempt led to has the plain title.
+            QCOMPARE(prop("errorTitle","text").toString(),QString("Something went wrong"));
             QCOMPARE(QApplication::clipboard()->text(),QString("Preserve clipboard on partial read failure"));
             QVERIFY(!item("toast")->isVisible());
             QVERIFY(!prop("toast","text").toString().contains("copied"));

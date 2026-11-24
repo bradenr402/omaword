@@ -113,8 +113,20 @@ ApplicationWindow {
         importGuide.open()
         installVersion(entry.id)
     }
+    // What an error's title says could not be done ("install NET"): named as
+    // something that can fail begins, and forgotten once that is over.
+    property string attempt: ""
+    property string errorTitle: "Something went wrong"
+    function attempting(what) { attempt = what; Qt.callLater(app.forgetAttempt) }
+    function forgetAttempt() { if (!bible.busy) attempt = "" }
+    function versionShortName(id) {
+        const installed = Array.from(bible.versions).find(function(entry) { return entry.id === id })
+        const listed = installed || catalogEntry(id)
+        return listed ? listed.abbreviation || listed.name : id
+    }
     function importChosen(file) {
         if (closingWindow || bible.busy || catalog.busy || !flushNote()) return
+        attempting("import that file")
         bible.clearError(); bible.importAo(file)
     }
     function cancelDownload() {
@@ -141,6 +153,7 @@ ApplicationWindow {
         importingCatalogId = downloadId
         replacingCatalogVersion = installedVersion(downloadId)
         downloadMessage = ""
+        attempting((replacingCatalogVersion ? "reimport " : "install ") + versionShortName(downloadId))
         bible.clearError()
         bible.importAo(file, downloadId)
         if (bible.busy) {
@@ -3490,7 +3503,9 @@ ApplicationWindow {
         if (noteConflict) return false
         if (hasSelection && noteScopeMatches && noteEditor.text !== bible.noteText) {
             const scope = openedNoteActionScope
+            attempting("save your note")
             bible.setNoteText(noteEditor.text)
+            if (!bible.error.length) attempt = ""
             if (noteScopeMatches && noteEditor.text === bible.noteText) completeRangeAction(scope, true)
         }
         // Also advance the baseline when setNoteText was a no-op or emitted no signal.
@@ -5075,6 +5090,7 @@ ApplicationWindow {
     }
     function confirmRestore() {
         if (!flushNote()) return
+        attempting("restore that backup")
         if (bible.importBackup(restoreConfirmation.backupFile)) {
             syncNote()
             restoreConfirmation.close()
@@ -5108,6 +5124,7 @@ ApplicationWindow {
     function highlightPassage() {
         if (!hasSelection || !flushNote()) return
         const scope = actionScope()
+        attempting(bible.selectionHighlighted ? "remove the highlight" : "highlight " + bible.selectionReference)
         if (bible.toggleHighlight()) {
             const added = bible.selectionHighlighted
             completeRangeAction(scope, false)
@@ -5204,7 +5221,8 @@ ApplicationWindow {
         deskSaveTimer.stop()
         if (deskEditor.text === loadedDeskText) return true
         if (deskConflict) return false
-        if (bible.setDeskPage(deskEditor.text, loadedDeskText)) { loadedDeskText = deskEditor.text; return true }
+        attempting("save the Desk")
+        if (bible.setDeskPage(deskEditor.text, loadedDeskText)) { attempt = ""; loadedDeskText = deskEditor.text; return true }
         syncDesk()
         return false
     }
@@ -5766,10 +5784,12 @@ ApplicationWindow {
         if (!markEditKey.length || markEditConflict) return !markEditConflict
         if (markEditText === markEditBaseline) return true
         const text = markEditText
+        attempting("save your note")
         if (!bible.setScopeNote(markEditScope, text, markEditBaseline)) {
             if (bible.error.indexOf("another window") >= 0) { markEditConflict = true; bible.clearError() }
             return false
         }
+        attempt = ""
         markEditBaseline = text
         return true
     }
@@ -6041,6 +6061,7 @@ ApplicationWindow {
         if (bible.busy || !flushNote()) return
         const selected = hasSelection
         const from = beginJump()
+        attempting("switch to " + versionShortName(id))
         if (!bible.switchVersion(id)) return
         endJump(from)
         clearTextSelection()
@@ -6052,6 +6073,7 @@ ApplicationWindow {
     }
     function confirmRemoveVersion() {
         if (!versionDialog.removing || versionDialog.step !== 2 || !versionDialog.chosen || bible.busy || !flushNote()) return
+        attempting("remove " + (versionDialog.chosen.abbreviation || versionDialog.chosen.name))
         if (!bible.removeVersion(versionDialog.chosen.id, versionDialog.removeAnnotations)) return
         clearTextSelection()
         selectionAnchor = 0
@@ -7191,7 +7213,12 @@ ApplicationWindow {
                 anchors.margins: 10
                 anchors.leftMargin: 24
                 spacing: 16
-                Label { objectName: "errorMessage"; text: bible.error; color: desktop.foreground; wrapMode: Text.Wrap; Layout.fillWidth: true; font.pixelSize: 13 * app.scale; Accessible.role: Accessible.AlertMessage }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2 * app.scale
+                    Label { objectName: "errorTitle"; text: app.errorTitle; textFormat: Text.PlainText; color: desktop.foreground; wrapMode: Text.Wrap; Layout.fillWidth: true; font.pixelSize: 13 * app.scale; font.weight: Font.DemiBold }
+                    Label { objectName: "errorMessage"; text: bible.error; color: desktop.foreground; wrapMode: Text.Wrap; Layout.fillWidth: true; font.pixelSize: 13 * app.scale; Accessible.role: Accessible.AlertMessage }
+                }
                 QuietButton { objectName: "errorDismiss"; text: "Dismiss"; compact: true; focusTarget: readerSurface; keys: KeyNotation.format("Escape"); tip: "Dismiss · " + keys; onClicked: bible.clearError() }
             }
         }
@@ -10709,7 +10736,7 @@ ApplicationWindow {
         id: exportDialog
         objectName: "exportDialog"
         title: "Export your marks as Markdown — choose a folder"
-        onAccepted: { if (!app.flushNote()) return; if (bible.exportNotes(selectedFolder)) app.notify("Exported your marks as Markdown", true) }
+        onAccepted: { if (!app.flushNote()) return; app.attempting("export your marks"); if (bible.exportNotes(selectedFolder)) app.notify("Exported your marks as Markdown", true) }
         onVisibleChanged: { if (!visible) app.restorePanelFocus() }
     }
     ModalCard {
@@ -10797,7 +10824,7 @@ ApplicationWindow {
         fileMode: FileDialog.SaveFile
         defaultSuffix: "json"
         nameFilters: ["JSON backup (*.json)"]
-        onAccepted: { if (!app.flushNote()) return; if (bible.exportBackup(selectedFile)) app.notify("Backup saved", true) }
+        onAccepted: { if (!app.flushNote()) return; app.attempting("back up your marks"); if (bible.exportBackup(selectedFile)) app.notify("Backup saved", true) }
         onVisibleChanged: { if (!visible) app.restorePanelFocus() }
     }
     FileDialog {
@@ -10963,7 +10990,7 @@ ApplicationWindow {
         onClosed: app.restorePanelFocus()
         contentItem: ColumnLayout {
             spacing: 16 * app.scale
-            Label { text: "Unable to complete action"; color: desktop.foreground; font.pixelSize: 22 * app.scale; wrapMode: Text.Wrap; Layout.fillWidth: true }
+            Label { objectName: "focusedErrorTitle"; text: app.errorTitle; textFormat: Text.PlainText; color: desktop.foreground; font.pixelSize: 22 * app.scale; wrapMode: Text.Wrap; Layout.fillWidth: true }
             Label { objectName: "focusedErrorMessage"; text: errorDialog.message; textFormat: Text.PlainText; color: desktop.foreground; wrapMode: Text.Wrap; Layout.fillWidth: true; Accessible.role: Accessible.AlertMessage }
             QuietButton { id: errorDismiss; objectName: "errorDialogDismiss"; text: "Dismiss"; Layout.alignment: Qt.AlignRight; onClicked: errorDialog.close() }
             HintRow {
@@ -11210,7 +11237,10 @@ ApplicationWindow {
         }
         function onSearchChanged() { Qt.callLater(app.restoreSearchPalette) }
         function onErrorChanged() {
-            if (bible.error.length) sounds.play("error")
+            if (bible.error.length) {
+                app.errorTitle = app.attempt.length ? "Couldn't " + app.attempt : "Something went wrong"
+                sounds.play("error")
+            }
             Qt.callLater(app.showFocusedError)
         }
         function onBusyChanged() {
@@ -11218,6 +11248,7 @@ ApplicationWindow {
                 if (app.importingCatalogId.length && bible.ready && !bible.error.length && bible.versionId === app.importingCatalogId)
                     app.notify((app.replacingCatalogVersion ? "Reimported " : "Installed ") + bible.versionAbbreviation, true)
                 app.importingCatalogId = ""
+                Qt.callLater(app.forgetAttempt)
                 Qt.callLater(app.showFocusedError)
             }
         }
