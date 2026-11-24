@@ -147,7 +147,7 @@ Item {
     property string mergeTarget: ""
     property var confirmation: null
     readonly property real uiScale: app && app.scale > 0 ? app.scale : desktop.textScale
-    readonly property real controlScale: Math.min(uiScale, 1.4, Math.max(1, body.width / 440))
+    readonly property real controlScale: Math.min(uiScale, 1.4, Math.max(1, body.width / (surface.card ? 300 : 440)))
     readonly property real studyScale: Math.min(uiScale, 1.4, Math.max(1, studyBody.width / 440))
     readonly property var filteredTags: allTags.filter(function(tag) {
         return fold(tag.name).indexOf(fold(query)) !== -1
@@ -195,10 +195,17 @@ Item {
         editingScope = null
         app.editingPanelClosed()
     }
+    // Where the picker's card opens, in the scene: by the passage or the
+    // row it is opened from, as the opener says just before (anchorNext);
+    // unsaid, the middle of the window.
+    property point pickerAnchor: Qt.point(-1, -1)
+    property point anchorNext: Qt.point(-1, -1)
     function open(scope = null) {
         if (!canAct()) return false
         const captured = snapshot(scope || bible.tagScope())
         if (captured && !installed(captured)) return false
+        pickerAnchor = anchorNext
+        anchorNext = Qt.point(-1, -1)
         // Reopening another exact range ends the previous editing session first.
         if (editingScope && !sameRange(editingScope, captured)) releaseEditing()
         editingScope = captured
@@ -504,6 +511,11 @@ Item {
         studyList.forceActiveFocus()
     }
     function focusSearch() { showStudySearch() }
+    // See also's current row, in the scene: where its tag picker's card opens.
+    function currentRowPoint() {
+        const row = studyList.currentItem
+        return row ? row.mapToItem(null, 24 * uiScale, Math.min(row.height, 28 * uiScale)) : Qt.point(-1, -1)
+    }
     // One esc closes the picker (a pending confirmation first).
     function handleEscape() {
         if (confirmation) { confirmation = null; search.forceActiveFocus() }
@@ -882,10 +894,30 @@ Item {
         parent: Overlay.overlay
         // Above the side drawers it may open over (Annotations, Study).
         z: 10
-        width: Math.min(780 * panel.uiScale, parent ? parent.width - 24 : 780)
-        height: Math.min(760 * panel.uiScale, parent ? parent.height - 24 : 760)
-        x: parent ? (parent.width - width) / 2 : 0
-        y: parent ? (parent.height - height) / 2 : 0
+        // The picker is a card by its passage, as tall as its tags need, to a
+        // cap; Manage tags is a dialog in the middle of the window.
+        readonly property bool card: panel.page === "picker"
+        readonly property bool anchored: card && panel.pickerAnchor.x >= 0
+        // What its content needs: set as that changes (fitCard), since a
+        // layout asked for its implicit height mid-binding reports a loop.
+        // By the rows' count, not the list's contentHeight, which follows
+        // the height this gives it.
+        property real fit: 0
+        function fitCard() {
+            fit = 2 * padding + body.implicitHeight
+                + Math.max(tagList.count * (34 * panel.controlScale + tagList.spacing), 84 * panel.controlScale)
+        }
+        onAboutToShow: fitCard()
+        Connections { target: body; function onImplicitHeightChanged() { Qt.callLater(surface.fitCard) } }
+        Connections { target: tagList; function onCountChanged() { Qt.callLater(surface.fitCard) } }
+        width: Math.min((card ? 380 : 780) * panel.uiScale, parent ? parent.width - 24 : 780)
+        height: Math.min(card ? Math.min(fit, 460 * panel.uiScale) : 760 * panel.uiScale, parent ? parent.height - 24 : 760)
+        // Under its anchor, or above it where there is no room below, inside the window.
+        x: !parent ? 0 : anchored ? Math.round(Math.max(8, Math.min(panel.pickerAnchor.x - 12 * panel.uiScale, parent.width - width - 8)))
+            : (parent.width - width) / 2
+        y: !parent ? 0 : !anchored ? (parent.height - height) / 2
+            : Math.round(panel.pickerAnchor.y + 6 * panel.uiScale + height <= parent.height - 8 ? panel.pickerAnchor.y + 6 * panel.uiScale
+                : Math.max(8, panel.pickerAnchor.y - height - 6 * panel.uiScale))
         padding: 16 * panel.uiScale
         modal: true
         focus: true
@@ -955,8 +987,11 @@ Item {
                     objectName: "tagsTitle"
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
+                    // Another version's passage says whose it is.
                     text: panel.page === "manage" ? "Manage tags"
-                        : panel.editingScope ? panel.editingScope.reference + " · " + panel.versionName(panel.editingScope) : "Tags"
+                        : !panel.editingScope ? "Tags"
+                        : "Tags · " + panel.editingScope.reference
+                            + (panel.editingScope.versionId !== panel.bible.versionId ? " · " + panel.versionName(panel.editingScope) : "")
                     font.pixelSize: 14 * panel.controlScale
                 }
                 TagButton { text: "Back"; visible: panel.page === "manage"; onClicked: panel.back() }
@@ -1068,7 +1103,7 @@ Item {
                 id: overlapList
                 objectName: "tagOverlaps"
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(100 * panel.controlScale, body.height * 0.18, contentHeight)
+                Layout.preferredHeight: Math.min(100 * panel.controlScale, contentHeight)
                 visible: panel.page === "picker" && panel.overlaps.length > 0
                 model: panel.overlaps
                 clip: true

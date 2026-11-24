@@ -226,7 +226,16 @@ ApplicationWindow {
         // picker must not navigate or reduce that range to the clicked verse.
         if (scope && !sameTagScope(scope, openedTagActionScope.range))
             openedTagActionScope = null
+        tagsUi.anchorNext = tagAnchor(scope)
         tagsUi.open(scope || bible.tagScope())
+    }
+    // Where the tag picker's card opens: by the row of Marks or See also it
+    // was opened from, else under the passage in the text.
+    function tagAnchor(scope) {
+        if (marginOpen && marginKeys && marksOpen && collectionList.currentItem) return sceneRowPoint(collectionList.currentItem)
+        if (marginOpen && marginKeys && relatedOpen) return tagsUi.currentRowPoint()
+        const inChapter = !scope || (scope.book === bible.book && scope.chapter === bible.chapter)
+        return verseMenuPoint(inChapter && scope && scope.end ? scope.end : bible.selectedEnd || bible.cursorVerse)
     }
     function openManageTags() {
         if (bible.busy || !flushNote()) return
