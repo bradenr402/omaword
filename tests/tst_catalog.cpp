@@ -204,6 +204,24 @@ private slots:
         QSet<QString> ids;
         for (const auto &value : bundled.entries()) ids.insert(value.toMap().value("id").toString());
         for (const auto &id : {"eng_net", "BSB", "eng_kjv", "eng_kja", "eng_asv", "eng_ylt", "eng_ojb"}) QVERIFY(ids.contains(id));
+        // By name, as a reader looks for one, whatever order AO's IDs give.
+        QStringList names;
+        for (const auto &value : bundled.entries()) {
+            const auto entry = value.toMap();
+            names << (entry.value("englishName").toString().isEmpty() ? entry.value("name") : entry.value("englishName")).toString();
+        }
+        for (int i = 1; i < names.size(); ++i)
+            QVERIFY2(names[i - 1].compare(names[i], Qt::CaseInsensitive) <= 0, qPrintable(names[i - 1] + " before " + names[i]));
+        // Five versions to begin with, in order, each saying what it is.
+        QMap<int, QString> suggested;
+        for (const auto &value : bundled.entries()) {
+            const auto entry = value.toMap();
+            if (!entry.value("suggested").toInt()) continue;
+            suggested.insert(entry.value("suggested").toInt(), entry.value("id").toString());
+            QVERIFY(!entry.value("blurb").toString().isEmpty());
+            QVERIFY(entry.value("compatibilityReason").toString().isEmpty());
+        }
+        QCOMPARE(suggested.values(), QStringList({"eng_net", "eng_kjv", "eng_asv", "BSB", "eng_web"}));
 
         QTemporaryDir directory;
         FakeManager manager;

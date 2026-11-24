@@ -123,8 +123,33 @@ bool VersionCatalog::parseEntries(const QByteArray &bytes, QVariantList *entries
         if (entry.value(QStringLiteral("textDirection")).toString() != QStringLiteral("ltr")) reason = tr("Right-to-left rendering is not yet supported.");
         if (link.isEmpty()) reason = tr("AO does not advertise a standard complete download.");
         entry.insert(QStringLiteral("compatibilityReason"), reason);
+        // The versions to begin with head Add version and the setup screen,
+        // in this order, each with a line saying what it is.
+        static const struct { const char *id; const char *blurb; } suggestions[] = {
+            {"eng_net", QT_TR_NOOP("Modern English, with the translators' notes")},
+            {"eng_kjv", QT_TR_NOOP("The classic Authorized Version")},
+            {"eng_asv", QT_TR_NOOP("A literal revision of 1901")},
+            {"BSB", QT_TR_NOOP("Modern English, in the public domain")},
+            {"eng_web", QT_TR_NOOP("Modern English from the ASV, in the public domain")},
+        };
+        int rank = 0;
+        for (const auto &suggestion : suggestions) {
+            ++rank;
+            if (id != QLatin1String(suggestion.id) || !reason.isEmpty()) continue;
+            entry.insert(QStringLiteral("suggested"), rank);
+            entry.insert(QStringLiteral("blurb"), tr(suggestion.blurb));
+        }
         result.append(entry);
     }
+    // By name, as a reader looks for one (AO lists them by ID).
+    const auto sortName = [](const QVariant &value) {
+        const auto entry = value.toMap();
+        const QString english = entry.value(QStringLiteral("englishName")).toString();
+        return english.isEmpty() ? entry.value(QStringLiteral("name")).toString() : english;
+    };
+    std::stable_sort(result.begin(), result.end(), [&](const QVariant &a, const QVariant &b) {
+        return sortName(a).compare(sortName(b), Qt::CaseInsensitive) < 0;
+    });
     *entries = result;
     return true;
 }
