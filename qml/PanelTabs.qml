@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// One row of quiet tabs, shared by every tabbed panel (Annotations, Study,
-// the palette's Passage/Search/Command modes) so they size, space, and mark
+// One row of quiet tabs, shared by every tabbed panel (the Margin's panels,
+// the palette's Passage/Search/Command modes, Settings' sections) so they size, space, and mark
 // the selected and focused tab the same way: accent label on a light accent
 // tint when selected, an accent outline only for keyboard focus.
 RowLayout {
@@ -15,6 +15,8 @@ RowLayout {
     // Per-tab objectNames (tests); defaults to namePrefix + index.
     property string namePrefix: "tab"
     property var names: []
+    // Per-tab tooltips (a tab's key); none where empty.
+    property var tips: []
     // Per-tab enabled flags; missing entries are enabled.
     property var enabledTabs: []
     // Tabs take keyboard focus (Return activates) unless the panel drives them by keys.
@@ -76,6 +78,7 @@ RowLayout {
             Keys.onShortcutOverride: function(event) { if ((event.modifiers & ~Qt.KeypadModifier) === Qt.NoModifier && [Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter].includes(event.key)) event.accepted = true }
             Keys.onReturnPressed: clicked()
             Keys.onEnterPressed: clicked()
+            AppToolTip { theme: root.theme; uiScale: root.uiScale; visible: tab.hovered && text.length > 0; text: root.tips[tab.index] || "" }
             Accessible.role: Accessible.PageTab
             Accessible.name: text
         }

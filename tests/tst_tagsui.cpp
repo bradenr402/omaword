@@ -170,6 +170,10 @@ ApplicationWindow {
     property bool contextMenuOpen: false
     function openRelatedPanel() { relatedOpen = true; tags.focusResults() }
     function closeNotes() { relatedOpen = false; reader.forceActiveFocus(); marginKeys = false; return true }
+    // The header's tabs: each names its key, and a click turns the Margin.
+    function keyText(action) { return "" }
+    function openMarginPanel(panel) { marginTurned = panel }
+    property string marginTurned: ""
     function closePanel() { closeNotes() }
     function switchPane() { if (marginKeys) { reader.forceActiveFocus(); marginKeys = false } else { marginKeys = true; tags.focusResults() } }
     property var panelAwayHints: [["Ctrl+W", "keys here", switchPane]]

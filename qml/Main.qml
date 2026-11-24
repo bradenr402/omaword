@@ -5060,6 +5060,28 @@ ApplicationWindow {
         editingPanelClosed()
         return true
     }
+    // The Margin turned to a panel (named by the action that opens it), the
+    // one it leaves saving its drafts first.
+    function turnMargin(panel) {
+        // See also needs a passage; after opening a chapter nothing is selected
+        // yet, so it follows the first verse, as entering Visual mode does.
+        if (panel === "related" && !hasSelection && bible.ready && bible.verses.length) {
+            bible.selectVerses(bible.verses[0].number, bible.verses[0].number)
+            selectionAnchor = bible.cursorVerse
+        }
+        if (sidePanel !== panel && !leaveSidePanel(panel)) return
+        if (panel === "notes") openNotes(true)
+        else if (panel === "annotations") openMarks()
+        else if (panel === "desk") openDesk()
+        else tagsUi.openRelated()
+    }
+    // A panel's tab, or its button in the footer: its key's command, from
+    // wherever the keyboard is (typing in a note, a row of Marks).
+    function openMarginPanel(panel) {
+        if (!bible.ready || bible.busy || modalOpen) { rejected(); return }
+        clearCount()
+        turnMargin(panel)
+    }
     // esc in a side panel closes it, its drafts saved (leaveSidePanel), and
     // the keyboard returns to the reader.
     function closePanel() { if (leaveSidePanel("")) readerFocus() }
@@ -6970,9 +6992,7 @@ ApplicationWindow {
         case "lineMore": bible.setLineHeight(Math.round((bible.lineHeight + 0.1) * 10) / 10); break
         case "lineReset": bible.setLineHeight(1.5); break
         case "settings": settingsDialog.open(); break
-        case "annotations": if (sidePanel === "annotations" || leaveSidePanel("annotations")) openMarks(); break
-        case "notes": if (sidePanel === "notes" || leaveSidePanel("notes")) openNotes(true); break
-        case "desk": if (sidePanel === "desk" || leaveSidePanel("desk")) openDesk(); break
+        case "annotations": case "notes": case "desk": turnMargin(action); break
         case "toggleDesk": addPassageToDesk(); break
         case "cleanDesk": requestCleanDesk(); break
         case "highlight": highlightPassage(); break
@@ -6980,15 +7000,7 @@ ApplicationWindow {
         case "redo": undoChange(false); break
         case "tags": openPassageTags(); break
         case "manageTags": if (tagsUi.pickerVisible) tagsUi.togglePage(); else openManageTags(); break
-        case "related":
-            // Study needs a passage; after opening a chapter nothing is selected yet,
-            // so study the first verse, as entering Visual mode does.
-            if (!hasSelection && bible.ready && bible.verses.length) {
-                bible.selectVerses(bible.verses[0].number, bible.verses[0].number)
-                selectionAnchor = bible.cursorVerse
-            }
-            if (sidePanel === "related" || leaveSidePanel("related")) tagsUi.openRelated()
-            break
+        case "related": turnMargin(action); break
         case "history": openHistoryPalette(); break
         case "historyBack": historyStep(-count); break
         case "historyForward": historyStep(count); break
