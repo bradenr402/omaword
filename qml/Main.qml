@@ -8140,8 +8140,6 @@ ApplicationWindow {
                         spacing: 4
                         QuietButton { objectName: "writeButton"; text: "Write"; compact: true; emphasized: !app.notePreview; keys: app.keyText("notePreview"); tip: "Write · " + keys; onClicked: { app.notePreview = false; noteEditor.forceActiveFocus() } }
                         QuietButton { objectName: "previewButton"; text: "Preview"; compact: true; emphasized: app.notePreview; keys: app.keyText("notePreview"); tip: "Preview · " + keys; onClicked: { if (app.flushNote()) { app.notePreview = true; notePreviewText.forceActiveFocus() } } }
-                        Item { Layout.fillWidth: true }
-                        Label { text: "Markdown"; color: desktop.muted; font.pixelSize: 11 * app.scale }
                     }
                     Item {
                         Layout.fillWidth: true
@@ -8361,7 +8359,14 @@ ApplicationWindow {
                             Layout.fillWidth: true
                         }
                     }
-                    Label { text: app.noteConflict ? "Not saved · resolve the other window's change above" : app.hasSelection ? (noteEditor.text === bible.noteText ? "Saved on this device · changes save as you type" : "Not saved · your draft is still in the editor") : "A page icon beside a verse marks a note."; color: desktop.muted; font.pixelSize: 11 * app.scale; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                    // Said only while something is not saved: notes save as they are written.
+                    Label {
+                        objectName: "noteStatus"
+                        text: app.noteConflict ? "Not saved · resolve the other window's change above"
+                            : app.hasSelection && noteEditor.text !== bible.noteText ? "Not saved · your draft is still in the editor" : ""
+                        visible: text.length > 0
+                        color: desktop.muted; font.pixelSize: 11 * app.scale; wrapMode: Text.Wrap; Layout.fillWidth: true
+                    }
                 }
                 }
                 Rectangle {
@@ -8492,8 +8497,6 @@ ApplicationWindow {
                         spacing: 4
                         QuietButton { objectName: "deskWriteButton"; text: "Write"; compact: true; emphasized: !app.deskPreview; keys: app.keyText("notePreview"); tip: "Write · " + keys; onClicked: { app.deskPreview = false; deskEditor.forceActiveFocus() } }
                         QuietButton { objectName: "deskPreviewButton"; text: "Preview"; compact: true; emphasized: app.deskPreview; keys: app.keyText("notePreview"); tip: "Preview · " + keys; onClicked: { if (app.flushDesk()) { app.deskPreview = true; deskPreviewText.forceActiveFocus() } } }
-                        Item { Layout.fillWidth: true }
-                        Label { text: "Markdown"; color: desktop.muted; font.pixelSize: 11 * app.scale }
                     }
                     Item {
                         Layout.fillWidth: true
@@ -8590,8 +8593,10 @@ ApplicationWindow {
                     }
                     Label {
                         objectName: "deskStatus"
+                        // Said only while something is not saved: the page saves as it is written.
                         text: app.deskConflict ? "Not saved · resolve the other window's change above"
-                            : deskEditor.text === bible.deskPage ? "Saved on this device · the same page in every window" : "Not saved · your draft is still on the page"
+                            : deskEditor.text === bible.deskPage ? "" : "Not saved · your draft is still on the page"
+                        visible: text.length > 0
                         color: desktop.muted; font.pixelSize: 11 * app.scale; wrapMode: Text.Wrap; Layout.fillWidth: true
                     }
                 }
