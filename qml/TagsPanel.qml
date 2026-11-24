@@ -863,13 +863,16 @@ Item {
                         }
                     }
                 }
-                TagText {
+                EmptyState {
                     objectName: "studyEmpty"
                     anchors.centerIn: parent
                     width: parent.width - 24 * panel.studyScale
-                    horizontalAlignment: Text.AlignHCenter
+                    theme: panel.desktop
+                    uiScale: panel.studyScale
+                    ink: panel.app.highlightInk || panel.desktop.accent
                     visible: studyList.count === 0 && panel.installed(panel.relatedSource)
-                    color: panel.desktop.muted
+                    // Drawn where nothing goes with the passage, not where the filter matches nothing.
+                    stroke: !(panel.studyQuery.trim().length && panel.crossRows.length + panel.tagRows.length)
                     text: !panel.relatedSource || !panel.relatedSource.start ? "Select a verse to see what goes with it."
                         : panel.studyQuery.trim().length && panel.crossRows.length + panel.tagRows.length ? "Nothing matches “" + panel.studyQuery.trim() + "”."
                         : "Nothing goes with " + panel.relatedSource.reference + " yet."
@@ -1083,7 +1086,17 @@ Item {
                         radius: Math.min(panel.desktop.cornerRadius, width / 2, height / 2)
                     }
                 }
-                TagText { anchors.centerIn: parent; visible: tagList.count === 0; text: panel.allTags.length ? "No matching tags" : "No tags yet"; color: panel.desktop.muted }
+                EmptyState {
+                    objectName: "tagsEmpty"
+                    anchors.centerIn: parent
+                    width: parent.width - 16 * panel.uiScale
+                    theme: panel.desktop
+                    uiScale: panel.uiScale
+                    ink: panel.app.highlightInk || panel.desktop.accent
+                    visible: tagList.count === 0
+                    stroke: panel.allTags.length === 0
+                    text: panel.allTags.length ? "No matching tags" : panel.page === "picker" ? "No tags yet. Name one and press enter." : "No tags yet"
+                }
             }
             TagButton {
                 objectName: "createPassageTag"

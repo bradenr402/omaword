@@ -7266,6 +7266,7 @@ ApplicationWindow {
     component SectionLabel: SectionTitle { theme: desktop; uiScale: app.scale }
     component SidePanelHeader: Shared.SidePanelHeader { controller: app; theme: desktop }
     component RowMore: Shared.RowMore { controller: app; theme: desktop }
+    component EmptyState: Shared.EmptyState { theme: desktop; uiScale: app.scale; ink: app.highlightInk; inkAlpha: app.highlightAlpha }
     component ModeHeader: Shared.ModeHeader { controller: app; theme: desktop }
     component SidePanel: Shared.SidePanel { controller: app; theme: desktop }
     component ModalCard: Shared.ModalCard { controller: app; theme: desktop }
@@ -8550,8 +8551,8 @@ ApplicationWindow {
                             contentWidth: availableWidth
                             TextArea {
                                 id: deskEditor
-                                // Its placeholder must not widen it: in a Flickable whose
-                                // width it follows, that is a binding loop (Qt 6.12).
+                                // It never widens the view whose width it follows (a
+                                // binding loop in Qt 6.12).
                                 implicitWidth: 0
                                 ContextMenu.menu: null
                                 ContextMenu.onRequested: function(position) { app.openTextMenu(deskEditor, position) }
@@ -8567,8 +8568,6 @@ ApplicationWindow {
                                 enabled: !bible.busy
                                 padding: 2
                                 background: Item {}
-                                placeholderText: "Press " + app.keyText("toggleDesk") + " on a passage to quote it here, or write anything."
-                                placeholderTextColor: desktop.muted
                                 onTextChanged: if (!app.syncingDesk) { if (app.noteSaveDelay > 0) deskSaveTimer.restart(); else app.flushDesk() }
                                 Keys.onPressed: function(event) { app.deskKey(event) }
                                 Keys.onEscapePressed: function(event) { app.closePanel(); event.accepted = true }
@@ -8601,12 +8600,12 @@ ApplicationWindow {
                                 // Focusable for reading by key: the scroll keys move the preview.
                                 activeFocusOnTab: true
                                 Keys.onPressed: function(event) { app.scrollKey(deskPreviewScroll.contentItem as Flickable, event) }
-                                text: deskEditor.text.length ? app.previewMarkdown(deskEditor.text) : "*Press " + app.keyText("toggleDesk") + " on a passage to quote it here.*"
+                                text: deskEditor.text.length ? app.previewMarkdown(deskEditor.text) : ""
                                 textFormat: TextEdit.MarkdownText
                                 readOnly: true
                                 selectByMouse: true
                                 wrapMode: TextEdit.Wrap
-                                color: deskEditor.text.length ? desktop.foreground : desktop.muted
+                                color: desktop.foreground
                                 font.pixelSize: 15 * app.scale
                                 padding: 2
                                 background: Item {}
@@ -8614,6 +8613,14 @@ ApplicationWindow {
                                 Accessible.name: "Desk preview"
                                 QuoteBars { objectName: "deskQuoteBars"; target: deskPreviewText; color: app.quoteBarColor; linkColor: desktop.accent; uiScale: app.scale }
                             }
+                        }
+                        // The empty page, written on or previewed: what goes on it.
+                        EmptyState {
+                            objectName: "deskEmpty"
+                            anchors.centerIn: parent
+                            width: parent.width - 24
+                            visible: deskEditor.text.length === 0
+                            text: "Nothing on the Desk yet. Press " + app.keyText("toggleDesk") + " on a passage to quote it here, or write anything."
                         }
                     }
                     HintRow {
@@ -8928,18 +8935,14 @@ ApplicationWindow {
                                 }
                             }
                         }
-                        Label {
+                        EmptyState {
                             objectName: "savedEmpty"
                             anchors.centerIn: parent
                             width: parent.width - 24
+                            stroke: app.marksRows.length === 0
                             text: app.marksRows.length ? "No matching marks."
                                 : "No marks yet. Highlight with " + app.keyText("highlight") + ", write a note with " + app.keyText("notes")
                                     + ", or tag with " + app.keyText("tags") + "."
-                            horizontalAlignment: Text.AlignHCenter
-                            wrapMode: Text.Wrap
-                            color: desktop.muted
-                            font.pixelSize: 13 * app.scale
-                            lineHeight: 1.2
                             visible: collectionList.count === 0
                         }
                     }

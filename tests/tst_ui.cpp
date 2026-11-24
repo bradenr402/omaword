@@ -7043,6 +7043,8 @@ private slots:
         QVERIFY(item("savedEmpty")->isVisible());
         // Says how marks are made, with the keys.
         QCOMPARE(prop("savedEmpty","text").toString(),QString("No marks yet. Highlight with x, write a note with w, or tag with t."));
+        // Under a highlighter's stroke, which a filter matching nothing does not draw.
+        QVERIFY(item("savedEmptyStroke")->isVisible());
         const auto bounds = item("savedEmpty")->mapRectToItem(item("collectionList"),item("savedEmpty")->boundingRect());
         QVERIFY(item("collectionList")->boundingRect().contains(bounds));
         // Keys on an empty list do nothing and keep Marks open.

@@ -327,7 +327,9 @@ private slots:
     void liveUpdatesAndConflicts() {
         openDesk();
         QCOMPARE(item("deskEditor")->property("text").toString(), QString());
-        QVERIFY(!item("deskEditor")->property("placeholderText").toString().isEmpty());
+        // The empty page says what goes on it, under a highlighter's stroke, until something does.
+        QVERIFY(item("deskEmpty")->isVisible()); QVERIFY(item("deskEmptyStroke")->isVisible());
+        QVERIFY(item("deskEmpty")->property("text").toString().contains("Press d on a passage to quote it here"));
         // Another window's addition shows at once.
         BibleBackend peer;
         QVERIFY(bible->navigate("John 1:2")); const auto scope = bible->tagScope();
