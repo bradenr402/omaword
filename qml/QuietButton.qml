@@ -11,7 +11,8 @@ Button {
     property bool emphasized: false
     property bool compact: false
     // A drawn glyph in place of the label: "close" (a side panel, away to
-    // the right edge), "close-down" (a strip, away down), "plus", "minus".
+    // the right edge), "close-down" (a strip, away down), "plus", "minus",
+    // "more" (three dots: a menu of further actions).
     property string glyph: ""
     property real glyphSize: 14 * button.controller.scale
     // Accessible description: the keys that do the same (also in the tooltip).
@@ -60,6 +61,11 @@ Button {
                     ctx.moveTo(12, 5); ctx.lineTo(12, 19); ctx.moveTo(5, 12); ctx.lineTo(19, 12)
                 } else if (glyph === "minus") {
                     ctx.moveTo(5, 12); ctx.lineTo(19, 12)
+                } else if (glyph === "more") {
+                    ctx.fillStyle = ink
+                    for (const x of [5, 12, 19]) { ctx.moveTo(x + 1.9, 12); ctx.arc(x, 12, 1.9, 0, 2 * Math.PI) }
+                    ctx.fill()
+                    ctx.beginPath()
                 }
                 ctx.stroke()
             }

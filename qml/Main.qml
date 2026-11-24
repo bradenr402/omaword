@@ -5714,6 +5714,33 @@ ApplicationWindow {
             return text.indexOf(word) >= 0
         })
     }
+    // Marks' quiet line: how many there are and of what kinds, or, filtered,
+    // how many show ("3 of 14 marks").
+    function marksSummary(shown) {
+        const rows = marksRows
+        const count = function(n, one, many) { return n + " " + (n === 1 ? one : many) }
+        if (!rows.length) return "No marks yet"
+        if (savedQuery.trim().length) return shown + " of " + count(rows.length, "mark", "marks")
+        const parts = [count(rows.length, "mark", "marks")]
+        const highlights = rows.filter(function(row) { return !!row.highlight }).length
+        const notes = rows.filter(function(row) { return (row.note || "").length > 0 }).length
+        const tagged = rows.filter(function(row) { return Array.from(row.tags || []).length > 0 }).length
+        if (highlights) parts.push(count(highlights, "highlight", "highlights"))
+        if (notes) parts.push(count(notes, "note", "notes"))
+        if (tagged) parts.push(tagged + " tagged")
+        return parts.join(" · ")
+    }
+    // Marks' "⋯": what is done with all of them at once.
+    function openMarksMore(button) {
+        const p = button.mapToItem(null, 0, button.height)
+        const ready = bible.ready && !bible.busy
+        const run = function(command) { return function() { if (app.dismissMarks()) app.runCommand(command) } }
+        contextMenu.show("marksMore", [
+            { id: "export", text: "Export as Markdown…", enabled: ready, run: run("export") },
+            { id: "backup", text: "Back up…", enabled: ready, run: run("backup") },
+            { id: "restore", text: "Restore a backup…", enabled: ready, run: run("restore") }
+        ], p.x, p.y)
+    }
     function filteredMarks() {
         const query = savedQuery.trim()
         return marksRows.filter(function(entry) { return app.savedMatches(entry, query) })
@@ -8631,10 +8658,19 @@ ApplicationWindow {
                         objectName: "savedHeader"
                         Layout.fillWidth: true
                         title: "Marks"
-                        subtitle: tagsUi.passageSubtitle
-                        titleName: "savedTitle"; subtitleName: "savedPassage"; closeName: "savedClose"
+                        subtitle: app.marksSummary(collectionList.count)
+                        titleName: "savedTitle"; subtitleName: "savedSummary"; closeName: "savedClose"
                         closeTip: "Close Marks · " + app.escapeText
                         onCloseRequested: app.closeNotes()
+                        QuietButton {
+                            id: savedMore
+                            objectName: "savedMore"
+                            glyph: "more"; compact: true
+                            tip: "Export, back up, or restore your marks"
+                            Accessible.name: "Export, back up, or restore your marks"
+                            enabled: !bible.busy
+                            onClicked: app.openMarksMore(savedMore)
+                        }
                     }
                     FineRule { Layout.fillWidth: true }
                     TextField {
@@ -8858,7 +8894,7 @@ ApplicationWindow {
                             visible: collectionList.count === 0
                         }
                     }
-                    // Marks' keys, above the footer (dropped when the drawer is too short for its list).
+                    // Marks' keys (dropped when the drawer is too short for its list).
                     HintRow {
                         objectName: "savedHints"
                         visible: marksPanel.height >= 420 * app.scale
@@ -8866,13 +8902,6 @@ ApplicationWindow {
                         parts: app.savedHintParts()
                         pixelSize: 11 * app.scale
                         Layout.fillWidth: true
-                    }
-                    FineRule { Layout.fillWidth: true }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        QuietButton { objectName: "savedExport"; text: "Export notes…"; compact: true; Layout.fillWidth: true; Layout.minimumWidth: 0; onClicked: if (app.dismissMarks()) app.runCommand("export") }
-                        Item { Layout.fillWidth: true }
-                        QuietButton { objectName: "savedBackup"; text: "Backup…"; compact: true; Layout.fillWidth: true; Layout.minimumWidth: 0; onClicked: if (app.dismissMarks()) app.runCommand("backup") }
                     }
                 }
             }

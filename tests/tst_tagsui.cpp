@@ -907,10 +907,10 @@ private slots:
         QVERIFY(bible->setTag(here, alpha, true)); QVERIFY(bible->setTag(here, beta, true));
         bible->selectVerses(8, 8);
         openMarks();
-        // Header: the reader's passage under the title.
-        QCOMPARE(item("savedPassage")->property("text").toString(), QString("John 3:8 · NET"));
         const auto list = item("collectionList");
         QTRY_COMPARE(list->property("count").toInt(), 3);
+        // Header: how many marks there are, and of what kinds.
+        QCOMPARE(item("savedSummary")->property("text").toString(), QString::fromUtf8("3 marks · 3 tagged"));
         QStringList order;
         for (int i = 0; i < 3; ++i) order << savedRow(i)["reference"].toString() + " " + ids(savedRow(i)["tags"].toList()).join(",");
         QCOMPARE(order, (QStringList{QString::fromUtf8("John 3:1–3 ") + alpha, "John 3:5 " + beta, "John 3:8 " + alpha + "," + beta}));
@@ -958,10 +958,8 @@ private slots:
         click("savedTag:Beta");
         QTRY_COMPARE(list->property("count").toInt(), 1);
         QCOMPARE(root->property("savedQuery").toString(), QString("#Beta"));
-        bible->openChapter(43, 3); bible->selectVerses(8, 8);
-        QCOMPARE(item("savedPassage")->property("text").toString(), QString("John 3:8 · NET"));
-        bible->clearSelection();
-        QCOMPARE(item("savedPassage")->property("text").toString(), QString("John 3 · NET"));
+        // Filtered, the header says how many show.
+        QCOMPARE(item("savedSummary")->property("text").toString(), QString("1 of 2 marks"));
         closeMargin();
         // Reading another version: its marks are labelled with theirs.
         const QString net = bible->versionAbbreviation();

@@ -6841,13 +6841,19 @@ private slots:
         QCOMPARE(prop("collectionList","count").toInt(),3);
         QVERIFY(!item("savedTabs"));
 
-        for (const auto name : {"savedExport","savedBackup"}) {
-            QVERIFY(tabTo(name));
-            auto dialog = object(QByteArray(name) == "savedExport" ? "exportDialog" : "backupDialog");
+        // Export, Back up, and Restore are in the header's "⋯" menu.
+        QVERIFY(!item("savedExport")); QVERIFY(!item("savedBackup"));
+        for (const auto name : {"export","backup"}) {
+            QVERIFY(tabTo("savedMore"));
+            auto dialog = object(QByteArray(name) == "export" ? "exportDialog" : "backupDialog");
             QVERIFY(dialog);
             // Inspect opening and cancel; never choose a path or write a file.
             key(Qt::Key_Return);
-            if (QByteArray(name) == "savedBackup") {
+            QTRY_VERIFY(prop("contextMenu","visible").toBool());
+            QCOMPARE(prop("contextMenu","target").toString(),QString("marksMore"));
+            for (const auto entry : {"contextMenuItem:export","contextMenuItem:backup","contextMenuItem:restore"}) QVERIFY2(item(entry),entry);
+            QVERIFY(QMetaObject::invokeMethod(object("contextMenu"),"triggerId",Q_ARG(QVariant,QString(name))));
+            if (QByteArray(name) == "backup") {
                 QTRY_VERIFY(prop("backupScope","opened").toBool());
                 QVERIFY(!dialog->property("visible").toBool());
                 click(item("backupChoose"));
@@ -6878,7 +6884,7 @@ private slots:
         }
         object("collectionList")->setProperty("currentIndex",0);
         // j from a focused button returns to the list.
-        QVERIFY(tabTo("savedExport")); key(Qt::Key_J);
+        QVERIFY(tabTo("savedMore")); key(Qt::Key_J);
         QCOMPARE(window->activeFocusItem(),item("collectionList"));
         reference("John 3:5"); item("collectionList")->forceActiveFocus();
         key(Qt::Key_Return);
