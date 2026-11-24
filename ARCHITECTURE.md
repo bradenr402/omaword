@@ -362,8 +362,16 @@ user's real data for development or tests.
   `marginKeys` tracks keyboard ownership independently of popup focus changes.
   Drafts flush before switching; modal launchers preserve and restore panel focus.
 - Shared shells and controls are listed in AGENTS.md. `RowMenu.js` supplies list
-  row actions; `HintRow` takes `[keys, label, run, enabled]`. Disabled actions
-  explain rejection rather than silently doing nothing.
+  row actions, which `RowMore` (a row's "⋯") opens for a click; `HintRow` takes
+  `[keys, label, run, enabled]`. Disabled actions explain rejection rather than
+  silently doing nothing.
+- Keybindings leads with the keys of where it was opened (`helpContext`: a
+  catalog scope's, or a group's), and opens over a dialog (F1, or a hint row's
+  `moreHint`), returning the keyboard to it. A catalog entry's `keywords` are
+  matched by Commands only; its recent commands persist in the app's config.
+- Compare (`PeekCard`, `peekKind` "compare") is the one list of a passage in
+  every version: opened for Open beside (`compareForBeside`) it lists the other
+  versions and `enter` opens one beside. Versions only switches and manages.
 - `previewMarkdown` prepares user Markdown before Qt imports it. Images become
   links with alt text and a drawn image glyph; HTML displays literally. Preserve
   code, autolinks, and link destinations. Markers carry quote/paragraph structure

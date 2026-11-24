@@ -59,12 +59,14 @@ Every action is in the `actions` catalog in `qml/Main.qml`, which feeds Keybindi
   - `esc` dismisses, `enter` performs, `backspace` steps back, `delete` removes.
 - The reader's `z` and `g` are prefixes (`zPending`, `gPending`): a catalog sequence `"G, X"` is bound as `X` while `g` waits. Never add multi-key Qt sequences to the reader.
 - A key with another meaning in a context (lists, notes, character selection) gets its own catalog entry, the context in its title. Other apps' keys (`F1`, `ctrl +`) go in `aliases` with an `aliasReason`.
-- Key hints go through `qml/HintRow.qml`, clickable where they act. A key that cannot act calls `rejected(reason)`: the error sound and a toast saying why (`unavailableReason` for catalog actions).
+- Key hints go through `qml/HintRow.qml`, clickable where they act. A row names at most four keys of its own surface, never the ones every surface has (`↑ ↓`, `esc`, `ctrl w`) nor `delete`, and ends with `moreHint` where the surface has more: Keybindings, that surface's keys first (`helpContextHere`). A key that cannot act calls `rejected(reason)`: the error sound and a toast saying why (`unavailableReason` for catalog actions).
+- A command's `keywords` are words Commands also finds it by (`font` for Larger text); nothing else reads them.
 
 ## UI conventions
 
 - Follow the live Omarchy theme, font, and corner radius (`src/desktop.*`); never hardcode colors, fonts, or radii.
-- Reuse the shared pieces: `HintRow`, `AppContextMenu` with `RowMenu.js` (every list row gets the same menu), `AppToolTip`, `ExitGhost`, `PanelHeader`, `PanelTabs`, `ModeHeader` (a selection mode's keys), and Main's controls (`QuietButton`, `ModalCard`, …). A side panel is a mode of the Margin (`marginMode`): a `SidePanel` under a `SidePanelHeader`; a modal is a `ModalCard`; each has a `HintRow`, and `tst_ui`'s `panelsAndModalsShareTheirShells` checks the details.
+- Reuse the shared pieces: `HintRow`, `AppContextMenu` with `RowMenu.js` (every list row gets the same menu, and a `RowMore` "⋯" that opens it), `AppToolTip`, `ExitGhost`, `EmptyState` (what an empty panel says), `PanelTabs`, `ModeHeader` (a selection mode's keys), and Main's controls (`QuietButton`, `ModalCard`, …). A side panel is a mode of the Margin (`marginMode`): a `SidePanel` under a `SidePanelHeader`, whose tabs are the Margin's panels (a new panel joins its `panels` and the footer's right group); a modal is a `ModalCard`; each has a `HintRow`, and `tst_ui`'s `panelsAndModalsShareTheirShells` checks the details.
+- Say "version" for a Bible everywhere a reader sees it ("translation" is the command line's alias and its `--translation` flag; "edition" is internal). Removing a reader's own marks or tags is "delete"; taking a row out of History, recents, or the library is "remove".
 - A QML file that needs the window takes `controller` and `theme`, which Main binds once in a same-named inline component. Inside one, a property named like an outer id binds to itself (`app: app` is undefined): name it differently.
 - Everything works by keyboard and by mouse (`a11yui` checks), and respects Disable animations and Disable sound effects.
 

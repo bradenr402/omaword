@@ -31,7 +31,7 @@ bin/build
 bin/install
 ```
 
-Launch **OmaWord** from the application launcher, or run `omaword`. Choose **Add version** to install an English Bible from AO Lab (NET, KJV, BSB, and more) or import AO standard complete JSON; after that, everything works offline. The searchable catalog is bundled; manual refreshes persist across restarts and updates. Other languages are discoverable but not yet supported.
+Launch **OmaWord** from the application launcher, or run `omaword`. Choose one of the versions it suggests (NET, KJV, ASV, BSB, WEB), or browse the rest of AO Lab's English Bibles in **Add version**, where you can also import AO standard complete JSON; after that, everything works offline. The searchable catalog is bundled; manual refreshes persist across restarts and updates. Other languages are discoverable but not yet supported.
 
 To update, `git pull`, run `bin/build` and `bin/install` again, and close every OmaWord window.
 
@@ -42,8 +42,8 @@ To update, `git pull`, run `bin/build` and `bin/install` again, and close every 
 - `/` finds in the chapter, `ctrl /` searches the Bible, and `ctrl space` runs any command.
 - `shift M` lists your marks, `shift S` shows cross-references, and `d` adds the passage to the Desk, a study page (`shift D`).
 - `shift R` places your ribbon and `r` returns to it; `[` and `]` step back and forward through the passages you jumped to.
-- `f` dims all but the current verse, `alt b` shows the whole book, and `ctrl ,` opens Reading settings.
-- `?` lists every key, searchable; `enter` there performs it.
+- `f` dims all but the current verse, `alt b` shows the whole book, and `ctrl ,` opens Settings.
+- `?` lists every key, searchable, the keys of the panel or dialog you opened it from first (`F1` while typing); `enter` there performs it.
 
 <details>
 <summary>Every key</summary>
@@ -261,11 +261,11 @@ Read in the Paragraph, Verse, or Block layout; **Aa** in the footer sets the tex
 
 Bible search (`ctrl /`) finds the verses holding all your words, and "an exact phrase" even across verses; `alt a` searches every version you installed. A query in slashes (`/lov(e|ed) the/`) is a regular expression, as every find in the chapter (`/`) is. Case works as in Neovim, words and all: lowercase ignores it, a capital matches it, and `\c` / `\C` force either.
 
-Notes are Markdown with passage links: `[[` suggests a passage, and `alt v` previews the note (an image shows as a link to it, so nothing loads from the web). **Marks** gathers every highlight, note, and tag; **See also** follows your reading with cross-references, parallel passages, and the passages you tagged alike. `c` compares a passage across your versions, and `shift C` opens another version beside yours, the two scrolling together.
+Notes are Markdown with passage links: `[[` suggests a passage, and `alt v` previews the note (an image shows as a link to it, so nothing loads from the web). **Marks** gathers every highlight, note, and tag; **See also** follows your reading with cross-references, parallel passages, and the passages you tagged alike. `c` compares a passage across your versions (`enter` there switches to one), and `shift C` opens another version beside yours, the two scrolling together.
 
 The **Desk** is one Markdown page shared by every window: `d` quotes the passage you read on it, with a link back, and you write around the quotations.
 
-Bible versions, marks, the Desk, and History stay on this device, in `~/.local/share/omaword/`. Commands back up your marks, restore them, and export them as Markdown.
+Bible versions, marks, the Desk, and History stay on this device, in `~/.local/share/omaword/`. Marks' **⋯** menu and Settings back up your marks, restore them, and export them as Markdown.
 
 ## From a terminal
 
