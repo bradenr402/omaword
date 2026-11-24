@@ -7260,6 +7260,14 @@ ApplicationWindow {
     component VerseHighlights: Shared.VerseHighlights { controller: app }
     component SelectionMarks: Shared.SelectionMarks { ink: desktop.accent; dot: app.underlineDot; dotTop: app.underlineTop }
     component FootnoteMarks: Shared.FootnoteMarks { controller: app; theme: desktop }
+    // Write mode's ink for a note or the Desk, in the theme's colors: a
+    // quote's between the text's and the muted marks'.
+    component WriteInk: MarkdownHighlighter {
+        quiet: desktop.muted
+        soft: Qt.rgba((desktop.foreground.r + desktop.muted.r) / 2, (desktop.foreground.g + desktop.muted.g) / 2, (desktop.foreground.b + desktop.muted.b) / 2, 1)
+        accent: desktop.accent
+        codeFill: app.codeFill
+    }
     // A step beside a Settings slider: − or + runs its action. Not a
     // tab stop: the slider's arrows and the actions' keys do the same by key.
     component SliderStep: QuietButton {
@@ -8277,6 +8285,7 @@ ApplicationWindow {
                                     event.accepted = true
                                 }
                                 Accessible.name: "Markdown note for " + bible.selectionReference
+                                WriteInk { objectName: "noteInk"; textDocument: noteEditor.textDocument; links: app.noteLinks }
                                 // ctrl click: open the passage (or web) link clicked, as alt enter does at the cursor.
                                 TapHandler {
                                     objectName: "noteEditorLinkClick"
@@ -8584,6 +8593,7 @@ ApplicationWindow {
                                 Keys.onPressed: function(event) { app.deskKey(event) }
                                 Keys.onEscapePressed: function(event) { app.closePanel(); event.accepted = true }
                                 Accessible.name: "The Desk, in Markdown"
+                                WriteInk { objectName: "deskInk"; textDocument: deskEditor.textDocument; links: app.deskLinks }
                                 // ctrl click: open the passage (or web) link clicked, as alt enter does at the cursor.
                                 TapHandler {
                                     objectName: "deskEditorLinkClick"
@@ -8915,7 +8925,17 @@ ApplicationWindow {
                                         selectByMouse: true
                                         ContextMenu.menu: null
                                         ContextMenu.onRequested: function(position) { app.openTextMenu(markEditor, position) }
-                                        Keys.onPressed: function(event) { app.typingRedoKey(markEditor, event) }
+                                        Keys.onPressed: function(event) {
+                                            if (app.typingRedoKey(markEditor, event)) return
+                                            // tab and shift tab turn the Margin, the note saved: an editor
+                                            // takes them before a window shortcut can.
+                                            const back = event.key === Qt.Key_Backtab || (event.key === Qt.Key_Tab && event.modifiers === Qt.ShiftModifier)
+                                            if (!back && !(event.key === Qt.Key_Tab && event.modifiers === Qt.NoModifier)) return
+                                            event.accepted = true
+                                            app.stepMargin(back ? -1 : 1)
+                                        }
+                                        // Made for the row being written on only.
+                                        Loader { active: savedEntry.editing; sourceComponent: WriteInk { textDocument: markEditor.textDocument } }
                                         onVisibleChanged: if (visible) text = app.markEditText
                                         onTextChanged: if (savedEntry.editing && text !== app.markEditText) {
                                             app.markEditText = text

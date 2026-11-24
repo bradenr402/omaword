@@ -15,6 +15,10 @@
 #include <QQmlContext>
 #include <QQuickItem>
 #include <QQuickStyle>
+#include <QQuickTextDocument>
+#include <QTextBlock>
+#include <QTextDocument>
+#include <QTextLayout>
 #include <QQuickWindow>
 #include <QStyleHints>
 #include <QSqlDatabase>
@@ -168,6 +172,15 @@ class A11yUiTest : public QObject
     bool panelShown(const QString &mode) const { return prop("marginMode").toString() == mode && shown("notesDrawer"); }
     void closeMargin() { escapeNotes(); }
     QObject *menu() const { return object("contextMenu"); }
+    QTextDocument *documentOf(const QString &editor) const { return item(editor)->property("textDocument").value<QQuickTextDocument *>()->textDocument(); }
+    // What Write mode's ink lays over a character of an editor's text.
+    QTextCharFormat inkAt(const QString &editor, int position) const {
+        const auto block = documentOf(editor)->findBlock(position);
+        QTextCharFormat ink;
+        for (const auto &range : block.layout()->formats())
+            if (position - block.position() >= range.start && position - block.position() < range.start + range.length) ink.merge(range.format);
+        return ink;
+    }
     QStringList menuIds() const {
         QStringList ids;
         for (const auto &entry : value(menu()->property("layout")).toList()) {
@@ -587,6 +600,69 @@ private slots:
         key(Qt::Key_T, Qt::ControlModifier); QTRY_COMPARE(object("tagsUi")->property("page").toString(), QString("picker"));
         QTRY_COMPARE(card->property("width").toReal(), cardWidth);
         key(Qt::Key_Escape); QTRY_VERIFY(!shown("tagsSurface"));
+    }
+    // Write mode shows what the Markdown means in color, weight, and slant,
+    // each character as typed and at the text's size; Preview stands inline
+    // code on a fill.
+    void writeModeInksMarkdownAndPreviewFillsCode() {
+        navigate("John 3:16"); key(Qt::Key_W); QTRY_VERIFY(item("noteEditor")->hasActiveFocus());
+        const QString note = "# Head\n**bold** and *slant* with `code`\n> quoted\n- item John 3:5\n```\n*raw*\n```\nsnake_case_word ~~gone~~ [site](https://example.org)";
+        item("noteEditor")->setProperty("text", note);
+        const auto ink = [&](const QString &what, int offset = 0) { return inkAt("noteEditor", note.indexOf(what) + offset); };
+        const QColor muted = desktop->property("muted").value<QColor>(), accent = desktop->property("accent").value<QColor>();
+        const QColor fill = prop("codeFill").value<QColor>();
+        // A heading: its mark quiet, its text bold.
+        QTRY_COMPARE(ink("# Head").foreground().color(), muted);
+        QCOMPARE(ink("Head").fontWeight(), int(QFont::Bold)); QVERIFY(ink("# Head").fontWeight() != int(QFont::Bold));
+        // Strong and emphasis: the marks quiet, what they hold bold or slanted, the rest as it was.
+        QCOMPARE(ink("**bold").foreground().color(), muted); QCOMPARE(ink("bold**").fontWeight(), int(QFont::Bold));
+        QCOMPARE(ink("bold**", 4).foreground().color(), muted);
+        QVERIFY(ink("slant").fontItalic()); QCOMPARE(ink("*slant").foreground().color(), muted);
+        QVERIFY(!ink(" and ").fontItalic()); QVERIFY(ink(" and ").fontWeight() != int(QFont::Bold));
+        // Code on its fill, its backticks quiet.
+        QCOMPARE(ink("code`").background().color(), fill); QCOMPARE(ink("`code").foreground().color(), muted);
+        // A quote slants, its mark quiet; a list's marker and a link's text in the accent.
+        QCOMPARE(ink("> quoted").foreground().color(), muted); QVERIFY(ink("quoted").fontItalic());
+        QCOMPARE(ink("- item").foreground().color(), accent);
+        QCOMPARE(ink("site").foreground().color(), accent); QCOMPARE(ink("[site").foreground().color(), muted);
+        QCOMPARE(ink("https://").foreground().color(), muted);
+        QVERIFY(ink("gone").fontStrikeOut());
+        // The passage the note links to, as a link.
+        QTRY_COMPARE(ink("John 3:5").foreground().color(), accent); QVERIFY(ink("John 3:5").fontUnderline());
+        QVERIFY(!ink("item").fontUnderline());
+        // Inside a fence everything is code as typed, and an underscore within a word is no emphasis.
+        QVERIFY(!ink("raw").fontItalic()); QCOMPARE(ink("raw").background().color(), fill);
+        QVERIFY(!ink("case").fontItalic());
+        // Nothing is resized or hidden, and the text is as typed.
+        for (auto block = documentOf("noteEditor")->begin(); block.isValid(); block = block.next())
+            for (const auto &range : block.layout()->formats())
+                QVERIFY(!range.format.hasProperty(QTextFormat::FontPointSize) && !range.format.hasProperty(QTextFormat::FontPixelSize)
+                    && !range.format.hasProperty(QTextFormat::FontLetterSpacing) && !range.format.hasProperty(QTextFormat::FontSizeAdjustment));
+        QCOMPARE(item("noteEditor")->property("text").toString(), note);
+        QCOMPARE(bible->noteText(), note);
+        shot("note-write-ink");
+        // Preview: inline code stands on the same fill; the text beside it on none.
+        key(Qt::Key_V, Qt::AltModifier); QTRY_VERIFY(prop("notePreview").toBool());
+        const auto filled = [&](const QString &what) {
+            for (auto block = documentOf("notePreview")->begin(); block.isValid(); block = block.next())
+                for (auto it = block.begin(); !it.atEnd(); ++it)
+                    if (it.fragment().text().contains(what)) return it.fragment().charFormat().background().color() == fill
+                        && it.fragment().charFormat().background().style() != Qt::NoBrush;
+            return false;
+        };
+        QTRY_VERIFY(filled("code")); QVERIFY(!filled("slant"));
+        shot("note-preview-code");
+        // tab turns the Margin from a preview too; Notes comes back ready to write, as for its key.
+        QTRY_VERIFY(item("notePreview")->hasActiveFocus());
+        key(Qt::Key_Tab); QTRY_VERIFY(panelOpened("marks"));
+        key(Qt::Key_Backtab, Qt::ShiftModifier); QTRY_VERIFY(panelOpened("notes")); QTRY_VERIFY(item("noteEditor")->hasActiveFocus());
+        // A mark's note written in place in Marks is inked the same, and tab there saves it and turns the Margin.
+        run("annotations"); QTRY_VERIFY(panelOpened("marks")); QTRY_VERIFY(item("collectionList")->hasActiveFocus());
+        key(Qt::Key_W); QTRY_VERIFY(item("markEditor") && item("markEditor")->hasActiveFocus());
+        QTRY_COMPARE(inkAt("markEditor", note.indexOf("Head")).fontWeight(), int(QFont::Bold));
+        key(Qt::Key_End, Qt::ControlModifier); type("!");
+        key(Qt::Key_Tab); QTRY_VERIFY(panelOpened("related"));
+        QCOMPARE(bible->noteText(), note + "!");
     }
     void paletteRecentsAndLinkedNotesHaveRowMenus() {
         // Recent searches: Search again · Copy · Copy plain text (no Desk; no list keys shown).

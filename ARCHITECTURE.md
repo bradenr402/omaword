@@ -26,6 +26,7 @@ libraries shared by the app and tests:
 | Source-text selection and quotation | `src/textselection.*` |
 | Flowing text and offset mapping | `src/blockdocument.*`, `qml/BlockReader.qml` |
 | Markdown previews | `src/markdownquotes.*`, `qml/QuoteBars.qml`, Main's `previewMarkdown` |
+| Markdown as written (Write mode) | `src/markdownhighlighter.*`, Main's `WriteInk` |
 | Windows, IPC, CLI | `src/windowmanager.*`, `src/singleinstance.*`, `src/commandline.*`, `src/main.cpp` |
 | Reader and action dispatch | `qml/Main.qml` |
 | Adjacent chapters | `qml/ContextChapter.qml` |
@@ -376,7 +377,19 @@ user's real data for development or tests.
   links with alt text and a drawn image glyph; HTML displays literally. Preserve
   code, autolinks, and link destinations. Markers carry quote/paragraph structure
   that Qt's importer loses; `MarkdownQuotes` consumes them once import completes.
-  It also fixes heading formatting across inline spans and narrows Qt's indents.
+  It also fixes heading formatting across inline spans, narrows Qt's indents,
+  and stands inline code on a fill (`codeFill`).
+- Write mode inks the Markdown as typed (`MarkdownHighlighter`, a
+  `QSyntaxHighlighter` on the editor's document): color, weight, and slant
+  only, never a size or a hidden character, so the text keeps its place. It
+  takes the note's passage links from QML (`links`), and repaints for new
+  links or colors on the next pass of the event loop: painting tells the
+  editor its text changed, which inside the binding that set them is a
+  binding loop.
+- `tab` and `shift tab` step through a surface's tabs: the Margin's panels
+  (`stepMargin`, with the keyboard in the Margin), the palette's modes, and
+  Settings' sections. An editor takes `tab` before a window shortcut can, so
+  the note and Desk editors call `stepMargin` themselves.
 - The shared QML engine rejects network requests. Version downloads have their
   own manager. Never let untrusted preview text load local or remote images.
 - Search results, Markdown previews, and selection geometry use original UTF-16
