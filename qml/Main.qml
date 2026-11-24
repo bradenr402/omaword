@@ -3528,7 +3528,10 @@ ApplicationWindow {
         if (next && next !== item) next.forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason)
         else rejected()
     }
-    function focusSetup() { if (setupScroll.visible && !dialogOpen) setupImport.forceActiveFocus() }
+    function focusSetup() {
+        if (!setupScroll.visible || dialogOpen) return
+        if (setupVersions.count) setupVersions.forceActiveFocus(); else setupImport.forceActiveFocus()
+    }
     // A conflict appearing in Notes puts the keyboard on its choices, unless
     // the note editor has it: typing is never interrupted. There ctrl s (save
     // my draft) and ctrl shift S (use saved text) resolve it, as the hint
@@ -7700,7 +7703,8 @@ ApplicationWindow {
                 Label { objectName: "setupTitle"; text: desktop.appName; font.pixelSize: 30 * app.scale; font.weight: Font.Medium; font.letterSpacing: -0.8; color: desktop.foreground; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; Layout.fillWidth: true }
                 Label {
                     objectName: "setupDescription"
-                    text: "Add a version to begin. Install from the catalog or import AO complete JSON.\nRead offline, highlight and tag passages, and keep your notes alongside the text."
+                    text: (setupVersions.count ? "Choose a version to begin." : "Add a version to begin.")
+                        + "\nRead offline, highlight and tag passages, and keep your notes alongside the text."
                     color: desktop.muted
                     font.pixelSize: 15 * app.scale
                     horizontalAlignment: Text.AlignHCenter
@@ -7708,7 +7712,127 @@ ApplicationWindow {
                     lineHeight: 1.4
                     Layout.fillWidth: true
                 }
-                QuietButton { id: setupImport; objectName: "setupImport"; text: "Add version"; emphasized: true; Layout.alignment: Qt.AlignHCenter; Layout.topMargin: 6; onClicked: app.runCommand("import") }
+                // The versions to begin with, each a key or a click away
+                // (↑ ↓ choose, enter installs); the whole catalog is a step further.
+                ListView {
+                    id: setupVersions
+                    objectName: "setupVersions"
+                    visible: count > 0
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: contentHeight
+                    interactive: false
+                    spacing: 3 * app.scale
+                    activeFocusOnTab: true
+                    model: Array.from(catalog.entries).filter(function(entry) { return entry.suggested > 0 })
+                        .sort(function(a, b) { return a.suggested - b.suggested })
+                    onCountChanged: currentIndex = count ? Math.max(0, Math.min(currentIndex, count - 1)) : -1
+                    function install(entry) {
+                        if (!entry || bible.busy || catalog.busy) { app.rejected(); return }
+                        app.installVersion(entry.id)
+                    }
+                    function step(delta) {
+                        const next = currentIndex + delta
+                        if (next < 0) { sounds.play("boundary"); return }
+                        if (next >= count) { setupImport.forceActiveFocus(); return }
+                        currentIndex = next
+                    }
+                    Keys.onPressed: function(event) {
+                        if ((event.modifiers & ~Qt.KeypadModifier) !== Qt.NoModifier) return
+                        if (event.key === Qt.Key_Down || event.key === Qt.Key_J) step(1)
+                        else if (event.key === Qt.Key_Up || event.key === Qt.Key_K) step(-1)
+                        else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) install(model[currentIndex])
+                        else return
+                        event.accepted = true
+                    }
+                    Accessible.role: Accessible.List
+                    Accessible.name: "Versions to begin with"
+                    delegate: ItemDelegate {
+                        id: setupVersion
+                        required property var modelData
+                        required property int index
+                        objectName: "setupVersion:" + modelData.id
+                        readonly property bool downloading: catalog.busy && app.downloadId === modelData.id
+                        width: setupVersions.width
+                        padding: 10 * app.scale
+                        leftPadding: 14 * app.scale; rightPadding: 14 * app.scale
+                        focusPolicy: Qt.NoFocus
+                        highlighted: setupVersions.activeFocus && ListView.isCurrentItem
+                        onClicked: { setupVersions.currentIndex = index; setupVersions.forceActiveFocus(); setupVersions.install(modelData) }
+                        Accessible.name: "Install " + modelData.name
+                        contentItem: RowLayout {
+                            spacing: 12 * app.scale
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 3 * app.scale
+                                Label { text: setupVersion.modelData.abbreviation + " · " + setupVersion.modelData.name; textFormat: Text.PlainText; color: desktop.foreground; font.pixelSize: 15 * app.scale; elide: Text.ElideRight; Layout.fillWidth: true }
+                                Label { text: setupVersion.modelData.blurb || ""; textFormat: Text.PlainText; color: desktop.muted; font.pixelSize: 12 * app.scale; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                            }
+                            Label {
+                                objectName: "setupVersionState:" + setupVersion.modelData.id
+                                text: !setupVersion.downloading ? "Install" : catalog.progress > 0 ? Math.round(catalog.progress * 100) + "%" : "Downloading…"
+                                color: desktop.accent; font.pixelSize: 12 * app.scale
+                            }
+                        }
+                        background: Rectangle {
+                            radius: Math.min(desktop.cornerRadius, width / 2, height / 2)
+                            color: setupVersion.highlighted ? app.tint(desktop.accent, 0.11) : setupVersion.hovered ? desktop.surface : "transparent"
+                            border.color: desktop.border
+                        }
+                    }
+                }
+                // A download from this screen: what went wrong, and Cancel or Retry (as in Add version).
+                ColumnLayout {
+                    objectName: "setupDownload"
+                    visible: !importGuide.visible && app.downloadId.length > 0 && (catalog.busy || setupDownloadError.text.length > 0)
+                    Layout.fillWidth: true
+                    spacing: 8 * app.scale
+                    Label {
+                        id: setupDownloadError
+                        objectName: "setupDownloadError"
+                        text: catalog.error || app.downloadMessage
+                        visible: text.length > 0
+                        textFormat: Text.PlainText; color: desktop.error; font.pixelSize: 13 * app.scale
+                        horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; Layout.fillWidth: true
+                        Accessible.role: Accessible.AlertMessage
+                    }
+                    RowLayout {
+                        Layout.alignment: Qt.AlignHCenter
+                        QuietButton { objectName: "setupDownloadCancel"; text: "Cancel"; compact: true; focusTarget: setupVersions; onClicked: app.cancelDownload() }
+                        QuietButton {
+                            objectName: "setupDownloadRetry"; text: "Retry"; compact: true; focusTarget: setupVersions
+                            visible: !catalog.busy; enabled: !bible.busy
+                            onClicked: { if (app.pendingDownload.toString().length) app.importDownloaded(); else app.installVersion(app.downloadId) }
+                        }
+                    }
+                }
+                RowLayout {
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: 6
+                    spacing: 8 * app.scale
+                    QuietButton {
+                        id: setupImport; objectName: "setupImport"
+                        text: setupVersions.count ? "Browse all versions" : "Add version"
+                        emphasized: !setupVersions.count
+                        onClicked: app.runCommand("import")
+                        Keys.onUpPressed: function(event) { if (setupVersions.count) setupVersions.forceActiveFocus(); else event.accepted = false }
+                    }
+                    QuietButton {
+                        objectName: "setupImportFile"
+                        text: "Import from a file…"
+                        visible: setupVersions.count > 0
+                        enabled: !bible.busy && !catalog.busy
+                        tip: "Import a version from a file on this computer"
+                        onClicked: { if (app.flushNote()) importDialog.open() }
+                    }
+                }
+                HintRow {
+                    objectName: "setupHints"
+                    visible: setupVersions.activeFocus
+                    theme: desktop
+                    pixelSize: 11 * app.scale
+                    Layout.alignment: Qt.AlignHCenter
+                    parts: [["Return", "install", function() { setupVersions.install(setupVersions.model[setupVersions.currentIndex]) }, !bible.busy && !catalog.busy]]
+                }
                 Label { objectName: "setupPrivacy"; text: "All your Bible versions, highlights, tags, and notes stay on this device."; color: desktop.muted; font.pixelSize: 12 * app.scale; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; Layout.fillWidth: true }
                 QuietButton { objectName: "setupAbout"; text: "About & Attribution"; compact: true; Layout.alignment: Qt.AlignHCenter; onClicked: aboutDialog.open() }
             }
@@ -10535,6 +10659,7 @@ ApplicationWindow {
             // Language and coverage, side by side.
             RowLayout {
                 Layout.fillWidth: true
+                spacing: 8 * importGuide.uiScale
                 ComboBox {
                     id: catalogLanguage
                     objectName: "catalogLanguage"

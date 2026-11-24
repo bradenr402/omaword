@@ -996,10 +996,54 @@ private slots:
         QCOMPARE(newWindow.count(),1);
         QCOMPARE(window->title(),QString("OmaWord"));
         QVERIFY(item("setupScroll")->isVisible());
+        // The versions to begin with, in order, a key away: the first has the keyboard.
+        QCOMPARE(prop("setupVersions","count").toInt(),4);
+        QTRY_VERIFY(item("setupVersions")->hasActiveFocus());
+        for (const auto name : {"setupVersion:engnet","setupVersion:eng-kjv2006","setupVersion:eng-asv","setupVersion:engbsb"}) QVERIFY2(item(name),name);
+        QVERIFY(item("setupVersion:engnet")->y() < item("setupVersion:eng-kjv2006")->y());
+        QVERIFY(item("setupVersion:eng-asv")->y() < item("setupVersion:engbsb")->y());
+        QCOMPARE(prop("setupVersionState:engnet","text").toString(),QString("Install"));
+        QCOMPARE(prop("setupHints","plainText").toString(),QString("enter install"));
+        {
+            // enter installs the one chosen, its row saying how far along it is; Cancel ends it.
+            QSignalSpy downloads(catalog.get(),&MockVersionCatalog::requested);
+            key(Qt::Key_Down); QCOMPARE(prop("setupVersions","currentIndex").toInt(),1);
+            key(Qt::Key_Return);
+            QCOMPARE(downloads.count(),1); QCOMPARE(downloads.at(0).at(0).toString(),QString("eng-kjv2006"));
+            QVERIFY(!prop("importGuide","visible").toBool());
+            if (catalog->busy) {
+                QTRY_COMPARE(prop("setupVersionState:eng-kjv2006","text").toString(),QString::fromUtf8("Downloading…"));
+                QVERIFY(item("setupDownloadCancel")->isVisible());
+                click(item("setupDownloadCancel")); QTRY_VERIFY(!catalog->busy);
+            }
+            QVERIFY(QMetaObject::invokeMethod(window,"dismissDownload"));
+            QTRY_COMPARE(prop("setupVersionState:eng-kjv2006","text").toString(),QString("Install"));
+            // ↓ past the last reaches the whole catalog's button, and ↑ comes back.
+            QVERIFY(QMetaObject::invokeMethod(item("setupVersions"),"forceActiveFocus"));
+            key(Qt::Key_Down); key(Qt::Key_Down); key(Qt::Key_Down);
+            QTRY_VERIFY(item("setupImport")->hasActiveFocus());
+            key(Qt::Key_Up); QTRY_VERIFY(item("setupVersions")->hasActiveFocus());
+        }
+        QCOMPARE(prop("setupImport","text").toString(),QString("Browse all versions"));
+        QCOMPARE(prop("setupImportFile","text").toString(),QString::fromUtf8("Import from a file…"));
         click(item("setupImport"));
         QTRY_VERIFY(prop("importGuide","opened").toBool());
         QCOMPARE(prop("setupTitle","text").toString(),desktop->property("appName").toString());
-        QCOMPARE(prop("setupDescription","text").toString(),QString("Add a version to begin. Install from the catalog or import AO complete JSON.\nRead offline, highlight and tag passages, and keep your notes alongside the text."));
+        QCOMPARE(prop("setupDescription","text").toString(),QString("Choose a version to begin.\nRead offline, highlight and tag passages, and keep your notes alongside the text."));
+        // Add version leads with them too, under their heading, then the rest.
+        QVERIFY(item("catalogGroup:Suggested"));
+        {
+            QStringList ids, groups;
+            const auto model = prop("catalogResults","model");
+            for (const auto &row : (model.metaType() == QMetaType::fromType<QJSValue>() ? model.value<QJSValue>().toVariant() : model).toList()) { ids << row.toMap()["id"].toString(); groups << row.toMap()["group"].toString(); }
+            QCOMPARE(ids.mid(0,4), QStringList({"engnet","eng-kjv2006","eng-asv","engbsb"}));
+            QCOMPARE(groups.mid(0,4), QStringList({"Suggested","Suggested","Suggested","Suggested"}));
+            QCOMPARE(groups.mid(4), QStringList({"All versions","All versions","All versions"}));
+        }
+        QVERIFY(!item("catalogAbout")->isVisible());
+        click(item("catalogAboutToggle")); QTRY_VERIFY(item("catalogAbout")->isVisible());
+        QVERIFY(item("catalogRefresh")->isVisible());
+        click(item("catalogAboutToggle")); QTRY_VERIFY(!item("catalogAbout")->isVisible());
         QCOMPARE(prop("setupPrivacy","text").toString(),QString("All your Bible versions, highlights, tags, and notes stay on this device."));
         QVERIFY(!item("savedControl")->isVisible()); QVERIFY(!item("notesControl"));
         QVERIFY(item("helpControl")->isVisible());
