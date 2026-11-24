@@ -9946,18 +9946,24 @@ ApplicationWindow {
                             Label { text: paletteEntry.modelData.title || ((paletteEntry.modelData.reference || "") + " · " + (paletteEntry.modelData.versionAbbreviation || "")); textFormat: Text.PlainText; color: paletteEntry.available ? desktop.foreground : desktop.muted; Layout.fillWidth: true; elide: Text.ElideRight; font.pixelSize: 14 * app.scale }
                             Label { objectName: "paletteHint" + (paletteEntry.modelData.action || ""); text: paletteEntry.modelData.hint || ""; color: desktop.muted; font.pixelSize: 11 * app.scale }
                             RowMore {
+                                id: paletteMore
                                 objectName: "paletteMore" + paletteEntry.index
                                 visible: paletteEntry.hasMenu
                                 shown: paletteEntry.hovered || paletteEntry.highlighted
                                 onMenuRequested: function(sceneX, sceneY) { app.openSearchMenu(paletteEntry.index, sceneX, sceneY) }
                             }
-                            Label {
-                                objectName: "paletteChevron" + paletteEntry.index
-                                text: "›"
+                            // In the place a "⋯" takes, so what precedes either ends on one line down the list.
+                            Item {
                                 visible: !app.paletteTextMode && (!!paletteEntry.modelData.allHistory
                                     || (!!paletteEntry.modelData.book && !paletteEntry.modelData.chapter))
-                                color: desktop.muted
-                                Layout.leftMargin: 8
+                                implicitWidth: paletteMore.implicitWidth
+                                implicitHeight: paletteMore.implicitHeight
+                                Label {
+                                    objectName: "paletteChevron" + paletteEntry.index
+                                    anchors.centerIn: parent
+                                    text: "›"
+                                    color: desktop.muted
+                                }
                             }
                         }
                         Item {

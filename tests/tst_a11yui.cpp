@@ -596,6 +596,16 @@ private slots:
         run("books"); QTRY_VERIFY(opened("passagePalette"));
         QQuickItem *row = nullptr;
         QTRY_VERIFY((row = qobject_cast<QQuickItem *>(item("paletteResults")->property("currentItem").value<QObject *>())));
+        // A row's "⋯" and a book's "›" take one place, so what precedes either ends on one line down the list.
+        QQuickItem *more = nullptr, *chevron = nullptr;
+        for (int i = 0; i < item("paletteResults")->property("count").toInt() && !(more && chevron); ++i) {
+            if (auto found = item("paletteMore" + QString::number(i)); found && found->isVisible() && !more) more = found;
+            if (auto found = item("paletteChevron" + QString::number(i)); found && found->isVisible() && !chevron) chevron = found->parentItem();
+        }
+        QVERIFY(more && chevron);
+        QCOMPARE(more->width(), chevron->width());
+        QCOMPARE(more->mapToItem(item("paletteResults"), QPointF()).x(), chevron->mapToItem(item("paletteResults"), QPointF()).x());
+        shot("palette-rows");
         click(row, Qt::RightButton); QTRY_VERIFY(menu()->property("opened").toBool());
         // A recent passage is a History row: the shared four, then Remove.
         QCOMPARE(menuIds(), (QStringList{"open", "copy", "copyPlain", "desk", "|", "remove"}));
