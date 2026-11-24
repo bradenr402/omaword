@@ -234,13 +234,12 @@ Button {
                     ctx.lineWidth = 2.4
                     ctx.moveTo(3, 12); ctx.lineTo(21, 12)
                 } else if (glyph === "visual") {
-                    // Visual: several verses under the selection's tint.
+                    // Visual: the selection made, a marquee drawn solid and
+                    // filled with the selection's tint.
                     ctx.globalAlpha = 0.4
-                    ctx.fillRect(1.5, 8.5, 21, 14)
+                    ctx.fillRect(4, 6, 16, 12)
                     ctx.globalAlpha = 1
-                    ctx.moveTo(4, 5); ctx.lineTo(20, 5)
-                    ctx.moveTo(4, 12); ctx.lineTo(20, 12)
-                    ctx.moveTo(4, 19); ctx.lineTo(14, 19)
+                    ctx.rect(4, 6, 16, 12)
                 } else if (glyph === "characters") {
                     // A text cursor (I-beam) ending a few selected characters:
                     // two shapes, so it still reads at the footer's small size.
@@ -251,13 +250,11 @@ Button {
                     ctx.moveTo(12, 4); ctx.lineTo(18, 4)
                     ctx.moveTo(12, 20); ctx.lineTo(18, 20)
                 } else if (glyph === "normal") {
-                    // Normal: one verse under the selection's tint, as the reader shows it.
-                    ctx.globalAlpha = 0.4
-                    ctx.fillRect(1.5, 8.5, 21, 7)
-                    ctx.globalAlpha = 1
-                    ctx.moveTo(4, 5); ctx.lineTo(20, 5)
-                    ctx.moveTo(4, 12); ctx.lineTo(20, 12)
-                    ctx.moveTo(4, 19); ctx.lineTo(14, 19)
+                    // Normal: a selection to be made, an empty dashed marquee
+                    // (lines of text are Focus mode's glyph).
+                    ctx.lineCap = "butt"
+                    ctx.setLineDash([2.4, 2.4])
+                    ctx.rect(4, 6, 16, 12)
                 }
                 ctx.stroke()
             }

@@ -11404,28 +11404,6 @@ ApplicationWindow {
             }
         }
     }
-    // The selection mode, named above the footer's mode button (above the
-    // left group while it is a column).
-    Rectangle {
-        objectName: "modePill"
-        visible: bible.ready && (app.verseMode || app.charMode) && !app.findPromptOpen && modeControl.visible
-        x: Math.max(leftActions.x, leftActions.x + modeControl.x + modeControl.width / 2 - width / 2)
-        y: leftActions.y - height - 6 * app.controlScale
-        width: modePillLabel.implicitWidth + 16 * app.scale
-        height: modePillLabel.implicitHeight + 6 * app.scale
-        radius: height / 2
-        color: app.tint(desktop.accent, 0.14)
-        border.color: app.tint(desktop.accent, 0.4)
-        Label {
-            id: modePillLabel
-            objectName: "modePillLabel"
-            anchors.centerIn: parent
-            text: app.charMode ? "CHARACTERS" : "VISUAL"
-            color: desktop.accent
-            font.pixelSize: 10.5 * app.scale; font.weight: Font.DemiBold; font.letterSpacing: 1
-        }
-    }
-
     ModalCard {
         id: errorDialog
         objectName: "errorDialog"

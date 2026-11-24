@@ -529,14 +529,17 @@ private slots:
         key(Qt::Key_3); QTRY_VERIFY(item("pendingStatus")->isVisible());
         QVERIFY(prop("pendingHints","plainText").toString().contains("j k 3 verses"));
         key(Qt::Key_J); QTRY_VERIFY(!item("pendingStatus")->isVisible()); QCOMPARE(bible->cursorVerse(),19);
-        // The mode pill names the selection mode.
-        QVERIFY(!item("modePill")->isVisible());
-        key(Qt::Key_V,Qt::ShiftModifier); QTRY_VERIFY(item("modePill")->isVisible());
-        QCOMPARE(prop("modePillLabel","text").toString(),QString("VISUAL"));
-        key(Qt::Key_Escape); QTRY_VERIFY(!item("modePill")->isVisible());
-        key(Qt::Key_V); QTRY_VERIFY(item("modePill")->isVisible());
-        QCOMPARE(prop("modePillLabel","text").toString(),QString("CHARACTERS"));
-        key(Qt::Key_Escape); QTRY_VERIFY(!item("modePill")->isVisible());
+        // The key header names the selection mode, and the footer's mode
+        // button draws it (a marquee: dashed, made, or a text cursor); no pill repeats it.
+        QVERIFY(!item("modePill"));
+        QCOMPARE(prop("modeControl","glyph").toString(),QString("normal"));
+        key(Qt::Key_V,Qt::ShiftModifier); QTRY_VERIFY(item("visualStatus")->isVisible());
+        QCOMPARE(prop("visualTitle","text").toString(),QString("Visual"));
+        QCOMPARE(prop("modeControl","glyph").toString(),QString("visual"));
+        key(Qt::Key_Escape); QTRY_VERIFY(!item("visualStatus")->isVisible());
+        key(Qt::Key_V); QTRY_VERIFY(item("characterStatus")->isVisible());
+        QCOMPARE(prop("modeControl","glyph").toString(),QString("characters"));
+        key(Qt::Key_Escape); QTRY_VERIFY(!item("characterStatus")->isVisible());
     }
     void fontControlsBeforeImport() {
         QVERIFY(!bible->ready());
@@ -5724,10 +5727,9 @@ private slots:
         QVERIFY(clear(qvariant_cast<QQuickItem *>(object("textPopover")->property("contentItem"))->parentItem()));
         capture("footer-stacked-popover");
         click(item("textControl")); QTRY_VERIFY(!prop("textPopover","visible").toBool());
-        key(Qt::Key_V,Qt::ShiftModifier); QTRY_VERIFY(item("modePill")->isVisible());
-        QVERIFY(clear(item("modePill")));
+        key(Qt::Key_V,Qt::ShiftModifier); QTRY_VERIFY(item("visualStatus")->isVisible());
         capture("footer-stacked-visual");
-        key(Qt::Key_Escape); QTRY_VERIFY(!item("modePill")->isVisible());
+        key(Qt::Key_Escape); QTRY_VERIFY(!item("visualStatus")->isVisible());
     }
     void textPopoverSetsSizeLineAndLayoutWithoutCoveringText() {
         reference("John 3:16");
