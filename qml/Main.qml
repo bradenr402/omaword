@@ -5339,6 +5339,19 @@ ApplicationWindow {
             event.accepted = true
             return true
         }
+        // ↓ on the last line goes to its end and ↑ on the first to its start,
+        // shift selecting to there, as editors do where a line has no line
+        // past it (a [[ suggestion's arrows choose it instead).
+        const down = event.key === Qt.Key_Down, up = event.key === Qt.Key_Up
+        const plain = (event.modifiers & ~(Qt.ShiftModifier | Qt.KeypadModifier)) === Qt.NoModifier
+        if ((down || up) && plain && !(editor === noteEditor && linkSuggesting && linkSuggestions.length)) {
+            const edge = down ? editor.length : 0
+            if (editor.cursorPosition === edge || editor.positionToRectangle(editor.cursorPosition).y !== editor.positionToRectangle(edge).y) return false
+            if (event.modifiers & Qt.ShiftModifier) editor.moveCursorSelection(edge, TextEdit.SelectCharacters)
+            else editor.cursorPosition = edge
+            event.accepted = true
+            return true
+        }
         return false
     }
     function deskKey(event) {

@@ -747,6 +747,36 @@ private slots:
         // With no note or Desk open, the command says why it cannot act.
         const int plays = playCount(); run("noteTidy"); QCOMPARE(playCount(), plays + 1); QCOMPARE(lastSound(), QString("error"));
     }
+    // ↓ on a page's last line goes to its end and ↑ on its first to its start, shift selecting to there.
+    void arrowsReachAPagesEnds() {
+        navigate("John 3:16"); key(Qt::Key_W); QTRY_VERIFY(item("noteEditor")->hasActiveFocus());
+        auto editor = item("noteEditor");
+        const QString note = "first line\nsecond\nlast line";
+        editor->setProperty("text", note);
+        const auto caret = [&] { return editor->property("cursorPosition").toInt(); };
+        editor->setProperty("cursorPosition", int(note.size()) - 6);
+        key(Qt::Key_Down); QCOMPARE(caret(), int(note.size()));
+        key(Qt::Key_Down); QCOMPARE(caret(), int(note.size()));
+        editor->setProperty("cursorPosition", 3);
+        key(Qt::Key_Up); QCOMPARE(caret(), 0);
+        // In the lines between, the arrows move a line as they do.
+        editor->setProperty("cursorPosition", 3);
+        key(Qt::Key_Down); QCOMPARE(caret(), int(note.indexOf("second")) + 3);
+        key(Qt::Key_Down); QVERIFY(caret() > int(note.indexOf("last")) && caret() < int(note.size()));
+        // shift selects to the end, and to the start.
+        key(Qt::Key_Down, Qt::ShiftModifier); QCOMPARE(caret(), int(note.size()));
+        QCOMPARE(editor->property("selectedText").toString(), note.mid(note.indexOf("last") + 3));
+        editor->setProperty("cursorPosition", 5);
+        key(Qt::Key_Up, Qt::ShiftModifier); QCOMPARE(editor->property("selectedText").toString(), note.left(5));
+        // A page that ends its last line has an empty line to go down to.
+        editor->setProperty("text", note + "\n"); editor->setProperty("cursorPosition", int(note.size()) - 2);
+        key(Qt::Key_Down); QCOMPARE(caret(), int(note.size()) + 1);
+        // The Desk's page too.
+        run("desk"); QTRY_VERIFY(panelOpened("desk")); QTRY_VERIFY(item("deskEditor")->hasActiveFocus());
+        type("one"); item("deskEditor")->setProperty("cursorPosition", 1);
+        key(Qt::Key_Down); QCOMPARE(item("deskEditor")->property("cursorPosition").toInt(), 3);
+        key(Qt::Key_Up); QCOMPARE(item("deskEditor")->property("cursorPosition").toInt(), 0);
+    }
     void paletteRecentsAndLinkedNotesHaveRowMenus() {
         // Recent searches: Search again · Copy · Copy plain text (no Desk; no list keys shown).
         QVERIFY(bible->recordQuery("loved"));
