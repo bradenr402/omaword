@@ -609,6 +609,28 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(object("toastTimer"), "stop"));
     }
     // A right click elsewhere while a menu is open: the new menu appears at
+    // The tag picker's card closes toward the passage it opened by, as a menu
+    // or a peek does; Manage tags, a dialog, toward its centre.
+    void tagCardClosesTowardItsPassage() {
+        navigate("John 1:3");
+        key(Qt::Key_T); QTRY_VERIFY(object("tagsSurface")->property("opened").toBool());
+        const auto anchor = object("tagsUi")->property("pickerAnchor").toPointF();
+        QVERIFY(anchor.x() >= 0);
+        QTest::qWait(40);
+        auto ghost = object("modalGhost"); const int exits = ghost->property("exits").toInt();
+        key(Qt::Key_Escape); QVERIFY(!object("tagsSurface")->property("visible").toBool());
+        QCOMPARE(ghost->property("exits").toInt(), exits + 1);
+        auto exit = value(ghost->property("lastExit")).toMap();
+        QVERIFY(qAbs(exit["originX"].toDouble() - qBound(exit["x"].toDouble(), anchor.x(), exit["x"].toDouble() + exit["width"].toDouble())) <= 1);
+        QVERIFY(qAbs(exit["originY"].toDouble() - qBound(exit["y"].toDouble(), anchor.y(), exit["y"].toDouble() + exit["height"].toDouble())) <= 1);
+        QVERIFY(qAbs(exit["originY"].toDouble() - (exit["y"].toDouble() + exit["height"].toDouble() / 2)) > 20);
+        QTRY_VERIFY_WITH_TIMEOUT(!ghost->property("running").toBool(), 1000);
+        key(Qt::Key_T, Qt::ControlModifier); QTRY_VERIFY(object("tagsSurface")->property("opened").toBool());
+        QTest::qWait(40);
+        key(Qt::Key_Escape); QVERIFY(!object("tagsSurface")->property("visible").toBool());
+        exit = value(ghost->property("lastExit")).toMap();
+        QVERIFY(qAbs(exit["originY"].toDouble() - (exit["y"].toDouble() + exit["height"].toDouble() / 2)) <= 1);
+    }
     // once, as the old one's ghost starts leaving from where it was opened.
     void menuSwitchesWithoutAGap_data() { layouts(); }
     void menuSwitchesWithoutAGap() {

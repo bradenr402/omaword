@@ -935,10 +935,14 @@ Item {
             surface.pressInside = false
             if (outside && surface.opened && panel.confirmation && !panel.app.contextMenuOpen) panel.handleEscape()
         })
-        // A modal: opens and closes at once; the app's modal ghost plays the exit.
+        // A modal: opens and closes at once; the app's modal ghost plays the
+        // exit, the card's toward the passage it opened by.
         enter: null
         exit: null
-        onAboutToHide: if (panel.app.modalExitRelease) panel.app.modalExitRelease(surface)
+        onAboutToHide: {
+            if (anchored && panel.app.cardExitRelease) panel.app.cardExitRelease(surface, panel.pickerAnchor)
+            else if (panel.app.modalExitRelease) panel.app.modalExitRelease(surface)
+        }
         onClosed: {
             panel.confirmation = null
             panel.editingScope = null

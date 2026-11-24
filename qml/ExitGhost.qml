@@ -15,7 +15,9 @@ import OmaWord.Reader 1.0
 // pictures take turns, so a second close during an exit leaves the first.
 //
 // Owners call release(popup, origin) from the popup's onAboutToHide; origin
-// is a scene point (null = the popup's centre).
+// is a scene point (null = the popup's centre). A third argument is the
+// scale this one exit ends at, where the popup is not the size the ghost's
+// others are.
 Item {
     id: ghost
     property int duration: 85
@@ -41,7 +43,7 @@ Item {
 
     // Animations turned off mid-exit: the pictures go at once.
     onDurationChanged: if (duration <= 0) { first.stop(); second.stop() }
-    function release(popup, origin) {
+    function release(popup, origin, toScale) {
         if (duration <= 0 || !popup) return
         const source = popup.background ? popup.background.parent : null
         if (!source || !source.visible || source.width <= 0 || source.height <= 0) return
@@ -55,21 +57,23 @@ Item {
         popupZ = popup.z
         exits += 1
         lastExit = { x: at.x, y: at.y, width: source.width, height: source.height, originX: at.x + ox, originY: at.y + oy }
-        shot.start(at.x, at.y, source.width, source.height, ox, oy, dimmed && popup.modal)
+        shot.start(at.x, at.y, source.width, source.height, ox, oy, dimmed && popup.modal, toScale > 0 ? toScale : endScale)
     }
 
     component Shot: Item {
         id: shot
         property bool shown: false
         property bool withDim: false
+        property real endScale: 1
         readonly property alias picture: picture
         anchors.fill: parent
         visible: shown
         function stop() { motion.stop(); shown = false; picture.clear() }
-        function start(x, y, width, height, ox, oy, dim) {
+        function start(x, y, width, height, ox, oy, dim, toScale) {
             picture.x = x; picture.y = y; picture.width = width; picture.height = height
             zoom.origin.x = ox; zoom.origin.y = oy
             withDim = dim
+            endScale = toScale
             shown = true
             motion.restart()
         }
@@ -91,7 +95,7 @@ Item {
             // qmllint disable incompatible-type
             NumberAnimation { target: picture; property: "opacity"; from: 1; to: 0; duration: ghost.duration; easing.type: Easing.InQuad }
             // qmllint enable incompatible-type
-            NumberAnimation { target: zoom; properties: "xScale,yScale"; from: 1; to: ghost.endScale; duration: ghost.duration; easing.type: Easing.OutQuad }
+            NumberAnimation { target: zoom; properties: "xScale,yScale"; from: 1; to: shot.endScale; duration: ghost.duration; easing.type: Easing.OutQuad }
             onFinished: { shot.shown = false; picture.clear() }
         }
     }

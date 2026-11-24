@@ -2971,6 +2971,9 @@ ApplicationWindow {
         suppressDim: app.dialogOpen
     }
     function modalExitRelease(popup) { modalGhost.release(popup, null) }
+    // A modal card opened by a passage (the tag picker): toward where it
+    // opened, as a menu or a peek closes.
+    function cardExitRelease(popup, origin) { modalGhost.release(popup, origin, menuGhost.endScale) }
     // The mouse's back and forward buttons, anywhere in the window: a menu
     // closes; the palette steps back toward its book list; an open side panel
     // closes; the reader travels its jumps like [ and ].
