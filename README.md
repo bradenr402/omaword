@@ -175,17 +175,16 @@ Generated from the action catalog by `bin/shortcuts`; alternatives are separated
 - `ctrl h`: History
 - `ctrl space`: Open commands
 - `space`: Resume last palette
-- `ctrl ,`: Reading settings
+- `ctrl ,`: Settings
 - `ctrl v`: Switch version
 - `shift C`: Open a version beside this window
-- `y` · `shift Y`: Copy the highlighted version's text (Versions, comparing)
 - `?`: Keybindings
 - `ctrl n`: New window
 - `ctrl i`: Add version from Versions
 - `ctrl enter`: Open the highlighted version beside this window (Versions)
 - `enter`: Add version: install the highlighted version
 - `shift enter`: Add version: its Details & Attribution
-- `ctrl i`: Add version: import AO complete JSON
+- `ctrl i`: Add version: import from a file
 - `ctrl r`: Refresh the AO catalog (Add version)
 - `backspace`: Back a step in Remove version (Versions)
 - `ctrl shift I`: Re-import the highlighted version (Versions)

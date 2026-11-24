@@ -1701,6 +1701,43 @@ private slots:
         key(Qt::Key_N,Qt::AltModifier); key(Qt::Key_H,Qt::AltModifier);
         QVERIFY(bible->showVerseNumbers()); QVERIFY(bible->showHeadings());
     }
+    // Commands: typed words each match a title or a keyword, in any order,
+    // titles first; untyped, the commands run lately lead, then every
+    // command under its group.
+    void commandsMatchWordsAndLeadWithRecent() {
+        const auto rows = [&] {
+            QVariant v; QMetaObject::invokeMethod(window,"paletteEntries",Q_RETURN_ARG(QVariant,v));
+            return (v.metaType() == QMetaType::fromType<QJSValue>() ? v.value<QJSValue>().toVariant() : v).toList();
+        };
+        const auto titles = [&] { QStringList list; for (const auto &row : rows()) list << row.toMap()["title"].toString(); return list; };
+        const auto groups = [&] { QStringList list; for (const auto &row : rows()) if (row.toMap()["firstOfGroup"].toBool()) list << row.toMap()["group"].toString(); return list; };
+        key(Qt::Key_Space,Qt::ControlModifier); QTRY_VERIFY(prop("passagePalette","opened").toBool());
+        QCOMPARE(prop("referenceInput","text").toString(),QString("> "));
+        // Untyped: every command, group by group, in the order they are reached for.
+        QStringList order = groups(); order.removeAll("Recent");
+        QCOMPARE(order,QStringList({"Annotate","Panels","Palettes and windows","Reading","Copy","Search","Select","History","Navigate","Library and more"}));
+        QVERIFY(titles().indexOf("Highlight selection") < titles().indexOf("Center current verse"));
+        // Words in any order, each within the title.
+        type("vers add"); QCOMPARE(titles(),QStringList{"Add version"});
+        // A keyword finds a command its title does not name; typed, no headings.
+        key(Qt::Key_A,Qt::ControlModifier); type("> font");
+        QVERIFY2(titles().contains("Larger text") && titles().contains("Smaller text") && titles().contains("Reset text size"),qPrintable(titles().join(", ")));
+        QVERIFY(groups().isEmpty());
+        key(Qt::Key_A,Qt::ControlModifier); type("> translation"); QVERIFY(titles().contains("Switch version"));
+        // A title's match comes before a keyword's.
+        key(Qt::Key_A,Qt::ControlModifier); type("> settings"); QCOMPARE(titles().first(),QString("Settings"));
+        key(Qt::Key_A,Qt::ControlModifier); type("> no such command"); QVERIFY(titles().isEmpty());
+        // A command run from here leads the list next time, under Recent.
+        key(Qt::Key_A,Qt::ControlModifier); type("> about"); key(Qt::Key_Return);
+        QTRY_VERIFY(prop("aboutDialog","opened").toBool());
+        key(Qt::Key_Escape); QTRY_VERIFY(!prop("aboutDialog","visible").toBool());
+        key(Qt::Key_Space,Qt::ControlModifier); QTRY_VERIFY(prop("passagePalette","opened").toBool());
+        QCOMPARE(prop("referenceInput","text").toString(),QString("> "));
+        QCOMPARE(groups().first(),QString("Recent"));
+        QCOMPARE(titles().first(),QString("About & Attribution"));
+        QVERIFY(titles().count("About & Attribution") == 2); // And under its group still.
+        key(Qt::Key_Escape); QTRY_VERIFY(!prop("passagePalette","visible").toBool());
+    }
     void settingsSmallAndDynamicCommandHints() {
         window->resize(640,480);
         QVERIFY(desktop->setProperty("textScale",1.8));
@@ -1861,7 +1898,7 @@ private slots:
         QTRY_COMPARE(prop("keybindingScrollbarThumb","opacity").toDouble(),0.2);
         type("alt o"); QCOMPARE(prop("keybindingResults","count").toInt(),1);
         QVERIFY(item("keybindingChapter outline"));
-        key(Qt::Key_A,Qt::ControlModifier); type("reading settings");
+        key(Qt::Key_A,Qt::ControlModifier); type("settings");
         QCOMPARE(prop("keybindingResults","count").toInt(),1);
         key(Qt::Key_A,Qt::ControlModifier); type("no such binding");
         QCOMPARE(prop("keybindingResults","count").toInt(),0);
@@ -5122,7 +5159,7 @@ private slots:
             {"clickMenu","Open context menu","right click"},
             {"middleCopy","Copy passage as quotation","middle click"},
             {"contextMenu","Open context menu","menu · shift F10"},
-            {"settings","Reading settings","ctrl ,"},
+            {"settings","Settings","ctrl ,"},
             {"commands","Open commands","ctrl space"},
             {"newWindow","New window","ctrl n"},
             {"switchVersion","Switch version","ctrl v"},

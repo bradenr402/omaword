@@ -6151,7 +6151,7 @@ ApplicationWindow {
         { id: "nextChapter", group: "Navigate", title: "Next chapter", sequences: ["L", "Right"] },
         { id: "previousBook", group: "Navigate", title: "Previous book", sequences: ["G, Shift+B"], command: true },
         { id: "nextBook", group: "Navigate", title: "Next book", sequences: ["G, B"], command: true },
-        { id: "chapterList", group: "Navigate", title: "This book's chapters", sequences: ["G, C"], command: true },
+        { id: "chapterList", group: "Navigate", title: "This book's chapters", sequences: ["G, C"], command: true, keywords: "contents" },
         { id: "previousHeading", group: "Navigate", title: "Previous heading or chapter top", sequences: ["{"] },
         { id: "nextHeading", group: "Navigate", title: "Next section heading", sequences: ["}"] },
         { id: "previousMark", group: "Navigate", title: "Previous mark (highlight, note, or tag)", sequences: ["G, Shift+M"], command: true },
@@ -6165,9 +6165,9 @@ ApplicationWindow {
         { id: "historySwap", group: "History", title: "Swap with the previous jump", sequences: ["-"] },
         // One ribbon for every window and version; it stays until placed again,
         // or removed (then nothing places it until shift R).
-        { id: "placeRibbon", group: "History", title: "Place the ribbon here", sequences: ["Shift+R"], command: true },
-        { id: "ribbon", group: "History", title: "Back to the ribbon", sequences: ["R"], command: true },
-        { id: "removeRibbon", group: "History", title: "Remove the ribbon", sequences: ["Ctrl+Shift+R"], command: true },
+        { id: "placeRibbon", group: "History", title: "Place the ribbon here", sequences: ["Shift+R"], command: true, keywords: "bookmark" },
+        { id: "ribbon", group: "History", title: "Back to the ribbon", sequences: ["R"], command: true, keywords: "bookmark" },
+        { id: "removeRibbon", group: "History", title: "Remove the ribbon", sequences: ["Ctrl+Shift+R"], command: true, keywords: "bookmark" },
         { id: "mouseBack", group: "History", title: "Back a jump, back to the palette's books, or close the open panel", sequences: ["BackClick"], explanation: true },
         { id: "mouseForward", group: "History", title: "Forward to the next jump", sequences: ["ForwardClick"], explanation: true },
         { id: "selectVerse", group: "Select", title: "Select verse", sequences: ["Click"], explanation: true },
@@ -6194,24 +6194,24 @@ ApplicationWindow {
         // The smallest highlight, note, or tag range around the selection; again, the next larger.
         { id: "selectMark", group: "Select", title: "Select the whole mark around the selection", sequences: ["M"], command: true },
         { id: "reselect", group: "Select", title: "Select the earlier range of verses again", sequences: ["G, V"], command: true },
-        { id: "chapterFind", group: "Search", title: "Find in chapter", sequences: ["/"], command: true },
+        { id: "chapterFind", group: "Search", title: "Find in chapter", sequences: ["/"], command: true, keywords: "search text" },
         { id: "nextMatch", group: "Search", title: "Next search match", sequences: ["N"] },
         { id: "previousMatch", group: "Search", title: "Previous search match", sequences: ["Shift+N"] },
-        { id: "bibleSearch", group: "Search", title: "Search Bible", sequences: ["Ctrl+/"], scope: "palette", command: true },
+        { id: "bibleSearch", group: "Search", title: "Search Bible", sequences: ["Ctrl+/"], scope: "palette", command: true, keywords: "find text words" },
         { id: "searchScope", group: "Search", title: "Bible search: every version or the one you read", sequences: ["Alt+A"], scope: "search", command: true },
         // Bound by the palette's input itself.
         { id: "searchBookJump", group: "Search", title: "Bible search: next book, previous book", sequences: ["Ctrl+Down", "Ctrl+Up"], scope: "search", explanation: true },
-        { id: "highlight", group: "Annotate", title: "Highlight selection", sequences: ["X"], command: true },
-        { id: "notes", group: "Annotate", title: "Write a note", sequences: ["W"], scope: "notes", command: true },
+        { id: "highlight", group: "Annotate", title: "Highlight selection", sequences: ["X"], command: true, keywords: "mark color" },
+        { id: "notes", group: "Annotate", title: "Write a note", sequences: ["W"], scope: "notes", command: true, keywords: "annotate comment" },
         { id: "lastNote", group: "Annotate", title: "Write on in the note last written", sequences: ["G, I"], command: true },
-        { id: "tags", group: "Annotate", title: "Tag passage", sequences: ["T"], command: true },
-        { id: "toggleDesk", group: "Annotate", title: "Add to Desk", sequences: ["D"], command: true },
+        { id: "tags", group: "Annotate", title: "Tag passage", sequences: ["T"], command: true, keywords: "label category bookmark" },
+        { id: "toggleDesk", group: "Annotate", title: "Add to Desk", sequences: ["D"], command: true, keywords: "quote collect study" },
         // Also on the Desk page while typing (deskKey); it asks first, and u undoes it.
-        { id: "cleanDesk", group: "Annotate", title: "Clean Desk", sequences: ["Ctrl+Shift+D"], scope: "global", command: true },
+        { id: "cleanDesk", group: "Annotate", title: "Clean Desk", sequences: ["Ctrl+Shift+D"], scope: "global", command: true, keywords: "clear empty erase" },
         // This window's own changes to marks, notes, and tags (bible.undo()).
         { id: "undo", group: "Annotate", title: "Undo a mark, note, or tag change", sequences: ["U", "Ctrl+Z"], command: true },
         { id: "redo", group: "Annotate", title: "Redo the change undone", sequences: ["Ctrl+Shift+Z", "Ctrl+R"], command: true },
-        { id: "manageTags", group: "Annotate", title: "Manage tags", sequences: ["Ctrl+T"], command: true },
+        { id: "manageTags", group: "Annotate", title: "Manage tags", sequences: ["Ctrl+T"], command: true, keywords: "rename delete merge labels" },
         // Bound by the tag picker's Manage tags page itself.
         { id: "manageRename", group: "Annotate", title: "Manage tags: rename the chosen tag", sequences: ["Return"], scope: "tags", explanation: true },
         { id: "manageDelete", group: "Annotate", title: "Manage tags: delete a tag", sequences: ["Delete"], scope: "tags", explanation: true },
@@ -6227,43 +6227,41 @@ ApplicationWindow {
         { id: "noteLinkedFrom", group: "Annotate", title: "From a note to its Linked from list (esc returns)", sequences: ["Ctrl+Down"], scope: "noteEditor" },
         { id: "noteLeave", group: "Annotate", title: "Close a note or the Desk, the draft saved (its link suggestions first)", sequences: ["Escape"], scope: "noteEditor", explanation: true },
         { id: "noteTypingUndo", group: "Annotate", title: "Undo, redo typing (in a note or the Desk)", sequences: ["Ctrl+Z", "Ctrl+Shift+Z", "Ctrl+Y"], scope: "noteEditor", explanation: true },
-        { id: "copy", group: "Copy", title: "Copy passage as quotation", sequences: ["Y"], command: true },
+        { id: "copy", group: "Copy", title: "Copy passage as quotation", sequences: ["Y"], command: true, keywords: "clipboard quote" },
         { id: "copyText", group: "Copy", title: "Copy selected text as quotation (else the passage)", sequences: ["Ctrl+C"] },
         { id: "middleCopy", group: "Copy", title: "Copy passage as quotation", sequences: ["MiddleClick"], explanation: true },
-        { id: "copyPlain", group: "Copy", title: "Copy passage as plain text", sequences: ["Shift+Y"], command: true },
-        { id: "copyReference", group: "Copy", title: "Copy only the passage's reference", sequences: ["G, Y"], command: true },
+        { id: "copyPlain", group: "Copy", title: "Copy passage as plain text", sequences: ["Shift+Y"], command: true, keywords: "clipboard" },
+        { id: "copyReference", group: "Copy", title: "Copy only the passage's reference", sequences: ["G, Y"], command: true, keywords: "clipboard citation" },
         { id: "copyTextPlain", group: "Copy", title: "Copy selected text as plain text (else the passage)", sequences: ["Ctrl+Shift+C"] },
         { id: "contextMenu", group: "Copy", title: "Open context menu", sequences: ["Menu", "Shift+F10"] },
         { id: "clickMenu", group: "Copy", title: "Open context menu", sequences: ["RightClick"], explanation: true },
-        { id: "annotations", group: "Panels", title: "Marks panel", sequences: ["Shift+M"], command: true },
+        { id: "annotations", group: "Panels", title: "Marks panel", sequences: ["Shift+M"], command: true, keywords: "highlights notes tags bookmarks list" },
         // The Desk shows in the Margin, in place of the note (w turns back).
-        { id: "desk", group: "Panels", title: "Open Desk", sequences: ["Shift+D"], command: true },
+        { id: "desk", group: "Panels", title: "Open Desk", sequences: ["Shift+D"], command: true, keywords: "study page scratch" },
         // The See also panel (once Study); id kept for compatibility.
-        { id: "related", group: "Panels", title: "See also panel", sequences: ["Shift+S"], command: true },
+        { id: "related", group: "Panels", title: "See also panel", sequences: ["Shift+S"], command: true, keywords: "cross references study parallel" },
         // The keyboard between the reader and the open side panel, which stays
         // open (esc in a panel closes it). Works while typing in the panel too.
         { id: "switchPane", group: "Panels", title: "Keyboard to the open side panel, or back to the text", sequences: ["Ctrl+W"], aliases: ["F6"], aliasReason: "the desktop's key for moving between a window's panes.", command: true },
         // A popover (PeekCard), read in place; its own keys step and act.
-        { id: "peek", group: "Panels", title: "Peek at the verse's footnotes", sequences: ["I"], command: true },
-        { id: "books", group: "Palettes and windows", title: "Navigate to a passage", sequences: ["Ctrl+K"], scope: "palette", command: true },
-        { id: "history", group: "Palettes and windows", title: "History", sequences: ["Ctrl+H"], scope: "palette", command: true },
+        { id: "peek", group: "Panels", title: "Peek at the verse's footnotes", sequences: ["I"], command: true, keywords: "footnotes translator" },
+        { id: "books", group: "Palettes and windows", title: "Navigate to a passage", sequences: ["Ctrl+K"], scope: "palette", command: true, keywords: "go to open jump reference" },
+        { id: "history", group: "Palettes and windows", title: "History", sequences: ["Ctrl+H"], scope: "palette", command: true, keywords: "recent visited" },
         { id: "commands", group: "Palettes and windows", title: "Open commands", sequences: ["Ctrl+Space"], aliases: ["Ctrl+Shift+P"], aliasReason: "the command palette key in VS Code and its kin.", scope: "palette" },
         { id: "resume", group: "Palettes and windows", title: "Resume last palette", sequences: ["Space"] },
-        { id: "settings", group: "Palettes and windows", title: "Reading settings", sequences: ["Ctrl+,"], scope: "global", command: true },
-        { id: "switchVersion", group: "Palettes and windows", title: "Switch version", sequences: ["Ctrl+V"], scope: "global", command: true },
+        { id: "settings", group: "Palettes and windows", title: "Settings", sequences: ["Ctrl+,"], scope: "global", command: true, keywords: "reading preferences options configure" },
+        { id: "switchVersion", group: "Palettes and windows", title: "Switch version", sequences: ["Ctrl+V"], scope: "global", command: true, keywords: "translation change bible" },
         // A window beside this one reading another version (WindowManager links
-        // the two): the one other version at once, else a card to choose (besideDialog);
-        // o in Compare and ctrl enter in Versions open the highlighted one.
-        { id: "openBeside", group: "Palettes and windows", title: "Open a version beside this window", sequences: ["Shift+C"], command: true },
-        // Versions, opened on the selection's text in each version.
-        // A peek under the selection (PeekCard); Versions (ctrl v) shows the same rows.
-        { id: "compare", group: "Panels", title: "Compare the selection across versions", sequences: ["C"], command: true },
+        // the two): the one other version at once, else the Compare card to choose
+        // one in; o in Compare and ctrl enter in Versions open the highlighted one.
+        { id: "openBeside", group: "Palettes and windows", title: "Open a version beside this window", sequences: ["Shift+C"], command: true, keywords: "parallel side split translation window" },
+        // The selection's text in each version, in a peek under it (PeekCard):
+        // enter reads the highlighted one here, o beside, y copies it.
+        { id: "compare", group: "Panels", title: "Compare the selection across versions", sequences: ["C"], command: true, keywords: "translations parallel" },
         // Bound by the Compare card itself (peekKey).
         { id: "compareBeside", group: "Panels", title: "Compare: open the highlighted version in a window beside, following this one", sequences: ["O"], scope: "compare", explanation: true },
-        // Bound by the Versions dialog itself, while it compares.
-        { id: "compareCopy", group: "Palettes and windows", title: "Copy the highlighted version's text (Versions, comparing)", sequences: ["Y", "Shift+Y"], scope: "versions", explanation: true },
-        { id: "help", group: "Palettes and windows", title: "Keybindings", sequences: ["?"], aliases: ["F1"], aliasReason: "the help key in most desktop apps.", scope: "global", command: true },
-        { id: "newWindow", group: "Palettes and windows", title: "New window", sequences: ["Ctrl+N"], scope: "global", command: true },
+        { id: "help", group: "Palettes and windows", title: "Keybindings", sequences: ["?"], aliases: ["F1"], aliasReason: "the help key in most desktop apps.", scope: "global", command: true, keywords: "shortcuts keys keyboard" },
+        { id: "newWindow", group: "Palettes and windows", title: "New window", sequences: ["Ctrl+N"], scope: "global", command: true, keywords: "open" },
         // Bound by the Versions dialog itself.
         { id: "addVersion", group: "Palettes and windows", title: "Add version from Versions", sequences: ["Ctrl+I"], scope: "versions", explanation: true },
         { id: "versionBeside", group: "Palettes and windows", title: "Open the highlighted version beside this window (Versions)", sequences: ["Ctrl+Return"], scope: "versions", explanation: true },
@@ -6274,26 +6272,25 @@ ApplicationWindow {
         { id: "refreshCatalog", group: "Palettes and windows", title: "Refresh the AO catalog (Add version)", sequences: ["Ctrl+R"], scope: "importGuide", explanation: true },
         { id: "versionBackKey", group: "Palettes and windows", title: "Back a step in Remove version (Versions)", sequences: ["Backspace"], scope: "versions", explanation: true },
         { id: "reimportVersion", group: "Palettes and windows", title: "Re-import the highlighted version (Versions)", sequences: ["Ctrl+Shift+I"], scope: "versions", explanation: true },
-        { id: "focus", group: "Reading", title: "Focus mode", sequences: ["F"], setting: "focusMode", command: true },
-        { id: "numbers", group: "Reading", title: "Show verse numbers", sequences: ["Alt+N"], setting: "showVerseNumbers", command: true },
-        { id: "headings", group: "Reading", title: "Show headings", sequences: ["Alt+H"], setting: "showHeadings", command: true },
-        { id: "chapterOutline", group: "Reading", title: "Chapter outline", sequences: ["Alt+O"], setting: "chapterOutline", command: true },
-        { id: "wholeBook", group: "Reading", title: "Whole book", sequences: ["Alt+B"], setting: "wholeBook", command: true },
+        { id: "focus", group: "Reading", title: "Focus mode", sequences: ["F"], setting: "focusMode", command: true, keywords: "zen distraction dim typewriter" },
+        { id: "numbers", group: "Reading", title: "Show verse numbers", sequences: ["Alt+N"], setting: "showVerseNumbers", command: true, keywords: "hide" },
+        { id: "headings", group: "Reading", title: "Show headings", sequences: ["Alt+H"], setting: "showHeadings", command: true, keywords: "hide section titles" },
+        { id: "chapterOutline", group: "Reading", title: "Chapter outline", sequences: ["Alt+O"], setting: "chapterOutline", command: true, keywords: "sections sidebar contents" },
+        { id: "wholeBook", group: "Reading", title: "Whole book", sequences: ["Alt+B"], setting: "wholeBook", command: true, keywords: "continuous scroll chapters" },
         // alt w: w writes a note; alt w shows notes in the margin.
-        { id: "marginNotes", group: "Reading", title: "Show notes in margin", sequences: ["Alt+W"], setting: "marginNotes", command: true },
-        // Last of the switches: right above Reading settings' "not marked" hint.
-        { id: "wordsOfJesus", group: "Reading", title: "Highlight words of Jesus", sequences: ["Alt+J"], setting: "wordsOfJesus", command: true },
-        { id: "readingMode", group: "Reading", title: "Layout", sequences: ["Alt+L"], command: true },
+        { id: "marginNotes", group: "Reading", title: "Show notes in margin", sequences: ["Alt+W"], setting: "marginNotes", command: true, keywords: "sidebar annotations" },
+        { id: "wordsOfJesus", group: "Reading", title: "Highlight words of Jesus", sequences: ["Alt+J"], setting: "wordsOfJesus", command: true, keywords: "red letter christ" },
+        { id: "readingMode", group: "Reading", title: "Layout", sequences: ["Alt+L"], command: true, keywords: "paragraph verse block view" },
         // Paragraph, where a version marks no paragraphs read as Verse.
-        { id: "defaultLayout", group: "Reading", title: "Default layout (Paragraph)", sequences: ["Alt+Shift+L"], command: true },
-        { id: "soundEffects", group: "Reading", title: "Sound effects", sequences: ["Alt+S"], scope: "global", command: true },
-        { id: "reduceMotion", group: "Reading", title: "Animations", sequences: ["Alt+M"], scope: "global", command: true },
-        { id: "larger", group: "Reading", title: "Larger text", sequences: ["Ctrl+="], aliases: ["Ctrl++"], aliasReason: "the zoom-in key in most apps (shift = on many layouts)." },
-        { id: "smaller", group: "Reading", title: "Smaller text", sequences: ["Ctrl+-"] },
-        { id: "resetText", group: "Reading", title: "Reset text size", sequences: ["Ctrl+0"] },
-        { id: "lineMore", group: "Reading", title: "Increase line height", sequences: ["Ctrl+Alt+="] },
-        { id: "lineLess", group: "Reading", title: "Decrease line height", sequences: ["Ctrl+Alt+-"] },
-        { id: "lineReset", group: "Reading", title: "Reset line height", sequences: ["Ctrl+Alt+0"], command: true },
+        { id: "defaultLayout", group: "Reading", title: "Default layout (Paragraph)", sequences: ["Alt+Shift+L"], command: true, keywords: "reset view" },
+        { id: "soundEffects", group: "Reading", title: "Sound effects", sequences: ["Alt+S"], scope: "global", command: true, keywords: "audio mute volume" },
+        { id: "reduceMotion", group: "Reading", title: "Animations", sequences: ["Alt+M"], scope: "global", command: true, keywords: "motion transitions" },
+        { id: "larger", group: "Reading", title: "Larger text", sequences: ["Ctrl+="], aliases: ["Ctrl++"], aliasReason: "the zoom-in key in most apps (shift = on many layouts).", command: true, keywords: "font size zoom bigger" },
+        { id: "smaller", group: "Reading", title: "Smaller text", sequences: ["Ctrl+-"], command: true, keywords: "font size zoom" },
+        { id: "resetText", group: "Reading", title: "Reset text size", sequences: ["Ctrl+0"], command: true, keywords: "font size zoom default" },
+        { id: "lineMore", group: "Reading", title: "Increase line height", sequences: ["Ctrl+Alt+="], command: true, keywords: "spacing leading" },
+        { id: "lineLess", group: "Reading", title: "Decrease line height", sequences: ["Ctrl+Alt+-"], command: true, keywords: "spacing leading" },
+        { id: "lineReset", group: "Reading", title: "Reset line height", sequences: ["Ctrl+Alt+0"], command: true, keywords: "spacing leading default" },
         { id: "dismiss", group: "Reading", title: "Dismiss current panel or selection", sequences: ["Escape"], explanation: true },
         // List panels (Annotations, Desk, History, Study) bind these themselves.
         { id: "listNext", group: "Lists", title: "Next item", sequences: ["J", "Down"], scope: "list", explanation: true },
@@ -6315,15 +6312,15 @@ ApplicationWindow {
         // Bound by the History panel; the command itself is Commands-only.
         { id: "historyRemoveKeys", group: "Palettes and windows", title: "History: remove a passage", sequences: ["Del"], scope: "history", explanation: true },
         { id: "historyClearKeys", group: "Palettes and windows", title: "History: clear it", sequences: ["Shift+Del"], scope: "history", explanation: true },
-        { id: "import", group: "Commands only", title: "Add version", scope: "global", command: true },
-        { id: "removeVersion", group: "Commands only", title: "Remove version", scope: "global", command: true },
-        { id: "export", group: "Commands only", title: "Export your marks as Markdown", command: true },
-        { id: "backup", group: "Commands only", title: "Back up your marks", command: true },
-        { id: "restore", group: "Commands only", title: "Restore a backup of your marks", command: true },
-        { id: "clearHistory", group: "Commands only", title: "Clear History", command: true },
-        { id: "unfollow", group: "Commands only", title: "Stop following the window beside", command: true },
-        { id: "toggleHistory", group: "Commands only", title: "Disable / Enable History", command: true },
-        { id: "about", group: "Commands only", title: "About & Attribution", scope: "global", command: true }
+        { id: "import", group: "Commands only", title: "Add version", scope: "global", command: true, keywords: "install download translation bible catalog" },
+        { id: "removeVersion", group: "Commands only", title: "Remove version", scope: "global", command: true, keywords: "delete uninstall translation" },
+        { id: "export", group: "Commands only", title: "Export your marks as Markdown", command: true, keywords: "save notes highlights tags file" },
+        { id: "backup", group: "Commands only", title: "Back up your marks", command: true, keywords: "save export json" },
+        { id: "restore", group: "Commands only", title: "Restore a backup of your marks", command: true, keywords: "import load" },
+        { id: "clearHistory", group: "Commands only", title: "Clear History", command: true, keywords: "erase forget" },
+        { id: "unfollow", group: "Commands only", title: "Stop following the window beside", command: true, keywords: "sync scroll beside" },
+        { id: "toggleHistory", group: "Commands only", title: "Disable / Enable History", command: true, keywords: "privacy recent" },
+        { id: "about", group: "Commands only", title: "About & Attribution", scope: "global", command: true, keywords: "license credits copyright" }
     ]
     // Explanations are gestures; desk/list rows are bound by their panels.
     function globallyBound(action) { return !!action.sequences && !action.explanation && !["list", "versions", "noteEditor", "characters", "tags", "importGuide"].includes(action.scope) }
@@ -6640,8 +6637,7 @@ ApplicationWindow {
         let query = referenceInput.text.trim().toLowerCase()
         if (query.startsWith(">")) {
             query = query.substring(1).trim()
-            return actions.filter(function(c) { return c.command && actionTitle(c).toLowerCase().indexOf(query) >= 0 })
-                .map(function(c) { return { title: actionTitle(c), hint: actionHint(c), action: c.id } })
+            return commandEntries(query)
         }
         if (paletteHistory) return historyPaletteEntries(query)
         if (paletteBook > 0) {
@@ -6672,6 +6668,46 @@ ApplicationWindow {
             return { title: b.name, hint: one ? "1 chapter" : b.chapters + " chapters", book: b.id, chapter: one ? b.chapterNumbers[0] : 0,
                 oneChapter: one, beforeNew: i === firstNew - 1 }
         }))
+    }
+    // Commands. Typed words each match a command's title or its keywords
+    // ("vers add", "font"), titles first. With nothing typed: the commands
+    // run lately, then every command under its group's heading, the groups
+    // in the order they are reached for.
+    readonly property var commandGroups: ["Annotate", "Panels", "Palettes and windows", "Reading", "Copy", "Search", "Select", "History", "Navigate", "Commands only"]
+    function commandGroupTitle(group) { return group === "Commands only" ? "Library and more" : group }
+    property var recentCommands: []
+    Settings {
+        id: commandMemory
+        location: StandardPaths.writableLocation(StandardPaths.AppConfigLocation) + "/discovery.ini"
+        category: "commands"
+    }
+    // Read as Commands opens: another window may have run some since.
+    function loadRecentCommands() {
+        commandMemory.sync()
+        recentCommands = String(commandMemory.value("recent", "")).split(",").filter(function(id) { return id.length > 0 })
+    }
+    function rememberCommand(id) {
+        loadRecentCommands()
+        recentCommands = [id].concat(recentCommands.filter(function(other) { return other !== id })).slice(0, 5)
+        commandMemory.setValue("recent", recentCommands.join(","))
+    }
+    function commandEntries(query) {
+        const commands = actions.filter(function(c) { return c.command })
+        const row = function(c, group) { return { title: actionTitle(c), hint: actionHint(c), action: c.id, group: group } }
+        const words = query.split(/\s+/).filter(function(word) { return word.length > 0 })
+        if (words.length) {
+            const within = function(text) { return words.every(function(word) { return text.indexOf(word) >= 0 }) }
+            const titled = commands.filter(function(c) { return within(actionTitle(c).toLowerCase()) })
+            return titled.concat(commands.filter(function(c) {
+                return !titled.includes(c) && within((actionTitle(c) + " " + (c.keywords || "")).toLowerCase())
+            })).map(function(c) { return row(c, "") })
+        }
+        const rows = recentCommands.map(function(id) { return commands.find(function(c) { return c.id === id }) })
+            .filter(function(c) { return !!c }).map(function(c) { return row(c, "Recent") })
+        for (const group of commandGroups)
+            for (const c of commands) if (c.group === group) rows.push(row(c, commandGroupTitle(group)))
+        rows.forEach(function(entry, index) { entry.firstOfGroup = index === 0 || rows[index - 1].group !== entry.group })
+        return rows
     }
     // "Continue" at the ribbon, up to five History passages, never the one
     // being read, then "All History". The last row carries a rule that
@@ -6817,6 +6853,7 @@ ApplicationWindow {
         if (entry.action) {
             if (!actionAvailable(entry.action)) { rejected(unavailableReason(entry.action)); return }
             if (!flushNote()) return
+            rememberCommand(entry.action)
             if (["books", "history", "bibleSearch", "commands", "resume"].includes(entry.action)) {
                 runCommand(entry.action)
                 return
@@ -9810,7 +9847,7 @@ ApplicationWindow {
         }
         // Fades in with input focus already live (ModalCard); closes at once.
         // Focus at once, while the modal is still fading in.
-        onVisibleChanged: if (visible) { referenceInput.forceActiveFocus() }
+        onVisibleChanged: if (visible) { app.loadRecentCommands(); referenceInput.forceActiveFocus() }
         onAboutToHide: {
             if (!app.paletteCleared) app.rememberPalette()
         }
