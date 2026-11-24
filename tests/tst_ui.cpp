@@ -6253,7 +6253,7 @@ private slots:
         if (notes) QCOMPARE(bible->noteText(),QString("A draft before adding a version"));
         QVERIFY(prop("importSupported","text").toString().contains("AO Lab"));
         QCOMPARE(prop("catalogResults","count").toInt(),6); // Not the NET, installed.
-        QCOMPARE(prop("importChoose","text").toString(),QString::fromUtf8("Import AO JSON…"));
+        QCOMPARE(prop("importChoose","text").toString(),QString::fromUtf8("Import from a file…"));
         const auto checkFocus = [&] {
             if (notes) QTRY_VERIFY(item("noteEditor")->hasActiveFocus());
             else QTRY_VERIFY(item("readerSurface")->hasActiveFocus());

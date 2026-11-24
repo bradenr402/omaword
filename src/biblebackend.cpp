@@ -464,7 +464,7 @@ BibleBackend::BibleBackend(QObject *parent) : QObject(parent)
     reloadDesk();
     reloadHistory();
     reloadRibbon();
-    if (!m_ready) setStatus("Install an AO Bible to begin.");
+    if (!m_ready) setStatus("Add a version to begin.");
 }
 
 BibleBackend::~BibleBackend()
@@ -2517,7 +2517,7 @@ bool BibleBackend::changeVersion(const QString &id, const QString &importPath,
     }
     clearError();
     setStatus(fallback ? "The selected endpoint is absent in " + edition() + "; opened " + passage() + " instead."
-        : m_ready ? "Ready · " + edition() : "Install an AO Bible to begin.");
+        : m_ready ? "Ready · " + edition() : "Add a version to begin.");
     updateAnnotations();
     emit versionChanged(); emit versionsChanged(); emit booksChanged(); emit readyChanged(); emit collectionChanged();
     emit passageChanged(); emit selectionChanged(); emit readingPositionChanged(); emit navigationChanged();
@@ -2532,7 +2532,7 @@ void BibleBackend::closeBible()
 }
 bool BibleBackend::requireReady()
 {
-    return m_ready || setError("Install an AO Bible first.");
+    return m_ready || setError("Add a version first.");
 }
 
 void BibleBackend::cancelScriptureSearch()
@@ -2549,7 +2549,7 @@ void BibleBackend::searchScripture(QString query)
 {
     cancelScriptureSearch();
     if (query.trimmed().isEmpty()) return;
-    if (!m_ready) { m_searchError = "Install an AO Bible first."; emit searchChanged(); return; }
+    if (!m_ready) { m_searchError = "Add a version first."; emit searchChanged(); return; }
     const quint64 request = m_searchRequest;
     const QString generation = m_textGeneration, id = m_versionId;
     const auto editions = searchEditions(m_searchAllVersions);
@@ -2667,7 +2667,7 @@ void BibleBackend::importAo(QUrl file, QString expectedId, bool reading)
     clearError();
     m_busy = true; m_progress = 0;
     m_importProgress = std::make_shared<std::atomic<double>>(0);
-    setStatus("Importing and validating " + edition.name + "…");
+    setStatus("Adding " + edition.name + " to your library…");
     notifyBusy(); emit importProgressChanged();
     const QString target = m_directory + "/bible-" + connectionName() + ".sqlite";
     m_importTarget = target;
@@ -3127,7 +3127,7 @@ QVariantList BibleBackend::linkedNotes() const
 bool BibleBackend::parseReference(QString input, int *book, int *chapter, int *first, int *last, QString *error, QString *note) const
 {
     auto fail = [error](const QString &message) { *error = message; return false; };
-    if (!m_ready) return fail("Install an AO Bible first.");
+    if (!m_ready) return fail("Add a version first.");
     input = input.simplified();
     input.replace(QChar(0x2013), '-'); input.replace(QChar(0x2014), '-'); input.replace(QChar(0x2212), '-');
     if (input.size() > 200 || input.isEmpty()) return fail("Enter a reference such as John 3:16–18.");
@@ -3987,7 +3987,7 @@ QString BibleBackend::copySelection(bool plainText)
 
 QVariantMap BibleBackend::readPassage(const QString &text, bool strict)
 {
-    if (!m_ready) return {{"error","Install an AO Bible first."}};
+    if (!m_ready) return {{"error","Add a version first."}};
     int b = 0, c = 0, start = 0, end = 0;
     QString error, note;
     if (!parseReference(text,&b,&c,&start,&end,&error,&note)) {
@@ -4007,7 +4007,7 @@ QVariantMap BibleBackend::readPassage(const QString &text, bool strict)
 
 QVariantMap BibleBackend::readScope(const QVariantMap &scope)
 {
-    if (!m_ready) return {{"error","Install an AO Bible first."}};
+    if (!m_ready) return {{"error","Add a version first."}};
     const int b = scope.value("book").toInt(), c = scope.value("chapter").toInt();
     int start = 0, end = 0;
     if (!scope.value("start").toInt()) {

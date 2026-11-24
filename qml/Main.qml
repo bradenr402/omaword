@@ -6224,7 +6224,7 @@ ApplicationWindow {
         // Bound by the Add version guide itself.
         { id: "guideInstall", group: "Palettes and windows", title: "Add version: install the highlighted version", sequences: ["Return"], scope: "importGuide", explanation: true },
         { id: "guideDetails", group: "Palettes and windows", title: "Add version: its Details & Attribution", sequences: ["Shift+Return"], scope: "importGuide", explanation: true },
-        { id: "guideImport", group: "Palettes and windows", title: "Add version: import AO complete JSON", sequences: ["Ctrl+I"], scope: "importGuide", explanation: true },
+        { id: "guideImport", group: "Palettes and windows", title: "Add version: import from a file", sequences: ["Ctrl+I"], scope: "importGuide", explanation: true },
         { id: "refreshCatalog", group: "Palettes and windows", title: "Refresh the AO catalog (Add version)", sequences: ["Ctrl+R"], scope: "importGuide", explanation: true },
         { id: "versionBackKey", group: "Palettes and windows", title: "Back a step in Remove version (Versions)", sequences: ["Backspace"], scope: "versions", explanation: true },
         { id: "reimportVersion", group: "Palettes and windows", title: "Re-import the highlighted version (Versions)", sequences: ["Ctrl+Shift+I"], scope: "versions", explanation: true },
@@ -10656,15 +10656,15 @@ ApplicationWindow {
             FineRule { Layout.fillWidth: true }
             RowLayout {
                 Layout.fillWidth: true
-                // A local USFM ZIP: a quiet link beside the catalog, not its main action.
+                // A local file: a quiet link beside the catalog, not its main action.
                 QuietButton {
                     id: importChoose
                     objectName: "importChoose"
-                    text: "Import AO JSON…"
+                    text: "Import from a file…"
                     font.pixelSize: 13 * importGuide.uiScale
                     compact: true
                     enabled: !bible.busy && !catalog.busy
-                    tip: "Import local AO complete JSON · " + KeyNotation.format("Ctrl+I")
+                    tip: "Import a version from a file on this computer · " + KeyNotation.format("Ctrl+I")
                     onClicked: { if (bible.busy || catalog.busy || !app.flushNote()) return; importGuide.choosePending = true; importGuide.close() }
                 }
                 Item { Layout.fillWidth: true }
@@ -10680,7 +10680,7 @@ ApplicationWindow {
                 parts: [[["Up", "Down"], "choose"],
                     ["Return", "install", function() { importGuide.installCurrent() }, !!importGuide.catalogEntry && !bible.busy && !catalog.busy],
                     ["Shift+Return", "details", function() { importGuide.showCurrentDetails() }, !!importGuide.catalogEntry],
-                    ["Ctrl+I", "import JSON…", function() { importGuide.chooseZip() }, !bible.busy && !catalog.busy],
+                    ["Ctrl+I", "import a file…", function() { importGuide.chooseZip() }, !bible.busy && !catalog.busy],
                     ["Ctrl+R", "refresh", function() { importGuide.refreshCatalog() }, !bible.busy && !catalog.busy],
                     ["Escape", "close", function() { importGuide.close() }]]
             }
@@ -11019,7 +11019,7 @@ ApplicationWindow {
             spacing: 20
             BusyIndicator { running: bible.busy; Layout.alignment: Qt.AlignHCenter; implicitWidth: 36; implicitHeight: 36 }
             Label { text: "Preparing your library"; color: desktop.foreground; font.pixelSize: 21 * app.scale; font.weight: Font.Medium; Layout.alignment: Qt.AlignHCenter }
-            Label { text: bible.status || "Reading and validating AO JSON…"; color: desktop.muted; font.pixelSize: 13 * app.scale; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter; Layout.fillWidth: true }
+            Label { text: bible.status || "Adding a version to your library…"; color: desktop.muted; font.pixelSize: 13 * app.scale; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter; Layout.fillWidth: true }
             ProgressBar {
                 id: importProgressBar
                 Layout.fillWidth: true
