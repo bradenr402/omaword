@@ -549,6 +549,14 @@ private slots:
         click(item("deskHeaderTab:notes")); QTRY_VERIFY(panelOpened("notes"));
         QCOMPARE(bible->deskPage(), QString("d"));
         QTRY_VERIFY(item("noteEditor")->hasActiveFocus());
+        // By key too: tab is the panel after, shift tab the one before, round, from a list or a page being typed on.
+        key(Qt::Key_Backtab, Qt::ShiftModifier); QTRY_VERIFY(panelOpened("desk")); QTRY_VERIFY(item("deskEditor")->hasActiveFocus());
+        key(Qt::Key_Tab); QTRY_VERIFY(panelOpened("notes")); QTRY_VERIFY(item("noteEditor")->hasActiveFocus());
+        key(Qt::Key_Tab); QTRY_VERIFY(panelOpened("marks")); QTRY_VERIFY(item("collectionList")->hasActiveFocus());
+        key(Qt::Key_Tab); QTRY_VERIFY(panelOpened("related"));
+        key(Qt::Key_Tab); QTRY_VERIFY(panelOpened("desk"));
+        key(Qt::Key_Tab); QTRY_VERIFY(panelOpened("notes")); QTRY_VERIFY(item("noteEditor")->hasActiveFocus());
+        QCOMPARE(bible->deskPage(), QString("d")); QCOMPARE(item("noteEditor")->property("text").toString(), QString());
         // A note says nothing of saving while it is saved.
         QVERIFY(!item("noteStatus")->isVisible());
         type("A note"); QTRY_COMPARE(bible->noteText(), QString("A note")); QVERIFY(!item("noteStatus")->isVisible());
@@ -922,11 +930,11 @@ private slots:
         key(Qt::Key_W); QTRY_VERIFY(opened("notesDrawer")); QTRY_VERIFY(item("noteEditor")->hasActiveFocus());
         // No Highlight or Copy buttons in the panel.
         QVERIFY(!item("notesCopy"));
-        // Tab types a tab; shift tab takes it back; the editor keeps the keyboard.
-        key(Qt::Key_Tab); QCOMPARE(item("noteEditor")->property("text").toString(), QString("\t"));
-        QVERIFY(item("noteEditor")->hasActiveFocus());
-        key(Qt::Key_Tab, Qt::ShiftModifier); QCOMPARE(item("noteEditor")->property("text").toString(), QString());
-        QVERIFY(item("noteEditor")->hasActiveFocus());
+        // tab turns the Margin to the next panel and shift tab back, typing nothing.
+        key(Qt::Key_Tab); QTRY_VERIFY(panelOpened("marks"));
+        key(Qt::Key_Backtab, Qt::ShiftModifier); QTRY_VERIFY(panelOpened("notes"));
+        QTRY_VERIFY(item("noteEditor")->hasActiveFocus());
+        QCOMPARE(item("noteEditor")->property("text").toString(), QString());
         // The editor hint names ctrl ↓; it moves to the list and never types.
         QTRY_VERIFY(item("notesHintsPart:linked from"));
         QVERIFY(object("notesHints")->property("plainText").toString().contains(QStringLiteral("ctrl ↓ linked from")));
@@ -1732,10 +1740,9 @@ private slots:
         run("annotations"); QTRY_VERIFY(panelOpened("marks")); QTRY_VERIFY(item("collectionList")->hasActiveFocus());
         auto row = item("savedEntryJohn 3:5"); QVERIFY(row);
         QCOMPARE(row->property("focusPolicy").toInt(), int(Qt::NoFocus));
-        // Keyboard: j/k and tab never put a row in focus.
+        // Keyboard: j/k never put a row in focus.
         key(Qt::Key_J); QVERIFY(item("collectionList")->hasActiveFocus());
         QCOMPARE(item("collectionList")->property("currentIndex").toInt(), 1);
-        key(Qt::Key_Tab); QVERIFY(!focusName().startsWith("savedEntry"));
         // Mouse: a right click makes the row current without focusing it.
         call("moveSaved", 0); QTRY_VERIFY(item("collectionList")->hasActiveFocus());
         click(row, Qt::RightButton); QTRY_VERIFY(menu()->property("opened").toBool());
@@ -2343,11 +2350,11 @@ private slots:
         click(item("settingsTab:show")); QTRY_VERIFY(item("settingnumbers")->isVisible());
         auto first = item("settingnumbers"), outline = item("settingnumbersFocus"), next = item("settingheadingsFocus");
         QVERIFY(first && outline && next);
-        // Keyboard: the focused switch is outlined; tab moves the outline.
+        // Keyboard: the focused switch is outlined; ↓ moves the outline.
         first->forceActiveFocus(Qt::TabFocusReason);
         QTRY_VERIFY(first->hasActiveFocus()); QCOMPARE(outline->property("border").value<QObject *>()->property("width").toInt(), 1);
         shot("settings-switch-focus");
-        key(Qt::Key_Tab); QTRY_VERIFY(item("settingheadings")->hasActiveFocus());
+        key(Qt::Key_Down); QTRY_VERIFY(item("settingheadings")->hasActiveFocus());
         QCOMPARE(outline->property("border").value<QObject *>()->property("width").toInt(), 0);
         QCOMPARE(next->property("border").value<QObject *>()->property("width").toInt(), 1);
         // Mouse: hover tints without an outline.
@@ -2593,17 +2600,8 @@ private slots:
         // Nothing scrolls in a window this tall, and every section is as tall as the tallest.
         QCOMPARE(travel("settingsScroll"), 0.0);
         const qreal tall = object("settingsDialog")->property("height").toReal();
-        // Keyboard: tab reaches every control of the section in order, and shift tab the tabs above them.
-        QStringList order;
-        for (int i = 0; i < 6; ++i) { key(Qt::Key_Tab); order << focusName(); }
-        for (const QString name : {"readingMode:verse", "readingMode:block", "fontSizeSlider", "lineHeightSlider"})
-            QVERIFY2(order.contains(name), qPrintable(order.join(", ")));
-        item("readingMode:paragraph")->forceActiveFocus(Qt::TabFocusReason);
-        key(Qt::Key_Backtab, Qt::ShiftModifier); QVERIFY2(focusName().startsWith("settingsTab:"), qPrintable(focusName()));
-        QVERIFY(order.indexOf("readingMode:block") < order.indexOf("fontSizeSlider"));
-        QVERIFY(order.indexOf("fontSizeSlider") < order.indexOf("lineHeightSlider"));
-        // Keyboard: ↓ and j step through the section in tab's order from its
-        // tab, ↑ and k back, stopping at the ends.
+        // Keyboard: ↓ and j step through the section from its tab, ↑ and k
+        // back, stopping at the ends.
         item("settingsTab:text")->forceActiveFocus(Qt::TabFocusReason);
         QStringList stepped{focusName()};
         for (int i = 0; i < 30; ++i) {
@@ -2623,13 +2621,13 @@ private slots:
         key(Qt::Key_H); QCOMPARE(object("settingsDialog")->property("section").toInt(), 1);
         key(Qt::Key_Left); QCOMPARE(object("settingsDialog")->property("section").toInt(), 0); QTRY_COMPARE(focusName(), QString("settingsTab:text"));
         QCOMPARE(object("settingsDialog")->property("height").toReal(), tall);
-        // ctrl tab turns to the next section from anywhere in the dialog, ctrl shift tab to the one before, round.
+        // tab turns to the next section from anywhere in the dialog, shift tab to the one before, round.
         item("fontSizeSlider")->forceActiveFocus();
-        key(Qt::Key_Tab, Qt::ControlModifier); QCOMPARE(object("settingsDialog")->property("section").toInt(), 1);
+        key(Qt::Key_Tab); QCOMPARE(object("settingsDialog")->property("section").toInt(), 1);
         QTRY_COMPARE(focusName(), QString("settingsTab:show"));
-        key(Qt::Key_Backtab, Qt::ControlModifier | Qt::ShiftModifier); QCOMPARE(object("settingsDialog")->property("section").toInt(), 0);
-        key(Qt::Key_Backtab, Qt::ControlModifier | Qt::ShiftModifier); QCOMPARE(object("settingsDialog")->property("section").toInt(), 2);
-        key(Qt::Key_Tab, Qt::ControlModifier); QCOMPARE(object("settingsDialog")->property("section").toInt(), 0);
+        key(Qt::Key_Backtab, Qt::ShiftModifier); QCOMPARE(object("settingsDialog")->property("section").toInt(), 0);
+        key(Qt::Key_Backtab, Qt::ShiftModifier); QCOMPARE(object("settingsDialog")->property("section").toInt(), 2);
+        key(Qt::Key_Tab); QCOMPARE(object("settingsDialog")->property("section").toInt(), 0);
         // Keyboard: a focused layout choice takes enter.
         item("readingMode:block")->forceActiveFocus(); key(Qt::Key_Return); QCOMPARE(bible->readingMode(), QString("block"));
         click(item("readingMode:verse")); QCOMPARE(bible->readingMode(), QString("verse"));
@@ -2762,11 +2760,6 @@ private slots:
     }
     void reauditNotesTabChainAndConflictKeys() {
         navigate("John 3:16"); key(Qt::Key_W); QTRY_VERIFY(item("noteEditor")->hasActiveFocus());
-        // Tab and shift tab stay in the editor (tab types a tab, shift tab removes it).
-        key(Qt::Key_Tab, Qt::ShiftModifier); QVERIFY(item("noteEditor")->hasActiveFocus());
-        key(Qt::Key_Tab); QVERIFY(item("noteEditor")->hasActiveFocus());
-        QCOMPARE(item("noteEditor")->property("text").toString(), QString("\t"));
-        key(Qt::Key_Tab, Qt::ShiftModifier); QCOMPARE(item("noteEditor")->property("text").toString(), QString());
         // Preview by mouse, back to Write by the hint.
         click(item("previewButton")); QTRY_VERIFY(prop("notePreview").toBool());
         clickHint("notesHintsPart:write"); QTRY_VERIFY(item("noteEditor")->hasActiveFocus());

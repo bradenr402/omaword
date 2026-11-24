@@ -6860,15 +6860,10 @@ private slots:
         reference("John 3:5"); bible->setNoteText("Fifth");
         reference("John 4:1");
         QSignalSpy navigation(bible.get(),&BibleBackend::navigationChanged);
-        const auto tabTo = [this](const char *name) {
-            QStringList visited;
-            for (int i = 0; i < 40; ++i) {
-                key(Qt::Key_Tab);
-                if (item(name) && window->activeFocusItem() == item(name)) return true;
-                visited << (window->activeFocusItem() ? window->activeFocusItem()->objectName() : "<none>");
-            }
-            qWarning() << "Tab target" << name << "visited" << visited;
-            return false;
+        // tab turns the Margin, so a header button is focused as a click focuses it.
+        const auto focus = [this](const char *name) {
+            item(name)->forceActiveFocus(Qt::TabFocusReason);
+            return window->activeFocusItem() == item(name);
         };
         key(Qt::Key_M,Qt::ShiftModifier);
         QTRY_VERIFY(panelOpened("marks"));
@@ -6886,7 +6881,7 @@ private slots:
         // Export, Back up, and Restore are in the header's "⋯" menu.
         QVERIFY(!item("savedExport")); QVERIFY(!item("savedBackup"));
         for (const auto name : {"export","backup"}) {
-            QVERIFY(tabTo("savedMore"));
+            QVERIFY(focus("savedMore"));
             auto dialog = object(QByteArray(name) == "export" ? "exportDialog" : "backupDialog");
             QVERIFY(dialog);
             // Inspect opening and cancel; never choose a path or write a file.
@@ -6926,7 +6921,7 @@ private slots:
         }
         object("collectionList")->setProperty("currentIndex",0);
         // j from a focused button returns to the list.
-        QVERIFY(tabTo("savedMore")); key(Qt::Key_J);
+        QVERIFY(focus("savedMore")); key(Qt::Key_J);
         QCOMPARE(window->activeFocusItem(),item("collectionList"));
         reference("John 3:5"); item("collectionList")->forceActiveFocus();
         key(Qt::Key_Return);

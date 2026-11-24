@@ -56,7 +56,8 @@ Every action is in the `actions` catalog in `qml/Main.qml`, which feeds Keybindi
   - `shift` + letter opens a panel (`shift M` Marks) or the letter's bigger variant (`shift Y` plain copy);
   - `ctrl` + letter opens a modal (`ctrl k` palette), besides desktop and Vim meanings (`ctrl c`, `ctrl d`); `ctrl shift` + letter takes away what the letter puts there (`ctrl shift D` Clean Desk);
   - `alt` + letter toggles a setting (`alt b` whole book), and `alt shift` + it restores the default;
-  - `esc` dismisses, `enter` performs, `backspace` steps back, `delete` removes.
+  - `esc` dismisses, `enter` performs, `backspace` steps back, `delete` removes;
+  - `tab` and `shift tab` step through a surface's tabs (the Margin's panels, the palette's modes, Settings' sections), so nothing there is reached by `tab` alone: give it a key.
 - The reader's `z` and `g` are prefixes (`zPending`, `gPending`): a catalog sequence `"G, X"` is bound as `X` while `g` waits. Never add multi-key Qt sequences to the reader.
 - A key with another meaning in a context (lists, notes, character selection) gets its own catalog entry, the context in its title. Other apps' keys (`F1`, `ctrl +`) go in `aliases` with an `aliasReason`.
 - Key hints go through `qml/HintRow.qml`, clickable where they act. A row names at most four keys of its own surface, never the ones every surface has (`↑ ↓`, `esc`, `ctrl w`) nor `delete`, and ends with `moreHint` where the surface has more: Keybindings, that surface's keys first (`helpContextHere`). A key that cannot act calls `rejected(reason)`: the error sound and a toast saying why (`unavailableReason` for catalog actions).

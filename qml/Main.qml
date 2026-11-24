@@ -5098,6 +5098,13 @@ ApplicationWindow {
         clearCount()
         turnMargin(panel)
     }
+    // tab with the keyboard in the Margin: the panel after this one, as the
+    // tabs order them (SidePanelHeader), and shift tab the one before, round.
+    readonly property var marginTabs: ["notes", "annotations", "related", "desk"]
+    function stepMargin(direction) {
+        const at = marginTabs.indexOf(sidePanel)
+        if (at >= 0) openMarginPanel(marginTabs[(at + direction + marginTabs.length) % marginTabs.length])
+    }
     // esc in a side panel closes it, its drafts saved (leaveSidePanel), and
     // the keyboard returns to the reader.
     function closePanel() { if (leaveSidePanel("")) readerFocus() }
@@ -5291,9 +5298,9 @@ ApplicationWindow {
         sounds.play("boundary")
         return false
     }
-    // The Desk editor's own keys: tab types a tab and shift tab takes one
-    // back (the editor keeps the keyboard), alt enter follows the link at the
-    // cursor, ctrl s and ctrl shift S settle another window's change.
+    // The Desk editor's own keys: tab and shift tab turn the Margin (an
+    // editor takes them before a window shortcut can), alt enter follows the
+    // link at the cursor, ctrl s and ctrl shift S settle another window's change.
     // ctrl y redoes typing in a note, the Desk, or a mark's note written in
     // place, as ctrl shift Z does there (the redo key in most editors; Qt
     // gives it only on Windows). True when it was the key.
@@ -5306,13 +5313,9 @@ ApplicationWindow {
     function deskKey(event) {
         if (typingRedoKey(deskEditor, event)) return
         const enter = event.key === Qt.Key_Return || event.key === Qt.Key_Enter
-        if (event.key === Qt.Key_Tab && event.modifiers === Qt.NoModifier) {
-            deskEditor.remove(deskEditor.selectionStart, deskEditor.selectionEnd)
-            deskEditor.insert(deskEditor.cursorPosition, "\t")
-        } else if (event.key === Qt.Key_Backtab || (event.key === Qt.Key_Tab && event.modifiers === Qt.ShiftModifier)) {
-            const at = deskEditor.cursorPosition
-            if (at > 0 && deskEditor.getText(at - 1, at) === "\t") deskEditor.remove(at - 1, at)
-        } else if (event.key === Qt.Key_S && (event.modifiers === Qt.ControlModifier || event.modifiers === (Qt.ControlModifier | Qt.ShiftModifier))) {
+        if (event.key === Qt.Key_Tab && event.modifiers === Qt.NoModifier) stepMargin(1)
+        else if (event.key === Qt.Key_Backtab || (event.key === Qt.Key_Tab && event.modifiers === Qt.ShiftModifier)) stepMargin(-1)
+        else if (event.key === Qt.Key_S && (event.modifiers === Qt.ControlModifier || event.modifiers === (Qt.ControlModifier | Qt.ShiftModifier))) {
             if (event.modifiers & Qt.ShiftModifier) useSavedDesk(); else keepDeskDraft()
         } else if (event.key === Qt.Key_D && event.modifiers === (Qt.ControlModifier | Qt.ShiftModifier)) {
             requestCleanDesk()
@@ -6206,6 +6209,7 @@ ApplicationWindow {
         // The keyboard between the reader and the open side panel, which stays
         // open (esc in a panel closes it). Works while typing in the panel too.
         { id: "switchPane", group: "Panels", title: "Keyboard to the open side panel, or back to the text", sequences: ["Ctrl+W"], aliases: ["F6"], aliasReason: "the desktop's key for moving between a window's panes.", command: true },
+        { id: "tabs", group: "Panels", title: "Next tab, previous tab", sequences: ["Tab", "Shift+Tab"], explanation: true },
         // A popover (PeekCard), read in place; its own keys step and act.
         { id: "peek", group: "Panels", title: "Peek at the verse's footnotes", sequences: ["I"], command: true, keywords: "footnotes translator" },
         { id: "books", group: "Palettes and windows", title: "Navigate to a passage", sequences: ["Ctrl+K"], scope: "palette", command: true, keywords: "go to open jump reference" },
@@ -6511,6 +6515,7 @@ ApplicationWindow {
         if (action.scope === "characters") return "Character selection · " + keyText("characterVisual")
         if (action.scope === "importGuide") return "Add version guide"
         if (action.scope === "tags") return "Tag picker and Manage tags · " + keyText("manageTags")
+        if (action.id === "tabs") return "Side panels, the palette, and Settings"
         if (action.explanation) return "Reader gesture"
         if (textSizeActions.includes(action.id)) return "Anywhere in this window, also while typing"
         if (noteEditorLaunchActions.includes(action.id)) return "This window, also while typing" + (action.id === "help" ? " as " + KeyNotation.format("F1") : "")
@@ -8218,18 +8223,16 @@ ApplicationWindow {
                                 Keys.onPressed: function(event) {
                                     if (app.typingRedoKey(noteEditor, event)) return
                                     const enter = event.key === Qt.Key_Return || event.key === Qt.Key_Enter
-                                    // Tab types a tab (it accepts a [[ suggestion instead, below);
-                                    // shift tab takes one back. The editor keeps the keyboard.
+                                    // tab and shift tab turn the Margin (tab accepts a [[ suggestion
+                                    // instead, below): an editor takes them before a window shortcut can.
                                     if (event.key === Qt.Key_Tab && event.modifiers === Qt.NoModifier && !(app.linkSuggesting && app.linkSuggestions.length)) {
                                         event.accepted = true
-                                        noteEditor.remove(noteEditor.selectionStart, noteEditor.selectionEnd)
-                                        noteEditor.insert(noteEditor.cursorPosition, "\t")
+                                        app.stepMargin(1)
                                         return
                                     }
                                     if (event.key === Qt.Key_Backtab || (event.key === Qt.Key_Tab && event.modifiers === Qt.ShiftModifier)) {
                                         event.accepted = true
-                                        const at = noteEditor.cursorPosition
-                                        if (at > 0 && noteEditor.getText(at - 1, at) === "\t") noteEditor.remove(at - 1, at)
+                                        app.stepMargin(-1)
                                         return
                                     }
                                     // ctrl ↓: the Linked from list (esc comes back).
@@ -10334,9 +10337,9 @@ ApplicationWindow {
             if (action) Qt.callLater(function() { app.runCommand(action) })
             else app.restorePanelFocus()
         }
-        // ctrl tab / ctrl shift tab: the next section, the one before.
-        Shortcut { sequence: "Ctrl+Tab"; enabled: settingsDialog.visible; onActivated: settingsDialog.showSection((settingsDialog.section + 1) % settingsDialog.sections.length, true) }
-        Shortcut { sequence: "Ctrl+Shift+Tab"; enabled: settingsDialog.visible; onActivated: settingsDialog.showSection((settingsDialog.section + settingsDialog.sections.length - 1) % settingsDialog.sections.length, true) }
+        // tab / shift tab: the next section, the one before, round.
+        Shortcut { sequence: "Tab"; enabled: settingsDialog.visible && !helpDialog.visible; onActivated: settingsDialog.showSection((settingsDialog.section + 1) % settingsDialog.sections.length, true) }
+        Shortcut { sequence: "Shift+Tab"; enabled: settingsDialog.visible && !helpDialog.visible; onActivated: settingsDialog.showSection((settingsDialog.section + settingsDialog.sections.length - 1) % settingsDialog.sections.length, true) }
         contentItem: KeyScrollView {
             id: settingsScroll
             objectName: "settingsScroll"
@@ -10351,8 +10354,8 @@ ApplicationWindow {
             x: ringRoom
             width: settingsScroll.availableWidth - 2 * ringRoom
             spacing: 12 * app.scale
-            // ↑ ↓ (j k) step through the section's settings as tab does, from
-            // its tab down; on a tab, ← → (h l) turn to the section beside.
+            // ↑ ↓ (j k) step through the section's settings, from its tab
+            // down; on a tab, ← → (h l) turn to the section beside.
             // The page keys still scroll the dialog (KeyScrollView).
             Keys.onPressed: function(event) {
                 if (event.modifiers !== Qt.NoModifier) return
@@ -11609,6 +11612,9 @@ ApplicationWindow {
         enabled: app.active && app.marginOpen && app.focusWithin(notesDrawer.contentItem) && !app.modalOpen
         onActivated: if (app.deskOpen) app.toggleDeskPreview(); else app.toggleNotePreview()
     }
+    // tab / shift tab with the keyboard in the Margin: its next panel, the one before.
+    Shortcut { sequence: "Tab"; enabled: app.active && app.marginOpen && app.marginKeys && !app.modalOpen; onActivated: app.stepMargin(1) }
+    Shortcut { sequence: "Shift+Tab"; enabled: app.active && app.marginOpen && app.marginKeys && !app.modalOpen; onActivated: app.stepMargin(-1) }
     Shortcut { sequence: "Home"; enabled: app.readerKeys && !app.gPending; onActivated: app.chapterEdge(false) }
     Shortcut { sequence: "End"; enabled: app.readerKeys && !app.gPending; onActivated: app.chapterEdge(true) }
     Shortcut {

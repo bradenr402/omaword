@@ -261,10 +261,14 @@ private slots:
         QTRY_VERIFY(hints().contains("alt enter open link"));
         key(Qt::Key_Return, Qt::AltModifier);
         QTRY_COMPARE(bible->selectionReference(), QString("John 1:4")); QVERIFY(deskOpen());
-        // tab types a tab: the page keeps the keyboard.
+        // tab turns the Margin to the panel after the Desk and shift tab back, typing nothing.
         item("deskEditor")->forceActiveFocus(); item("deskEditor")->setProperty("cursorPosition", desk().size());
-        key(Qt::Key_Tab); QCOMPARE(desk(), QString("See John 1:4 here.\t")); QVERIFY(item("deskEditor")->hasActiveFocus());
-        key(Qt::Key_Backtab); QCOMPARE(desk(), QString("See John 1:4 here."));
+        key(Qt::Key_Tab); QTRY_VERIFY(!deskOpen()); QCOMPARE(desk(), QString("See John 1:4 here."));
+        key(Qt::Key_Backtab, Qt::ShiftModifier); QTRY_VERIFY(deskOpen()); QTRY_VERIFY(item("deskEditor")->hasActiveFocus());
+        QCOMPARE(desk(), QString("See John 1:4 here."));
+        // An edit elsewhere on the page, so what is typed next is an undo step of its own.
+        item("deskEditor")->setProperty("cursorPosition", 0); type("x"); key(Qt::Key_Backspace);
+        item("deskEditor")->setProperty("cursorPosition", desk().size());
         // ctrl z undoes typing; ctrl y redoes it, as ctrl shift Z does.
         type("!"); key(Qt::Key_Z, Qt::ControlModifier); QCOMPARE(desk(), QString("See John 1:4 here."));
         key(Qt::Key_Y, Qt::ControlModifier); QCOMPARE(desk(), QString("See John 1:4 here.!"));

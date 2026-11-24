@@ -40,7 +40,7 @@ To update, `git pull`, run `bin/build` and `bin/install` again, and close every 
 - `j` `k` step through verses, `h` `l` through chapters, and `ctrl k` goes to any passage (`jn316` works).
 - `shift V` selects verses and `v` characters (so does a drag), Vim style; `x` highlights, `w` writes a note, `t` tags, `y` copies, and `u` undoes.
 - `/` finds in the chapter, `ctrl /` searches the Bible, and `ctrl space` runs any command.
-- `shift M` lists your marks, `shift S` shows cross-references, and `d` adds the passage to the Desk, a study page (`shift D`).
+- `shift M` lists your marks, `shift S` shows cross-references, and `d` adds the passage to the Desk, a study page (`shift D`); `tab` steps through the side panel's tabs.
 - `shift R` places your ribbon and `r` returns to it; `[` and `]` step back and forward through the passages you jumped to.
 - `f` dims all but the current verse, `alt b` shows the whole book, and `ctrl ,` opens Settings.
 - `?` lists every key, searchable, the keys of the panel or dialog you opened it from first (`F1` while typing); `enter` there performs it.
@@ -165,6 +165,7 @@ Generated from the action catalog by `bin/shortcuts`; alternatives are separated
 - `shift D`: Open Desk
 - `shift S`: See also panel
 - `ctrl w`: Keyboard to the open side panel, or back to the text
+- `tab` · `shift tab`: Next tab, previous tab
 - `i`: Peek at the verse's footnotes
 - `c`: Compare the selection across versions
 - `o`: Compare: open the highlighted version in a window beside, following this one
