@@ -36,7 +36,8 @@ _omaword()
             return ;;
     esac
     if ((COMP_CWORD == 1)); then
-        COMPREPLY=($(compgen -W "$commands --help --version" -- "$cur"))
+        # A command's older names still run: they complete once typed toward, without joining the list.
+        COMPREPLY=($(compgen -W "$commands${cur:+ translations import} --help --version" -- "$cur"))
         return
     fi
     local command=${COMP_WORDS[1]} subcommands

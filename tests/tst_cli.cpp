@@ -689,6 +689,10 @@ private slots:
         QVERIFY(run({"completion", "zsh"}).out.startsWith("#compdef omaword"));
         QVERIFY(run({"completion", "fish"}).out.contains("complete -c omaword"));
         QCOMPARE(run({"completion", "tcsh"}).status, 2);
+        // A command's older names complete too, once typed toward.
+        QVERIFY(run({"completion", "bash"}).out.contains("${cur:+ translations import}"));
+        QVERIFY(run({"completion", "zsh"}).out.contains("commands+=('translations:"));
+        QVERIFY(run({"completion", "fish"}).out.contains("-a translations"));
     }
     void requestsForTheRunningApp() {
         QVERIFY(!CommandLine::headless({})); QVERIFY(!CommandLine::headless({"jn316"})); QVERIFY(!CommandLine::headless({"open", "jn316"}));

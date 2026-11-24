@@ -51,6 +51,8 @@ _omaword() {
     local -a translation
     translation=('(-t --translation)'{-t+,--translation=}'[use a version (abbreviation or ID)]:version:_omaword_translations')
     if (( CURRENT == 2 )); then
+        # A command's older names still run: they complete once typed toward, without joining the list.
+        [[ -n $PREFIX ]] && commands+=('translations:list, show, install, and remove versions' 'import:install a version from AO complete JSON')
         _describe -t commands 'command' commands
         _arguments '(- *)'{-h,--help}'[show help]' '(- *)'{-v,--version}'[show the version]'
         return

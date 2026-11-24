@@ -18,6 +18,9 @@ complete -c omaword -n "not __fish_seen_subcommand_from $given" -a history -d 'L
 complete -c omaword -n "not __fish_seen_subcommand_from $given" -a ribbon -d 'Print where the ribbon lies'
 complete -c omaword -n "not __fish_seen_subcommand_from $given" -a versions -d 'List, show, install, and remove versions'
 complete -c omaword -n "not __fish_seen_subcommand_from $given" -a catalog -d "Browse AO Lab's catalog of versions"
+# A command's older names still run: they complete once typed toward, without joining the list.
+complete -c omaword -n "not __fish_seen_subcommand_from $given; and string length -q -- (commandline -ct)" -a translations -d 'List, show, install, and remove versions'
+complete -c omaword -n "not __fish_seen_subcommand_from $given; and string length -q -- (commandline -ct)" -a import -d 'Install a version from AO complete JSON'
 complete -c omaword -n "not __fish_seen_subcommand_from $given" -a completion -d 'Print a shell completion script'
 complete -c omaword -n "not __fish_seen_subcommand_from $given" -a help -d 'Show help for OmaWord or a command'
 complete -c omaword -n "not __fish_seen_subcommand_from $given" -s h -l help -d 'Show help'
