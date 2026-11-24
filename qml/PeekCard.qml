@@ -121,6 +121,8 @@ Popup {
                     Text {
                         objectName: "peekRowText:" + row.index
                         width: parent.width
+                        // A version listed without a passage (Open beside, nothing selected) has its name alone.
+                        visible: text.length > 0
                         text: row.modelData.text
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap

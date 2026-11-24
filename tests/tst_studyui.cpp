@@ -390,20 +390,15 @@ private slots:
         key(Qt::Key_Return); QVERIFY(card->property("opened").toBool()); // Already reading it.
         key(Qt::Key_J); key(Qt::Key_Return); QTRY_VERIFY(!card->property("visible").toBool());
         QCOMPARE(bible->versionId(), studyId); QCOMPARE(bible->selectionReference(), QString("John 1:1"));
-        // Versions (ctrl v) shows the same text beside each version.
+        // Versions (ctrl v) switches and manages versions; how each reads the
+        // selection is the card's alone.
         key(Qt::Key_V, Qt::ControlModifier);
         QTRY_VERIFY(object("versionDialog")->property("opened").toBool());
-        QCOMPARE(object("versionTitle")->property("text").toString(), QString("Versions · John 1:1"));
-        QCOMPARE(object("versionText:" + otherId)->property("text").toString(), QString("Another edition."));
-        key(Qt::Key_Escape); QTRY_VERIFY(!object("versionDialog")->property("visible").toBool());
-        // Where a version lacks the passage, it says so; ctrl v compares too.
-        navigate("John 3:16"); key(Qt::Key_V, Qt::ControlModifier);
-        QTRY_VERIFY(object("versionDialog")->property("opened").toBool());
-        QCOMPARE(object("versionText:" + otherId)->property("text").toString(), QString("Not in this version"));
-        QCOMPARE(object("versionText:" + otherId)->property("color").value<QColor>(), desktop->property("muted").value<QColor>());
+        QCOMPARE(object("versionTitle")->property("text").toString(), QString("Versions"));
+        QVERIFY(!object("versionText:" + otherId));
         key(Qt::Key_Escape); QTRY_VERIFY(!object("versionDialog")->property("visible").toBool());
         // In the card, a version without the passage says so and copies nothing.
-        call("readerFocus"); key(Qt::Key_C); QTRY_VERIFY(card->property("opened").toBool());
+        navigate("John 3:16"); call("readerFocus"); key(Qt::Key_C); QTRY_VERIFY(card->property("opened").toBool());
         QTRY_VERIFY(object("peekRowText:1"));
         int missing = -1;
         for (int i = 0; i < 2; ++i) if (object("peekRowText:" + QString::number(i))->property("text").toString() == "Not in this version") missing = i;
@@ -429,13 +424,14 @@ private slots:
         QVERIFY(!card->property("visible").toBool());
         QCOMPARE(object("toast")->property("text").toString(), QString("Select a verse first"));
     }
-    // Open beside: shift C (Commands, the version button's menu) opens Versions
-    // to choose a version for a window beside this one; enter opens it there.
-    // In Versions itself, ctrl enter opens the highlighted one beside.
+    // Open beside: shift C (Commands, the version button's menu) opens the one
+    // other version beside this window at once, or the Compare card to choose
+    // one in; enter opens it there. In Versions, ctrl enter opens the
+    // highlighted one beside.
     void openBesideFromVersions() {
         // With one version there is nothing to read beside: shift C says so.
         call("readerFocus"); key(Qt::Key_C, Qt::ShiftModifier);
-        QVERIFY(!object("besideDialog")->property("visible").toBool());
+        QVERIFY(!object("besideDialog")); QVERIFY(!object("peekCard")->property("visible").toBool());
         QCOMPARE(object("toast")->property("text").toString(), QString("Add another version to read beside"));
         install(other);
         const QString here = bible->versionAbbreviation(), hereId = bible->versionId();
@@ -448,11 +444,11 @@ private slots:
         // With two, shift C opens the other at once: nothing to choose.
         navigate("John 1:1"); key(Qt::Key_C, Qt::ShiftModifier);
         QCOMPARE(beside.count(), 1); QCOMPARE(beside.last().first().toString(), besideId);
-        QVERIFY(!object("besideDialog")->property("visible").toBool()); QVERIFY(!object("versionDialog")->property("visible").toBool());
+        QVERIFY(!object("peekCard")->property("visible").toBool()); QVERIFY(!object("versionDialog")->property("visible").toBool());
         // Versions (ctrl v): enter switches, ctrl enter opens beside.
         auto dialog = object("versionDialog"); auto list = object("versionResults");
         key(Qt::Key_V, Qt::ControlModifier); QTRY_VERIFY(dialog->property("opened").toBool());
-        QCOMPARE(object("versionTitle")->property("text").toString(), QString("Versions · John 1:1"));
+        QCOMPARE(object("versionTitle")->property("text").toString(), QString("Versions"));
         const auto rows = value(list->property("model")).toList();
         for (int i = 0; i < rows.size(); ++i) if (!rows[i].toMap()["active"].toBool()) list->setProperty("currentIndex", i);
         QVERIFY(object("versionHints")->property("plainText").toString().contains("ctrl enter beside"));
@@ -475,46 +471,58 @@ private slots:
         rightClick(); QCOMPARE(ids(), QStringList({"switch", "beside"}));
         QCOMPARE(entries()[1].toMap()["text"].toString(), "Open " + otherVersion()["abbreviation"].toString() + " beside");
         QVERIFY(QMetaObject::invokeMethod(menu, "triggerId", Q_ARG(QVariant, QString("beside"))));
-        QTRY_COMPARE(beside.count(), 3); QVERIFY(!object("besideDialog")->property("visible").toBool());
-        // With more, shift C asks which in a card of its own: the versions
-        // not read here, with the selection's text in each.
+        QTRY_COMPARE(beside.count(), 3); QVERIFY(!object("peekCard")->property("visible").toBool());
+        // With more, shift C asks which in the Compare card: the versions not
+        // read here, with the selection's text in each; enter opens beside.
         install(third); navigate("John 1:1");
         const QString thirdHere = bible->versionId();
         key(Qt::Key_C, Qt::ShiftModifier);
-        auto card = object("besideDialog"); auto choices = object("besideResults");
+        auto card = object("peekCard");
+        const auto choices = [&] { return value(window->property("compareRows")).toList(); };
         QTRY_VERIFY(card->property("opened").toBool()); QVERIFY(!dialog->property("visible").toBool());
-        QCOMPARE(object("besideTitle")->property("text").toString(), QString("Open beside · John 1:1"));
-        QTRY_VERIFY(item("besideSearch")->hasActiveFocus());
-        QCOMPARE(object("besideHints")->property("plainText").toString(), QString("↑ ↓ choose    enter open beside    esc cancel"));
-        auto shown = value(choices->property("model")).toList();
-        QCOMPARE(shown.size(), 2);
-        for (const auto &row : shown) QVERIFY(row.toMap()["id"].toString() != thirdHere);
-        QCOMPARE(object("besideText:" + hereId)->property("text").toString(), QString("Another edition."));
-        // Typing filters; arrows choose; enter opens the chosen one beside.
-        for (const QChar c : QString("another")) QTest::keyClick(window, c.toLatin1());
-        QCoreApplication::processEvents();
-        QCOMPARE(item("besideSearch")->property("text").toString(), QString("another"));
-        const double cardHeight = card->property("height").toDouble();
-        QTRY_COMPARE(value(choices->property("model")).toList().size(), 1);
-        // The card keeps its height (and the field its place) as rows filter away.
-        QTest::qWait(50); QCOMPARE(card->property("height").toDouble(), cardHeight);
-        key(Qt::Key_Down); QCOMPARE(choices->property("currentIndex").toInt(), 0);
+        QCOMPARE(object("peekTitle")->property("text").toString(), QString("Open beside · John 1:1"));
+        QCOMPARE(object("peekHints")->property("plainText").toString(), QString("enter open beside    y copy"));
+        QCOMPARE(choices().size(), 2);
+        for (const auto &row : choices()) QVERIFY(row.toMap()["versionId"].toString() != thirdHere);
+        {
+            QStringList texts;
+            for (const auto &row : choices()) if (row.toMap()["versionId"].toString() == hereId) texts << row.toMap()["text"].toString();
+            QCOMPARE(texts, QStringList{"Another edition."});
+        }
+        // Arrows choose; enter opens the chosen one beside.
+        QCOMPARE(window->property("compareRow").toInt(), 0);
+        key(Qt::Key_Down); QCOMPARE(window->property("compareRow").toInt(), 1);
+        const QString second = choices()[1].toMap()["versionId"].toString();
         key(Qt::Key_Return); QTRY_VERIFY(!card->property("visible").toBool());
-        QCOMPARE(beside.count(), 4); QCOMPARE(beside.last().first().toString(), hereId);
-        // The menu's entry asks too; a click on a row opens it; esc cancels.
+        QCOMPARE(beside.count(), 4); QCOMPARE(beside.last().first().toString(), second);
+        // The menu's entry asks too; esc cancels.
         call("readerFocus");
         rightClick(); QCOMPARE(entries()[1].toMap()["text"].toString(), QString("Open beside…"));
         QVERIFY(QMetaObject::invokeMethod(menu, "triggerId", Q_ARG(QVariant, QString("beside"))));
         QTRY_VERIFY(card->property("opened").toBool());
-        QCOMPARE(value(choices->property("model")).toList().size(), 2);
+        QCOMPARE(choices().size(), 2);
         key(Qt::Key_Escape); QTRY_VERIFY(!card->property("visible").toBool()); QCOMPARE(beside.count(), 4);
+        // A click chooses a row; o opens it beside too, as in Compare.
         key(Qt::Key_C, Qt::ShiftModifier); QTRY_VERIFY(card->property("opened").toBool());
-        QTRY_VERIFY(item("besideEntry1"));
-        auto row = item("besideEntry1");
-        const QString clicked = value(choices->property("model")).toList()[1].toMap()["id"].toString();
+        QTRY_VERIFY(item("peekRow:1"));
+        auto row = item("peekRow:1");
+        const QString clicked = choices()[1].toMap()["versionId"].toString();
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint());
-        QTRY_VERIFY(!card->property("visible").toBool());
+        QTRY_COMPARE(window->property("compareRow").toInt(), 1);
+        key(Qt::Key_O); QTRY_VERIFY(!card->property("visible").toBool());
         QCOMPARE(beside.count(), 5); QCOMPARE(beside.last().first().toString(), clicked);
+        // Nothing selected: the versions are listed by name alone.
+        bible->clearSelection(); call("readerFocus"); key(Qt::Key_C, Qt::ShiftModifier);
+        QTRY_VERIFY(card->property("opened").toBool());
+        QCOMPARE(object("peekTitle")->property("text").toString(), QString("Open beside"));
+        QCOMPARE(object("peekHints")->property("plainText").toString(), QString("enter open beside"));
+        QCOMPARE(choices().size(), 2); QVERIFY(choices()[0].toMap()["text"].toString().isEmpty());
+        key(Qt::Key_Escape); QTRY_VERIFY(!card->property("visible").toBool());
+        // And c, with a selection, still lists every version, enter switching to the chosen one.
+        navigate("John 1:1"); key(Qt::Key_C); QTRY_VERIFY(card->property("opened").toBool());
+        QCOMPARE(choices().size(), 3);
+        QCOMPARE(object("peekHints")->property("plainText").toString(), QString("enter switch    y copy    o beside"));
+        key(Qt::Key_Escape); QTRY_VERIFY(!card->property("visible").toBool());
         window->setProperty("followPartner", "KJV"); call("readerFocus");
         rightClick(); QCOMPARE(ids(), QStringList({"switch", "beside", "unfollow"}));
         QCOMPARE(entries().last().toMap()["text"].toString(), QString("Stop following KJV"));

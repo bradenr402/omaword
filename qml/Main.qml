@@ -617,7 +617,7 @@ ApplicationWindow {
     readonly property bool contextMenuOpen: contextMenu.visible
     readonly property bool modalOpen: dialogOpen || tagsUi.visibleModal
     // Everything modal: menus, cards, palettes, pickers, and dialogs.
-    readonly property bool dialogOpen: contextMenu.visible || peekCard.visible || tagsUi.pickerVisible || verseTagMenu.visible || backupScope.visible || versionDialog.visible || besideDialog.visible || passagePalette.visible || cleanDeskConfirmation.visible || clearHistoryConfirmation.visible || helpDialog.visible || settingsDialog.visible || aboutDialog.visible || importGuide.visible || catalogDetails.visible || errorDialog.visible || restoreConfirmation.visible || importDialog.visible || exportDialog.visible || backupDialog.visible || restoreDialog.visible
+    readonly property bool dialogOpen: contextMenu.visible || peekCard.visible || tagsUi.pickerVisible || verseTagMenu.visible || backupScope.visible || versionDialog.visible || passagePalette.visible || cleanDeskConfirmation.visible || clearHistoryConfirmation.visible || helpDialog.visible || settingsDialog.visible || aboutDialog.visible || importGuide.visible || catalogDetails.visible || errorDialog.visible || restoreConfirmation.visible || importDialog.visible || exportDialog.visible || backupDialog.visible || restoreDialog.visible
     // One side panel at a time, in the Margin. Its opening key brings the
     // keyboard to it; another panel's key turns the Margin to that panel.
     readonly property string sidePanel: notesOpen ? "notes" : deskOpen ? "desk" : marksOpen ? "annotations"
@@ -2906,7 +2906,6 @@ ApplicationWindow {
             else if (backupScope.visible) backupScope.close()
             else if (importGuide.visible) importGuide.close()
             else if (versionDialog.visible) { if (versionDialog.step > 0) backVersion(); else versionDialog.close() }
-            else if (besideDialog.visible) besideDialog.close()
             else if (helpDialog.visible) helpDialog.close()
             else if (settingsDialog.visible) settingsDialog.close()
             else if (aboutDialog.visible) aboutDialog.close()
@@ -4100,17 +4099,17 @@ ApplicationWindow {
         peekCard.body = note.text
     }
     function peekParts() {
-        const close = ["Escape", "close", function() { peekCard.close() }]
         if (peekKind === "compare") {
             const row = compareRows[compareRow]
             const ready = peekCard.opened && !!row && !bible.busy
-            return [[["J", "K"], "versions"], ["Return", "switch", app.switchToCompared, ready && row.available && !row.active],
-                ["Y", "copy", function() { app.copyCompared(false) }, ready && row.available],
-                ["O", "beside", app.compareBeside, ready && !row.active], close]
+            const copy = hasSelection ? ["Y", "copy", function() { app.copyCompared(false) }, ready && row.available] : null
+            if (compareForBeside) return [["Return", "open beside", app.compareBeside, ready && !row.active], copy]
+            return [["Return", "switch", app.switchToCompared, ready && row.available && !row.active], copy,
+                ["O", "beside", app.compareBeside, ready && !row.active]]
         }
         const ready = peekCard.opened && !!peekNote && !bible.busy
         return [["Return", "see also", app.seeAlsoFromPeek, ready], ["Y", "copy", app.copyPeek, ready],
-            chapterFootnotes.length > 1 ? [["Up", "Down"], "notes"] : null, close]
+            chapterFootnotes.length > 1 ? [["Up", "Down"], "notes"] : null]
     }
     // Compare (c): the selection's text in every installed version, in a peek
     // under it; j k choose a version, y copies it (shift Y plain), enter
@@ -4118,17 +4117,29 @@ ApplicationWindow {
     property var compareRows: []
     property int compareRow: 0
     onCompareRowChanged: peekCard.currentRow = compareRow
-    function openCompareCard() {
-        if (!actionAvailable("compare")) { rejected(unavailableReason("compare")); return }
-        compareRows = Array.from(bible.compareVersions(bible.tagScope()))
-        if (compareRows.length < 2) { rejected(unavailableReason("compare")); return }
+    // Compare (c): the selection's text in every installed version. Opened
+    // to read one beside (shift C, `beside`), it lists the other versions,
+    // with the selection's text where there is one, and enter opens the
+    // highlighted one beside.
+    property bool compareForBeside: false
+    function openCompareCard(beside) {
+        compareForBeside = !!beside
+        if (!beside && !actionAvailable("compare")) { rejected(unavailableReason("compare")); return }
+        const rows = hasSelection ? Array.from(bible.compareVersions(bible.tagScope()))
+            : Array.from(bible.versions).map(function(version) {
+                return { versionId: version.id, abbreviation: version.abbreviation || version.name, active: !!version.active,
+                    available: true, text: "", reference: "" }
+            })
+        compareRows = beside ? rows.filter(function(row) { return !row.active }) : rows
+        if (compareRows.length < (beside ? 1 : 2)) { rejected(unavailableReason(beside ? "openBeside" : "compare")); return }
         const first = compareRows.findIndex(function(row) { return !row.active && row.available })
         compareRow = first >= 0 ? first : 0
         peekKind = "compare"
-        peekCard.title = "Compare · " + bible.selectionReference + " · " + compareRows.length + " versions"
+        peekCard.title = beside ? "Open beside" + (hasSelection ? " · " + bible.selectionReference : "")
+            : "Compare · " + bible.selectionReference + " · " + compareRows.length + " versions"
         peekCard.body = ""
         peekCard.rows = compareRows.map(function(row) {
-            return { title: row.abbreviation + (row.active ? " · reading" : "") + (row.available && row.reference !== bible.selectionReference ? " · " + row.reference : ""),
+            return { title: row.abbreviation + (row.active ? " · reading" : "") + (row.available && row.reference && row.reference !== bible.selectionReference ? " · " + row.reference : ""),
                 text: row.available ? row.text : "Not in this version", muted: !row.available }
         })
         peekCard.currentRow = compareRow
@@ -4143,6 +4154,7 @@ ApplicationWindow {
     function copyCompared(plainText) {
         const row = compareRows[compareRow]
         if (!row || !row.available) { rejected(row ? "Not in " + row.abbreviation : ""); return }
+        if (!hasSelection) { rejected(unavailableReason("copy")); return }
         const scope = Object.assign({}, bible.tagScope(), { versionId: row.versionId })
         if (!bible.copyScope(scope, !!plainText).length) { rejected(); return }
         peekCard.close()
@@ -4184,7 +4196,7 @@ ApplicationWindow {
         if ((event.modifiers & ~Qt.KeypadModifier) & ~Qt.ShiftModifier) return
         const plain = (event.modifiers & ~Qt.KeypadModifier) === Qt.NoModifier
         if (peekKind === "compare") {
-            if (plain && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) switchToCompared()
+            if (plain && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) { if (compareForBeside) compareBeside(); else switchToCompared() }
             else if (event.key === Qt.Key_Y) copyCompared(!!(event.modifiers & Qt.ShiftModifier))
             else if (plain && event.key === Qt.Key_O) compareBeside()
             else if (plain && (event.key === Qt.Key_Down || event.key === Qt.Key_J)) stepCompared(1)
@@ -5891,7 +5903,6 @@ ApplicationWindow {
         if (sidePanel !== "notes" && !leaveSidePanel("notes")) return
         openNoteScope(note)
     }
-    // With a selection, Versions shows its text in each version too.
     function openVersions(removing) {
         if (bible.busy || !flushNote()) return false
         clearCount()
@@ -5899,11 +5910,6 @@ ApplicationWindow {
         versionDialog.step = 0
         versionDialog.chosen = null
         versionDialog.removeAnnotations = false
-        const rows = !removing && hasSelection && bible.versions.length > 1 ? Array.from(bible.compareVersions(bible.tagScope())) : []
-        const compared = {}
-        for (const row of rows) compared[row.versionId] = row
-        versionDialog.compared = compared
-        versionDialog.compareReference = rows.length ? bible.selectionReference : ""
         versionSearch.text = ""
         versionResults.currentIndex = 0
         versionDialog.open()
@@ -5912,65 +5918,19 @@ ApplicationWindow {
     // The installed versions this window does not read.
     function besideCandidates() { return Array.from(bible.versions).filter(function(entry) { return !entry.active }) }
     // shift C: the one other version opens beside this window at once; with
-    // more, besideDialog asks which (showing the selection's text in each).
+    // more, the Compare card asks which (with the selection's text in each).
     function openBesideVersions() {
         const others = besideCandidates()
         if (others.length === 1) { openBeside(others[0].id); return }
         if (bible.busy || !flushNote()) return
         clearCount()
-        const rows = hasSelection ? Array.from(bible.compareVersions(bible.tagScope())) : []
-        const compared = {}
-        for (const row of rows) compared[row.versionId] = row
-        besideDialog.compared = compared
-        besideDialog.compareReference = rows.length ? bible.selectionReference : ""
-        besideSearch.text = ""
-        besideResults.currentIndex = 0
-        besideDialog.open()
-    }
-    function besideEntries() {
-        const query = besideSearch.text.trim().toLowerCase()
-        return besideCandidates().filter(function(entry) {
-            return !query || (entry.abbreviation + " " + entry.name).toLowerCase().includes(query)
-        })
-    }
-    function acceptBeside() {
-        const entry = besideResults.model[besideResults.currentIndex]
-        if (!entry || !bible.ready || bible.busy) { rejected(); return }
-        besideDialog.close()
-        openBeside(entry.id)
-    }
-    function besideKey(event) {
-        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            event.accepted = true
-            if (event.modifiers === Qt.NoModifier) acceptBeside()
-            return
-        }
-        if (event.modifiers !== Qt.NoModifier) return
-        // In the search field, home and end move the caret, not the list.
-        if (besideSearch.activeFocus && (event.key === Qt.Key_Home || event.key === Qt.Key_End)) return
-        if (![Qt.Key_Up, Qt.Key_Down, Qt.Key_Home, Qt.Key_End, Qt.Key_PageUp, Qt.Key_PageDown].includes(event.key)) return
-        event.accepted = true
-        const count = besideResults.count
-        const page = Math.max(1, Math.floor(besideResults.height / (64 * scale)))
-        const delta = event.key === Qt.Key_Home ? -count : event.key === Qt.Key_End ? count
-            : event.key === Qt.Key_PageUp ? -page : event.key === Qt.Key_PageDown ? page : event.key === Qt.Key_Up ? -1 : 1
-        besideResults.currentIndex = count ? Math.max(0, Math.min(count - 1, besideResults.currentIndex + delta)) : -1
-        if (count) besideResults.positionViewAtIndex(besideResults.currentIndex, ListView.Contain)
+        openCompareCard(true)
     }
     // The version in a window beside this one, the two following each other.
     function openVersionBeside(entry) {
         if (!entry || entry.active) { rejected(entry ? "Already reading " + (entry.abbreviation || entry.name) + " here" : ""); return }
         versionDialog.close()
         openBeside(entry.id)
-    }
-    function copyComparedVersion(plainText) {
-        const entry = versionResults.model[versionResults.currentIndex]
-        const row = entry ? versionDialog.compared[entry.id] : null
-        if (!row || !row.available) { rejected(row ? "Not in " + row.abbreviation : ""); return }
-        const scope = Object.assign({}, bible.tagScope(), { versionId: row.versionId })
-        if (!bible.copyScope(scope, !!plainText).length) { rejected(); return }
-        notify(row.reference + " · " + row.abbreviation + (plainText ? " copied as plain text" : " copied"), true)
-        sounds.play("chime")
     }
     // Versions rows (choosing a version): Switch · Re-import · Details & Attribution · Remove…
     function openVersionMenu(index, sceneX, sceneY) {
@@ -6041,12 +6001,6 @@ ApplicationWindow {
             if (event.modifiers === Qt.NoModifier) acceptVersion()
             else if (event.modifiers === Qt.ControlModifier && !versionDialog.removing && versionDialog.step === 0)
                 openVersionBeside(versionResults.model[versionResults.currentIndex])
-            return
-        }
-        if (event.key === Qt.Key_Y && versionDialog.comparing && !textInputActive()
-                && (event.modifiers === Qt.NoModifier || event.modifiers === Qt.ShiftModifier)) {
-            event.accepted = true
-            copyComparedVersion(event.modifiers === Qt.ShiftModifier)
             return
         }
         // Backspace (never while typing in the search) steps back a page.
@@ -9497,10 +9451,6 @@ ApplicationWindow {
         property bool removing: false
         property int step: 0
         property var chosen: null
-        // The selection's text in each version (versionId → compareVersions row).
-        property var compared: ({})
-        property string compareReference: ""
-        readonly property bool comparing: !removing && step === 0 && compareReference.length > 0
         property bool removeAnnotations: false
         property bool addPending: false
         readonly property real uiScale: Math.min(app.scale, Math.max(1, (app.height - 48) / 320))
@@ -9519,7 +9469,7 @@ ApplicationWindow {
             Keys.onPressed: function(event) { app.versionKey(event) }
             Label {
                 objectName: "versionTitle"
-                text: !versionDialog.removing ? "Versions" + (versionDialog.comparing ? " · " + versionDialog.compareReference : "")
+                text: !versionDialog.removing ? "Versions"
                     : versionDialog.step === 0 ? "Remove version"
                     : versionDialog.step === 1 ? "Remove annotations too?" : "Confirm removal"
                 color: desktop.foreground; font.pixelSize: 22 * versionDialog.uiScale
@@ -9610,18 +9560,6 @@ ApplicationWindow {
                                 Layout.alignment: Qt.AlignTop
                                 onMenuRequested: function(sceneX, sceneY) { app.openVersionMenu(versionEntry.index, sceneX, sceneY) }
                             }
-                        }
-                        // Comparing: this version's text for the selection.
-                        Label {
-                            readonly property var compared: versionDialog.comparing ? versionDialog.compared[versionEntry.modelData.id] : null
-                            objectName: "versionText:" + (versionEntry.modelData.id || "")
-                            visible: !!compared
-                            text: !compared ? "" : compared.available ? compared.text : "Not in this version"
-                            textFormat: Text.PlainText
-                            color: compared && compared.available ? desktop.foreground : desktop.muted
-                            font.pixelSize: 13 * versionDialog.uiScale
-                            maximumLineCount: 4; elide: Text.ElideRight
-                            Layout.fillWidth: true; wrapMode: Text.Wrap
                         }
                         RowLayout {
                             Layout.fillWidth: true
@@ -9724,116 +9662,6 @@ ApplicationWindow {
                     onClicked: { versionNext.forceActiveFocus(); app.acceptVersion() }
                     Keys.onPressed: function(event) { app.versionKey(event) }
                 }
-            }
-        }
-    }
-
-    // Open beside (shift C) with more than one other version: which one to
-    // read in a window beside this one, with the selection's text in each.
-    ModalCard {
-        id: besideDialog
-        objectName: "besideDialog"
-        // The selection's text in each version (versionId → compareVersions row).
-        property var compared: ({})
-        property string compareReference: ""
-        readonly property real uiScale: Math.min(app.scale, Math.max(1, (app.height - 48) / 240))
-        // As tall as all its versions need, at most as tall as Versions; a
-        // search keeps that height, so the field never moves as you type.
-        property real fitHeight: 0
-        onImplicitHeightChanged: if (!besideSearch.text.length) fitHeight = implicitHeight
-        height: Math.min(fitHeight, 540 * app.scale, app.height - 48)
-        // Focus at once, while the modal is still fading in.
-        onVisibleChanged: if (visible) besideSearch.forceActiveFocus()
-        onClosed: app.restorePanelFocus()
-        contentItem: ColumnLayout {
-            spacing: 12 * besideDialog.uiScale
-            Keys.onPressed: function(event) { app.besideKey(event) }
-            Label {
-                objectName: "besideTitle"
-                text: "Open beside" + (besideDialog.compareReference.length ? " · " + besideDialog.compareReference : "")
-                color: desktop.foreground; font.pixelSize: 22 * besideDialog.uiScale
-                Layout.fillWidth: true; wrapMode: Text.Wrap
-            }
-            TextField {
-                id: besideSearch
-                ContextMenu.menu: null
-                ContextMenu.onRequested: function(position) { app.openTextMenu(besideSearch, position) }
-                objectName: "besideSearch"
-                Layout.fillWidth: true
-                implicitHeight: Math.round(42 * besideDialog.uiScale)
-                placeholderText: "Search versions…"
-                font.pixelSize: 15 * besideDialog.uiScale
-                selectByMouse: true
-                padding: 10 * besideDialog.uiScale
-                background: Rectangle { radius: Math.min(desktop.cornerRadius, width / 2, height / 2); color: desktop.surface; border.color: besideSearch.activeFocus ? desktop.accent : desktop.border }
-                onTextChanged: { besideResults.currentIndex = 0; besideResults.positionViewAtBeginning() }
-                Keys.onPressed: function(event) { app.besideKey(event) }
-                KeyNavigation.tab: besideResults
-                Accessible.name: "Search versions to open beside"
-            }
-            ListView {
-                id: besideResults
-                objectName: "besideResults"
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                Layout.preferredHeight: Math.max(contentHeight, 64 * besideDialog.uiScale)
-                clip: true
-                spacing: 3 * besideDialog.uiScale
-                model: app.besideEntries()
-                onModelChanged: currentIndex = count ? Math.max(0, Math.min(currentIndex, count - 1)) : -1
-                Keys.onPressed: function(event) { app.besideKey(event) }
-                ScrollBar.vertical: OverlayScrollbar { objectName: "besideScrollbar" }
-                delegate: ItemDelegate {
-                    id: besideEntry
-                    required property var modelData
-                    required property int index
-                    objectName: "besideEntry" + index
-                    width: besideResults.width - app.scrollGutter(besideResults)
-                    height: besideEntryContent.implicitHeight + 20 * besideDialog.uiScale
-                    highlighted: ListView.isCurrentItem
-                    onClicked: { besideResults.currentIndex = index; app.acceptBeside() }
-                    Keys.onPressed: function(event) { app.besideKey(event) }
-                    background: Rectangle { radius: Math.min(desktop.cornerRadius, width / 2, height / 2); color: besideEntry.highlighted ? app.tint(desktop.accent, 0.11) : besideEntry.hovered ? desktop.surface : "transparent" }
-                    contentItem: ColumnLayout {
-                        id: besideEntryContent
-                        spacing: 4 * besideDialog.uiScale
-                        Label {
-                            text: (besideEntry.modelData.abbreviation ? besideEntry.modelData.abbreviation + " · " : "") + besideEntry.modelData.name
-                            color: desktop.foreground; font.pixelSize: 14 * besideDialog.uiScale
-                            Layout.fillWidth: true; wrapMode: Text.Wrap
-                        }
-                        // With a selection: this version's text for it.
-                        Label {
-                            readonly property var compared: besideDialog.compared[besideEntry.modelData.id] || null
-                            objectName: "besideText:" + besideEntry.modelData.id
-                            visible: !!compared
-                            text: !compared ? "" : compared.available ? compared.text : "Not in this version"
-                            textFormat: Text.PlainText
-                            color: compared && compared.available ? desktop.foreground : desktop.muted
-                            font.pixelSize: 13 * besideDialog.uiScale
-                            maximumLineCount: 4; elide: Text.ElideRight
-                            Layout.fillWidth: true; wrapMode: Text.Wrap
-                        }
-                    }
-                }
-                Label {
-                    objectName: "besideEmpty"
-                    anchors.centerIn: parent
-                    width: parent.width
-                    text: "No matching versions"
-                    visible: besideResults.count === 0
-                    color: desktop.muted; font.pixelSize: 13 * besideDialog.uiScale
-                    horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
-                }
-            }
-            FineRule { Layout.fillWidth: true }
-            HintRow {
-                objectName: "besideHints"
-                theme: desktop
-                parts: [[["Up", "Down"], "choose"], ["Return", "open beside", app.acceptBeside, bible.ready && !bible.busy && besideResults.count > 0],
-                    ["Escape", "cancel", function() { besideDialog.close() }]]
-                pixelSize: 11 * besideDialog.uiScale
-                Layout.fillWidth: true
             }
         }
     }
