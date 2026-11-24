@@ -234,12 +234,12 @@ Button {
                     ctx.lineWidth = 2.4
                     ctx.moveTo(3, 12); ctx.lineTo(21, 12)
                 } else if (glyph === "visual") {
-                    // Visual: the selection made, a marquee drawn solid and
-                    // filled with the selection's tint.
+                    // Visual: the selection made, Normal's marquee drawn solid
+                    // and filled with the selection's tint.
                     ctx.globalAlpha = 0.4
-                    ctx.fillRect(4, 6, 16, 12)
+                    ctx.fillRect(4, 4, 16, 16)
                     ctx.globalAlpha = 1
-                    ctx.rect(4, 6, 16, 12)
+                    ctx.rect(4, 4, 16, 16)
                 } else if (glyph === "characters") {
                     // A text cursor (I-beam) ending a few selected characters:
                     // two shapes, so it still reads at the footer's small size.
@@ -250,11 +250,19 @@ Button {
                     ctx.moveTo(12, 4); ctx.lineTo(18, 4)
                     ctx.moveTo(12, 20); ctx.lineTo(18, 20)
                 } else if (glyph === "normal") {
-                    // Normal: a selection to be made, an empty dashed marquee
-                    // (lines of text are Focus mode's glyph).
+                    // Normal: a selection to be made, an empty marquee. Its
+                    // corners and one dash a side are drawn each in its place:
+                    // a dash pattern run round the box meets its corners
+                    // wherever it happens to, a different way at each.
                     ctx.lineCap = "butt"
-                    ctx.setLineDash([2.4, 2.4])
-                    ctx.rect(4, 6, 16, 12)
+                    for (const [x, y] of [[4, 4], [20, 4], [20, 20], [4, 20]]) {
+                        const inX = x < 12 ? 4 : -4, inY = y < 12 ? 4 : -4
+                        ctx.moveTo(x + inX, y); ctx.lineTo(x, y); ctx.lineTo(x, y + inY)
+                    }
+                    for (const at of [4, 20]) {
+                        ctx.moveTo(10.5, at); ctx.lineTo(13.5, at)
+                        ctx.moveTo(at, 10.5); ctx.lineTo(at, 13.5)
+                    }
                 }
                 ctx.stroke()
             }
