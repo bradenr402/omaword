@@ -600,7 +600,7 @@ private slots:
         for (const auto &row : rows()) { references << row.toMap()["reference"].toString(); sections << row.toMap()["section"].toString(); }
         QCOMPARE(references, QStringList({"John 1:14", "John 3:3", "John 3:15", "John 3:36", "John 1:29", "John 1:14", "John 1:18"}));
         QCOMPARE(sections, QStringList({"tags", "tags", "openBible", "openBible", "openBible", "openBible", "openBible"}));
-        QCOMPARE(object("studySectionTitle:openBible")->property("text").toString(), QString("OpenBible.info"));
+        QCOMPARE(object("studySectionTitle:openBible")->property("text").toString(), QString("Cross-references"));
         QTRY_VERIFY(object("studyRowTitle:2"));
         QCOMPARE(object("studyRowTitle:2")->property("text").toString(), QString("John 3:15"));
         QCOMPARE(object("studySectionTitle:tags")->property("text").toString(), QString("Tagged alike"));

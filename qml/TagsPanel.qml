@@ -34,8 +34,8 @@ Item {
     readonly property string passageSubtitle: (bible.selectedStart > 0 && bible.selectionReference
         ? bible.selectionReference : bible.passage) + (bible.versionAbbreviation ? " · " + bible.versionAbbreviation : "")
     // See also (the Study drawer; internal id "related"): one list, in
-    // Sections of passages tagged alike in every version, then bundled
-    // OpenBible.info community cross references.
+    // Sections of passages tagged alike in every version, then
+    // cross-references (the bundled OpenBible.info community ones last).
     // The filter (/) narrows every section, and #name keeps a tag's passages.
     property var crossRows: []
     property var tagRows: []
@@ -55,7 +55,7 @@ Item {
         return rows
     }
     function sectionTitle(section) {
-        return section === "openBible" ? "OpenBible.info" : "Tagged alike"
+        return section === "openBible" ? "Cross-references" : "Tagged alike"
     }
     // Every word must match: #gr a tag starting "gr", others the reference,
     // version, tags, or verse text, ignoring case.
@@ -742,6 +742,20 @@ Item {
                             font.family: panel.desktop.fontFamily
                             font.pixelSize: 12 * panel.studyScale
                             font.weight: Font.Medium
+                            // Where they come from, for the asking (and in About).
+                            MouseArea {
+                                id: sectionSource
+                                objectName: "studySectionSource:" + studyBlock.modelData.section
+                                anchors.fill: parent
+                                enabled: studyBlock.modelData.section === "openBible"
+                                acceptedButtons: Qt.NoButton
+                                hoverEnabled: true
+                            }
+                            AppToolTip {
+                                theme: panel.desktop; uiScale: panel.uiScale
+                                visible: sectionSource.containsMouse
+                                text: "The version's own, then OpenBible.info's, by its readers' votes (CC BY 4.0)"
+                            }
                         }
                         // The passage's tags: click one to keep only its passages.
                         Repeater {
