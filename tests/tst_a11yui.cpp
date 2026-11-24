@@ -529,6 +529,57 @@ private slots:
         key(Qt::Key_Menu); QTRY_VERIFY(menu()->property("opened").toBool()); QCOMPARE(menuIds(), (shared + QStringList{"|", "tags"}));
         key(Qt::Key_Escape); QTRY_VERIFY(!menu()->property("visible").toBool()); closeMargin();
     }
+    // The Margin's tabs, a row's "⋯", the tag picker's card, and what an
+    // empty panel says: each by mouse, as its key does.
+    void marginTabsRowMoreTagCardAndEmptyStates() {
+        navigate("John 3:3");
+        // Marks, empty: a stroke over the line saying how marks are made; its tab is its title.
+        run("annotations"); QTRY_VERIFY(panelOpened("marks"));
+        QCOMPARE(item("savedTitle")->property("text").toString(), QString("Marks"));
+        QCOMPARE(item("savedSummary")->property("text").toString(), QString("No marks yet"));
+        QVERIFY(item("savedEmpty")->isVisible()); QVERIFY(item("savedEmptyStroke")->isVisible());
+        // A tab turns the Margin to its panel, the keyboard with it; its tooltip names its key.
+        QVERIFY(toolTipOf(item("savedHeaderTab:desk"))->property("text").toString().contains("shift D"));
+        click(item("savedHeaderTab:desk")); QTRY_VERIFY(panelOpened("desk"));
+        QTRY_VERIFY(item("deskEditor")->hasActiveFocus());
+        QCOMPARE(item("deskTitle")->property("text").toString(), QString("Desk"));
+        QVERIFY(item("deskEmpty")->isVisible());
+        // From a page being typed on too, where the panels' keys would type: its draft is saved first.
+        type("d"); QVERIFY(!item("deskEmpty")->isVisible());
+        click(item("deskHeaderTab:notes")); QTRY_VERIFY(panelOpened("notes"));
+        QCOMPARE(bible->deskPage(), QString("d"));
+        QTRY_VERIFY(item("noteEditor")->hasActiveFocus());
+        // A note says nothing of saving while it is saved.
+        QVERIFY(!item("noteStatus")->isVisible());
+        type("A note"); QTRY_COMPARE(bible->noteText(), QString("A note")); QVERIFY(!item("noteStatus")->isVisible());
+        click(item("notesHeaderTab:related")); QTRY_VERIFY(panelOpened("related"));
+        QCOMPARE(bible->noteText(), QString("A note"));
+        click(item("studyHeaderTab:annotations")); QTRY_VERIFY(panelOpened("marks"));
+        QCOMPARE(item("savedSummary")->property("text").toString(), QString::fromUtf8("1 mark · 1 note"));
+        QVERIFY(!item("savedEmpty")->isVisible());
+        // The current row shows its "⋯": the row's menu for a click.
+        auto more = item("savedMoreJohn 3:3"); QVERIFY(more); QTRY_COMPARE(more->opacity(), 1.0);
+        click(more); QTRY_VERIFY(menu()->property("opened").toBool());
+        QVERIFY2(menuIds().contains("delete") && menuIds().contains("tags"), qPrintable(menuIds().join(",")));
+        key(Qt::Key_Escape); QTRY_VERIFY(!menu()->property("visible").toBool());
+        closeMargin();
+        // The tag picker is a card under the passage, titled for it, with its own empty state.
+        call("readerFocus"); key(Qt::Key_T); QTRY_VERIFY(opened("tagsSurface"));
+        auto card = object("tagsSurface");
+        QCOMPARE(item("tagsTitle")->property("text").toString(), QString::fromUtf8("Tags · John 3:3"));
+        QVERIFY(QQuickTest::qWaitForPolish(window));
+        const qreal cardWidth = card->property("width").toReal();
+        QVERIFY2(cardWidth <= 400 && card->property("height").toReal() < window->height() / 2, qPrintable(QString::number(card->property("height").toReal())));
+        QVERIFY(card->property("y").toReal() > charPoint(3, 0).y());
+        QVERIFY(item("tagsEmpty")->isVisible()); QVERIFY(item("tagsEmptyStroke")->isVisible());
+        // Manage tags is a dialog in the middle of the window.
+        key(Qt::Key_T, Qt::ControlModifier); QTRY_COMPARE(object("tagsUi")->property("page").toString(), QString("manage"));
+        QTRY_VERIFY(card->property("width").toReal() > cardWidth + 100);
+        QVERIFY(qAbs(card->property("x").toReal() + card->property("width").toReal() / 2 - window->width() / 2.0) <= 1);
+        key(Qt::Key_T, Qt::ControlModifier); QTRY_COMPARE(object("tagsUi")->property("page").toString(), QString("picker"));
+        QTRY_COMPARE(card->property("width").toReal(), cardWidth);
+        key(Qt::Key_Escape); QTRY_VERIFY(!shown("tagsSurface"));
+    }
     void paletteRecentsAndLinkedNotesHaveRowMenus() {
         // Recent searches: Search again · Copy · Copy plain text (no Desk; no list keys shown).
         QVERIFY(bible->recordQuery("loved"));
