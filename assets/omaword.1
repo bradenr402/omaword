@@ -105,23 +105,23 @@ omaword \- a quiet, offline Bible reader for Omarchy
 .RB [ show ]
 .RB [ \-\-json ]
 .br
-.B omaword translations
+.B omaword versions
 .RB [ list ]
 .RB [ \-\-names ]
 .RB [ \-\-json ]
 .br
-.B omaword translations show
+.B omaword versions show
 .RI [ name ]
 .RB [ \-\-json ]
 .br
-.B omaword translations install
+.B omaword versions install
 .IR id ...
 .br
-.B omaword translations remove
+.B omaword versions remove
 .IR name ...
 .RB [ \-\-delete\-marks ]
 .br
-.B omaword translations import
+.B omaword versions import
 .I file
 .br
 .B omaword catalog
@@ -154,7 +154,7 @@ and
 .B lookup
 run without a window and never move your reading place; those two go to the
 running OmaWord, which starts if it is not running yet. Of the others, only
-.BR "translations install" ,
+.BR "versions install" ,
 .BR remove ,
 and
 .B import
@@ -162,7 +162,7 @@ change anything: the library, as Versions does, which a running OmaWord's
 windows follow.
 .PP
 Some commands come in groups named for what they work on, such as
-.BR "translations list" ;
+.BR "versions list" ;
 a group's name alone runs its first command.
 .SH PASSAGES
 Full or compact references, as the passage palette reads them:
@@ -180,7 +180,7 @@ Unquoted words that make one passage together count as one
 .BI open " passage"
 Opens the passage in a new window;
 .B \-\-here
-opens it in the window you were reading. A translation other than that
+opens it in the window you were reading. A version other than that
 window's switches it.
 .TP
 .BI lookup " \fR[\fPtext\fR]\fP"
@@ -210,7 +210,7 @@ can float and center it and turn off its animation
 .TP
 .BI read " passage..."
 Prints each passage as OmaWord's reader shows it, under its reference and
-translation: section headings, paragraphs, poem lines indented by their level,
+version: section headings, paragraphs, poem lines indented by their level,
 verse numbers, and a numbered marker where a footnote is;
 .B \-\-footnotes
 prints the notes after the passage. Verse numbers, headings, and the words of
@@ -228,8 +228,8 @@ Prints each passage as OmaWord copies it: the text in quotation marks, a
 number before each verse, and the reference after an em dash, a blank line
 between passages.
 .B \-\-all
-quotes each passage in every installed translation, the one you read first,
-each reference followed by the translation's abbreviation; one a translation
+quotes each passage in every installed version, the one you read first,
+each reference followed by the version's abbreviation; one a version
 lacks is noted, and only one none has fails.
 .B \-\-plain
 prints the text alone;
@@ -241,7 +241,7 @@ one per line.
 .TP
 .BI refs " passage..."
 Prints what OmaWord's See also gives for each passage: the passages tagged
-alike (sharing its tags, or those of marks over it) in every translation, then
+alike (sharing its tags, or those of marks over it) in every version, then
 OpenBible.info's cross-references, most voted first, each with its opening
 words. See also follows verses, not whole chapters.
 .B \-\-quote
@@ -265,7 +265,7 @@ ignores it,
 .B \eC
 keeps it). Matches print in Bible order.
 .B \-\-all
-searches every installed translation, the one you read first;
+searches every installed version, the one you read first;
 .BI \-\-in " part"
 searches only the Old or New Testament
 .RB ( ot ", " nt ),
@@ -291,7 +291,7 @@ Prints an
 link to each passage.
 .TP
 .B books \fR[\fPlist\fR]\fP
-Lists the translation's books, in its order, with how many chapters each has.
+Lists the version's books, in its order, with how many chapters each has.
 .TP
 .BI "books outline" " book\fR|\fPchapter"
 Prints the section headings of a book, or of one of its chapters, as the
@@ -300,10 +300,10 @@ verses they open.
 .TP
 .B marks \fR[\fPlist\fR] [\fIwords\fR...]\fP
 Lists your marks (each passage you highlighted, wrote a note on, or tagged) in
-the translation you read, in Bible order: its reference and translation,
+the version you read, in Bible order: its reference and version,
 whether it is highlighted, and its tags, then its note on one line, or its
 opening words without one. As in OmaWord's Marks, each word must match a
-mark's reference, translation, note, tags, or text, ignoring case, and
+mark's reference, version, note, tags, or text, ignoring case, and
 .BI # name
 matches a tag starting with
 .IR name ,
@@ -315,7 +315,7 @@ and
 .B \-\-highlights
 keep only the marks with a note or a highlight;
 .B \-\-all
-lists every installed translation's. The exit status is 1 when nothing
+lists every installed version's. The exit status is 1 when nothing
 matches.
 .TP
 .BI "marks show" " passage"
@@ -325,13 +325,13 @@ does but with each note whole, as you wrote it.
 .TP
 .B marks export
 Prints your marks as Markdown, as OmaWord's Export writes them: a section for
-each translation, then each mark's reference, highlight, tags, and note.
+each version, then each mark's reference, highlight, tags, and note.
 .BI \-o " file"
 writes them to a file instead, readable by you alone.
 .TP
 .BI "marks backup" " file\fR|\fP\-"
 Writes the backup OmaWord's Back up writes, which its Restore reads: every
-translation's marks and reading place, your tags, and the Desk, in a file
+version's marks and reading place, your tags, and the Desk, in a file
 readable by you alone;
 .B \-
 prints it instead. Neither command writes over OmaWord's own databases.
@@ -349,42 +349,42 @@ Lists the passages you visited, newest first, each after when you did.
 Prints the passage where the ribbon lies; the exit status is 1 when it lies
 nowhere.
 .TP
-.B translations \fR[\fPlist\fR]\fP
-Lists the installed translations;
+.B versions \fR[\fPlist\fR]\fP
+Lists the installed versions;
 .B *
 marks the one you read.
 .B \-\-names
 prints the abbreviations alone.
-.RB ( "omaword versions"
+.RB ( "omaword translations"
 is the same.)
 .TP
-.BI "translations show" " \fR[\fPname\fR]\fP"
-Prints what OmaWord knows of an installed translation, by default the one you
+.BI "versions show" " \fR[\fPname\fR]\fP"
+Prints what OmaWord knows of an installed version, by default the one you
 read: its name, abbreviation, ID, language, and contents, AO's revision of it,
 and its rights as its source gives them, which About & Attribution shows too.
 .TP
-.BI "translations install" " id..."
-Downloads each translation from AO Lab, named by its ID or abbreviation in the
+.BI "versions install" " id..."
+Downloads each version from AO Lab, named by its ID or abbreviation in the
 catalog, checks it, and installs it, or replaces the installed copy, keeping
 your marks. Progress shows on a terminal; the exit status is 1 when one fails.
 .TP
-.BI "translations remove" " name..."
-Removes each installed translation. Your marks in it stay for when you install
+.BI "versions remove" " name..."
+Removes each installed version. Your marks in it stay for when you install
 it again, unless
 .B \-\-delete\-marks
 deletes them too; your tags and the Desk stay either way.
 .TP
-.BI "translations import" " file"
-Installs a translation, or replaces the installed copy keeping your marks, from
+.BI "versions import" " file"
+Installs a version, or replaces the installed copy keeping your marks, from
 a file of AO standard complete JSON.
 .RB ( "omaword import"
-is the same.) Installing, removing, and importing leave the translation you
+is the same.) Installing, removing, and importing leave the version you
 read the one you read, unless none is installed yet.
 .TP
 .B catalog \fR[\fPlist\fR] [\fIwords\fR...]\fP
-Lists the translations in AO Lab's catalog, as last refreshed (else as
+Lists the versions in AO Lab's catalog, as last refreshed (else as
 OmaWord came with it), in English by default: each one's abbreviation, name,
-and ID, and whether it is installed. Each word must match a translation's
+and ID, and whether it is installed. Each word must match a version's
 name, English name, ID, or abbreviation, ignoring case.
 .BI \-\-language " code"
 lists another language's, by its ISO 639-3 code;
@@ -392,7 +392,7 @@ lists another language's, by its ISO 639-3 code;
 lists every language's. The exit status is 1 when none matches.
 .TP
 .BI "catalog show" " id"
-Prints what AO Lab's catalog says of a translation, named by its ID or
+Prints what AO Lab's catalog says of a version, named by its ID or
 abbreviation: its name, language, and contents, whether it is installed, and
 its terms and permissions, as Details & Attribution shows them.
 .TP
@@ -410,7 +410,7 @@ or
 .SH OPTIONS
 .TP
 .BR \-t ", " \-\-translation " \fIname\fP"
-The translation to use: its abbreviation (NET) or ID (eng_net), in any case.
+The version to use: its abbreviation (NET) or ID (eng_net), in any case.
 By default, the one you read.
 .TP
 .BR \-h ", " \-\-help
@@ -441,12 +441,12 @@ color nothing unless asked with
 .SH FILES
 .TP
 .I ~/.local/share/omaword/
-Translations, marks, the Desk, History, and the ribbon.
+Versions, marks, the Desk, History, and the ribbon.
 .TP
 .I ~/.cache/omaword/search-index.sqlite
 The search index, rebuilt whenever it is missing.
 .SH EXIT STATUS
-0 on success; 1 when it fails (an unknown passage or translation, no match,
+0 on success; 1 when it fails (an unknown passage or version, no match,
 nothing installed); 2 for a usage error.
 .SH EXAMPLES
 .nf
@@ -457,6 +457,6 @@ omaword search '"living water"' \-\-all
 omaword search '/lov(e|ed) the world/'
 omaword search shepherd \-\-in ot \-\-in John
 omaword open "Romans 8" \-\-here
-omaword translations install BSB
+omaword versions install BSB
 xdg\-open "$(omaword link jn316)"
 .fi

@@ -106,7 +106,7 @@ private slots:
     void helpVersionAndUsage() {
         auto help = run({"--help"});
         QCOMPARE(help.status, 0);
-        for (const QString part : {"Usage:", "Commands:", "quote", "search", "translations", "Options:", "--translation", "Passages:", "Links:", "Exit status"})
+        for (const QString part : {"Usage:", "Commands:", "quote", "search", "versions", "Options:", "--translation", "Passages:", "Links:", "Exit status"})
             QVERIFY2(help.out.contains(part), qPrintable(part));
         QCOMPARE(run({"help"}).out, help.out);
         const auto quote = run({"help", "quote"});
@@ -114,15 +114,17 @@ private slots:
         QVERIFY(quote.out.startsWith(QStringLiteral("omaword quote \u2014 Print passages as quotations")));
         QVERIFY(quote.out.contains("-t, --translation <name>") && quote.out.contains("--plain") && quote.out.contains("Examples:"));
         QCOMPARE(run({"quote", "--help"}).out, quote.out);
-        QCOMPARE(run({"versions", "--help"}).out, run({"help", "translations"}).out);
+        // "translations", the group's older name, still runs it.
+        QCOMPARE(run({"translations", "--help"}).out, run({"help", "versions"}).out);
         QVERIFY(run({"open", "--help"}).out.contains("--here"));
         // A group lists its commands; its name alone runs the default one.
-        const auto group = run({"translations", "--help"});
-        QVERIFY2(group.out.contains("omaword translations [list] [--names] [--json]\n"), qPrintable(group.out));
+        const auto group = run({"versions", "--help"});
+        QVERIFY2(group.out.contains("omaword versions [list] [--names] [--json]\n"), qPrintable(group.out));
         QVERIFY(group.out.contains("Commands:\n  list") && group.out.contains("(the default)"));
-        QCOMPARE(run({"translations", "list", "--help"}).out, run({"help", "translations", "list"}).out);
-        QCOMPARE(run({"help", "versions", "list"}).out, run({"help", "translations", "list"}).out);
-        auto unknownCommand = run({"translations", "shwo"});
+        QCOMPARE(run({"versions", "list", "--help"}).out, run({"help", "versions", "list"}).out);
+        QCOMPARE(run({"help", "translations", "list"}).out, run({"help", "versions", "list"}).out);
+        QCOMPARE(run({"translations", "--names"}).status, run({"versions", "--names"}).status);
+        auto unknownCommand = run({"versions", "shwo"});
         QCOMPARE(unknownCommand.status, 2);
         QVERIFY2(unknownCommand.err.contains(QStringLiteral("no command \u201cshwo\u201d; it has list")), qPrintable(unknownCommand.err));
         // Every page fits 80 columns: the main one, each command's, and each of a group's commands'.
@@ -152,9 +154,9 @@ private slots:
     }
     void nothingInstalled() {
         auto quote = run({"quote", "jn316"});
-        QCOMPARE(quote.status, 1); QVERIFY(quote.err.contains("no translation is installed"));
-        QCOMPARE(run({"translations"}).status, 0);
-        QCOMPARE(run({"translations", "show"}).status, 1);
+        QCOMPARE(quote.status, 1); QVERIFY(quote.err.contains("no version is installed"));
+        QCOMPARE(run({"versions"}).status, 0);
+        QCOMPARE(run({"versions", "show"}).status, 1);
     }
     void quoteSearchTranslationsAndLinks() {
         install(kjv); install(net);
@@ -168,7 +170,7 @@ private slots:
         QCOMPARE(kjvQuote.status, 0); QVERIFY(kjvQuote.out.contains("that he gave"));
         QCOMPARE(run({"quote", "jn316", "--translation=ENG_KJV", "--plain"}).out, QString("For God so loved the world, that he gave.\n"));
         auto unknown = run({"quote", "jn316", "-t", "xyz"});
-        QCOMPARE(unknown.status, 1); QVERIFY(unknown.err.contains("no installed translation")); QVERIFY(unknown.err.contains("NET"));
+        QCOMPARE(unknown.status, 1); QVERIFY(unknown.err.contains("no installed version")); QVERIFY(unknown.err.contains("NET"));
         // Several passages, a blank line apart; a bad one fails alone.
         auto two = run({"quote", "jn316", "gen1:1", "--plain"});
         QCOMPARE(two.status, 0); QCOMPARE(two.out, QString("For God so loved the world.\n\nIn the beginning God created.\n"));
@@ -186,10 +188,10 @@ private slots:
         QCOMPARE(first["reference"].toString(), QString("John 3:16")); QCOMPARE(first["translation"].toString(), QString("KJV"));
         QCOMPARE(first["verses"].toArray().size(), 1); QCOMPARE(first["verses"].toArray().first().toObject()["verse"].toInt(), 16);
         // translations: * marks the one being read.
-        auto list = run({"translations"});
+        auto list = run({"versions"});
         QCOMPARE(list.status, 0); QVERIFY(list.out.contains("* NET")); QVERIFY(list.out.contains("  KJV"));
-        QCOMPARE(run({"translations", "--names"}).out, QString("NET\nKJV\n"));
-        QCOMPARE(run({"translations", "list", "--names"}).out, QString("NET\nKJV\n"));
+        QCOMPARE(run({"versions", "--names"}).out, QString("NET\nKJV\n"));
+        QCOMPARE(run({"versions", "list", "--names"}).out, QString("NET\nKJV\n"));
         QCOMPARE(QJsonDocument::fromJson(run({"versions", "--json"}).out.toUtf8()).array().size(), 2);
         // search.
         auto found = run({"search", "loved"});
@@ -263,7 +265,7 @@ private slots:
         QCOMPARE(controls(quotation.out), 0); QVERIFY2(quotation.out.endsWith(QStringLiteral("Jo\uFFFD[2Jhn 3:16\n")), qPrintable(quotation.out));
         const auto found = run({"search", "loved", "-t", "EB", "--color", "always"});
         QCOMPARE(found.out, QStringLiteral("\x1b[1mJo\uFFFD[2Jhn 3:16 (EB)\x1b[0m\n  For God so \uFFFD]0;owned\uFFFD \uFFFD" "2J\uFFFD \x1b[1;4mloved\x1b[0m the world.\n"));
-        const auto list = run({"translations"});
+        const auto list = run({"versions"});
         QCOMPARE(controls(list.out), 0); QVERIFY2(list.out.contains(QStringLiteral("Evil\uFFFD[31m Bible")), qPrintable(list.out));
         const auto json = run({"quote", "jn316", "-t", "EB", "--json"}).out;
         QCOMPARE(controls(json), 0); QVERIFY(json.contains("\\u001b]0;owned\\u0007 \\u009b2J\\u007f loved"));
@@ -444,15 +446,15 @@ private slots:
         QVERIFY(AoFixture::write(path, root)); install(path);
         const QString details = QStringLiteral("Revised fixture (REV, eng_rev)\nEnglish \u00b7 1 book \u00b7 1 verse \u00b7 1 footnote \u00b7 the words of Jesus marked\n"
                                                "AO revision 0123abcd\n\nOriginal fixture text, free to quote.\n");
-        QCOMPARE(run({"translations", "show", "rev"}).out, details);
-        QCOMPARE(run({"translations", "show"}).out, details); // The one you read: the last installed.
+        QCOMPARE(run({"versions", "show", "rev"}).out, details);
+        QCOMPARE(run({"versions", "show"}).out, details); // The one you read: the last installed.
         QCOMPARE(run({"versions", "show", "eng_rev"}).out, details);
-        const auto json = QJsonDocument::fromJson(run({"translations", "show", "OSF", "--json"}).out.toUtf8()).object();
+        const auto json = QJsonDocument::fromJson(run({"versions", "show", "OSF", "--json"}).out.toUtf8()).object();
         QCOMPARE(json["id"].toString(), QString("study")); QCOMPARE(json["books"].toInt(), 3); QCOMPARE(json["footnotes"].toInt(), 4);
         QCOMPARE(json["wordsOfJesus"].toInt(), 1); QVERIFY(!json["active"].toBool()); QVERIFY(json["revision"].toString().isEmpty());
-        const auto unknown = run({"translations", "show", "XYZ"});
-        QCOMPARE(unknown.status, 1); QVERIFY(unknown.err.contains("no installed translation") && unknown.err.contains("REV"));
-        QCOMPARE(run({"translations", "show", "-t", "REV"}).status, 2);
+        const auto unknown = run({"versions", "show", "XYZ"});
+        QCOMPARE(unknown.status, 1); QVERIFY(unknown.err.contains("no installed version") && unknown.err.contains("REV"));
+        QCOMPARE(run({"versions", "show", "-t", "REV"}).status, 2);
     }
     // Your marks, the Desk, History, and the ribbon, read as the app saved them.
     void marksAndPlaces() {
@@ -586,7 +588,7 @@ private slots:
         network.bodies["/api/available_translations.json"] = QJsonDocument(QJsonObject{{"translations", QJsonArray{
             entry("eng_new", "New Original Fixture", "eng"), entry("spa_new", "Nueva", "spa")}}}).toJson();
         const auto refreshed = run({"catalog", "refresh"}, {}, false, dependencies);
-        QCOMPARE(refreshed.status, 0); QCOMPARE(refreshed.out, QString("AO Lab's catalog lists 2 translations.\n"));
+        QCOMPARE(refreshed.status, 0); QCOMPARE(refreshed.out, QString("AO Lab's catalog lists 2 versions.\n"));
         QCOMPARE(run({"catalog", "--all-languages"}, {}, false, dependencies).out,
                  QStringLiteral("ENG_NEW  New Original Fixture  (eng_new)\nSPA_NEW  Nueva  (spa_new) \u00b7 cannot be installed\n"));
         network.bodies.clear();
@@ -606,13 +608,13 @@ private slots:
         auto translation = asv["translation"].toObject(); translation["shortName"] = "ASV"; asv["translation"] = translation;
         network.bodies["/api/eng_asv/complete.json"] = QJsonDocument(asv).toJson(QJsonDocument::Compact);
         const auto reading = [] {
-            for (const auto &line : run({"translations"}).out.split('\n')) if (line.startsWith("* ")) return line;
+            for (const auto &line : run({"versions"}).out.split('\n')) if (line.startsWith("* ")) return line;
             return QString();
         };
         const QString before = reading();
         QVERIFY(!before.isEmpty());
         // From AO Lab's catalog, by abbreviation or ID; again, it replaces the copy, marks kept.
-        const auto installed = run({"translations", "install", "asv"}, {}, false, dependencies);
+        const auto installed = run({"versions", "install", "asv"}, {}, false, dependencies);
         QCOMPARE(installed.status, 0); QCOMPARE(installed.out, QString("Installed ASV (eng_asv).\n")); QVERIFY(installed.err.isEmpty());
         QCOMPARE(reading(), before);
         QCOMPARE(run({"quote", "jn316", "-t", "ASV", "--plain"}).out, QString("God loved the world so.\n"));
@@ -621,30 +623,30 @@ private slots:
             QVERIFY(!bible.createAndAssignTag(QVariantMap{{"versionId", "eng_asv"}, {"book", 43}, {"chapter", 3}, {"start", 16},
                                                           {"endBook", 43}, {"endChapter", 3}, {"end", 16}}, "kept").isEmpty());
         }
-        QCOMPARE(run({"translations", "install", "eng_asv"}, {}, false, dependencies).out, QString("Replaced ASV (eng_asv).\n"));
+        QCOMPARE(run({"versions", "install", "eng_asv"}, {}, false, dependencies).out, QString("Replaced ASV (eng_asv).\n"));
         QVERIFY(run({"marks", "-t", "ASV"}).out.contains("#kept"));
         // Removed, its marks wait for it; with --delete-marks they go too.
-        const auto removed = run({"translations", "remove", "asv"});
+        const auto removed = run({"versions", "remove", "asv"});
         QCOMPARE(removed.status, 0); QCOMPARE(removed.out, QString("Removed ASV (eng_asv); your marks in it stay for when you install it again.\n"));
-        QVERIFY(!run({"translations", "--names"}).out.contains("ASV"));
-        QCOMPARE(run({"translations", "install", "asv"}, {}, false, dependencies).status, 0);
+        QVERIFY(!run({"versions", "--names"}).out.contains("ASV"));
+        QCOMPARE(run({"versions", "install", "asv"}, {}, false, dependencies).status, 0);
         QVERIFY(run({"marks", "-t", "ASV"}).out.contains("#kept"));
-        QCOMPARE(run({"translations", "remove", "ASV", "--delete-marks"}).out, QString("Removed ASV (eng_asv), and your marks in it.\n"));
-        QCOMPARE(run({"translations", "install", "asv"}, {}, false, dependencies).status, 0);
+        QCOMPARE(run({"versions", "remove", "ASV", "--delete-marks"}).out, QString("Removed ASV (eng_asv), and your marks in it.\n"));
+        QCOMPARE(run({"versions", "install", "asv"}, {}, false, dependencies).status, 0);
         QCOMPARE(run({"marks", "-t", "ASV"}).err, QString("No marks in ASV yet.\n"));
         QCOMPARE(reading(), before);
         // Each that fails says why; the others install.
-        const auto failing = run({"translations", "install", "eng_bar", "nope", "spa_r09"}, {}, false, dependencies);
+        const auto failing = run({"versions", "install", "eng_bar", "nope", "spa_r09"}, {}, false, dependencies);
         QCOMPARE(failing.status, 1); QVERIFY(failing.out.isEmpty());
-        QVERIFY2(failing.err.contains("eng_bar: Download failed (HTTP 404).") && failing.err.contains(QStringLiteral("no translation \u201cnope\u201d"))
+        QVERIFY2(failing.err.contains("eng_bar: Download failed (HTTP 404).") && failing.err.contains(QStringLiteral("no version \u201cnope\u201d"))
                  && failing.err.contains("spa_r09 cannot be installed"), qPrintable(failing.err));
-        QCOMPARE(run({"translations", "install"}).status, 2);
-        QCOMPARE(run({"translations", "remove", "nope"}).status, 1);
+        QCOMPARE(run({"versions", "install"}).status, 2);
+        QCOMPARE(run({"versions", "remove", "nope"}).status, 1);
         // Progress shows on a terminal, its line cleared when done.
         QString out, err, in;
         QTextStream outStream(&out), errStream(&err), inStream(&in);
         CommandLine::Terminal terminal; terminal.errors = true;
-        QCOMPARE(CommandLine::run({"translations", "install", "asv"}, outStream, errStream, inStream, terminal, dependencies), 0);
+        QCOMPARE(CommandLine::run({"versions", "install", "asv"}, outStream, errStream, inStream, terminal, dependencies), 0);
         errStream.flush();
         QVERIFY2(err.contains(QStringLiteral("\rDownloading ASV\u2026 100%")) && err.contains(QStringLiteral("\rInstalling ASV\u2026 "))
                  && err.endsWith("\r\x1b[K"), qPrintable(err));
@@ -653,19 +655,19 @@ private slots:
         QVERIFY(AoFixture::write(file, AoFixture::complete("eng_imp", {AoFixture::book("JHN", 1, {AoFixture::chapter(3, {
             AoFixture::verse(16, {"Imported words."})})})}, "Imported fixture")));
         QCOMPARE(run({"import", file}).out, QString("Installed eng_imp (eng_imp).\n"));
-        QCOMPARE(run({"translations", "import", file}).out, QString("Replaced eng_imp (eng_imp).\n"));
+        QCOMPARE(run({"versions", "import", file}).out, QString("Replaced eng_imp (eng_imp).\n"));
         QCOMPARE(reading(), before);
         const auto missing = run({"import", fixtures.filePath("missing.json")});
         QCOMPARE(missing.status, 1); QVERIFY2(missing.err.contains("Cannot read the selected AO JSON file."), qPrintable(missing.err));
         QCOMPARE(run({"import"}).status, 2);
-        QCOMPARE(run({"help", "import"}).out, run({"help", "translations", "import"}).out);
+        QCOMPARE(run({"help", "import"}).out, run({"help", "versions", "import"}).out);
         // With none installed, the first becomes the one you read.
         QTemporaryDir home;
         const QByteArray previous = qgetenv("XDG_DATA_HOME");
         const auto restore = qScopeGuard([&] { qputenv("XDG_DATA_HOME", previous); });
         qputenv("XDG_DATA_HOME", QFile::encodeName(home.path()));
         QCOMPARE(run({"import", file}).status, 0);
-        QCOMPARE(run({"translations"}).out, QString("* eng_imp  Imported fixture  (eng_imp)\n"));
+        QCOMPARE(run({"versions"}).out, QString("* eng_imp  Imported fixture  (eng_imp)\n"));
     }
     // A verse the translation joined to another is quoted as the verse holding
     // it, which stderr names.

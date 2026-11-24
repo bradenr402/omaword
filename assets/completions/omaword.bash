@@ -17,10 +17,10 @@ _omaword_subcommands()
 _omaword()
 {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[COMP_CWORD-1]}
-    local commands="open lookup read quote refs search link books marks tags desk history ribbon translations catalog completion help"
+    local commands="open lookup read quote refs search link books marks tags desk history ribbon versions catalog completion help"
     case $prev in
         -t | --translation)
-            COMPREPLY=($(compgen -W "$(omaword translations --names 2>/dev/null)" -- "$cur"))
+            COMPREPLY=($(compgen -W "$(omaword versions --names 2>/dev/null)" -- "$cur"))
             return ;;
         --color)
             COMPREPLY=($(compgen -W "auto always never" -- "$cur"))
@@ -66,8 +66,8 @@ _omaword()
         "desk show" | "catalog refresh" | "translations install" | "versions install") options="--help" ;;
         "catalog list") options="--language --all-languages --json --help" ;;
         "translations list" | "versions list") options="--names --json --help" ;;
-        "translations show" | "versions show") options="--json --help" words=$(omaword translations --names 2>/dev/null) ;;
-        "translations remove" | "versions remove") options="--delete-marks --help" words=$(omaword translations --names 2>/dev/null) ;;
+        "translations show" | "versions show") options="--json --help" words=$(omaword versions --names 2>/dev/null) ;;
+        "translations remove" | "versions remove") options="--delete-marks --help" words=$(omaword versions --names 2>/dev/null) ;;
         completion) ((COMP_CWORD == 2)) && words="bash zsh fish" ;;
         help) ((COMP_CWORD == 2)) && words="$commands"
               ((COMP_CWORD == 3)) && words=$(_omaword_subcommands "${COMP_WORDS[2]}") ;;

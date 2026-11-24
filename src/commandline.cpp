@@ -24,8 +24,8 @@ static void initCoreResources() { Q_INIT_RESOURCE(core); }
 namespace CommandLine {
 namespace {
 struct Option { QString flags, text; };
-// A command, a group of them named for what they manage (translations), or
-// one of a group's (translations list).
+// A command, a group of them named for what they manage (versions), or
+// one of a group's (versions list).
 struct Command {
     QString name, arguments, summary, description;
     QList<Option> options;
@@ -37,7 +37,7 @@ struct Command {
     bool words = false;
 };
 const Option translationOption{QStringLiteral("-t, --translation <name>"),
-    QStringLiteral("Use this translation: its abbreviation (NET) or ID (eng_net), in any case. Default: the one you read.")};
+    QStringLiteral("Use this version: its abbreviation (NET) or ID (eng_net), in any case. Default: the one you read.")};
 const Option helpOption{QStringLiteral("-h, --help"), QStringLiteral("Show this help.")};
 
 const QList<Command> &commands()
@@ -45,7 +45,7 @@ const QList<Command> &commands()
     static const QList<Command> list{
         {"open", "<passage> [--here] [-t <name>]", "Open a passage in a window",
          "Opens the passage in a new OmaWord window, starting OmaWord if it is not running. With --here it opens in "
-         "the window you were reading instead. A translation other than the window's switches the window to it.",
+         "the window you were reading instead. A version other than the window's switches the window to it.",
          {translationOption, {"    --here", "Open in the window you were reading, not a new one."}, helpOption},
          {"omaword open jn316", "omaword open \"Romans 8\" --here", "omaword open ps23 -t KJV"}, false},
         {"lookup", "[<text>] [-t <name>]", "Look up a passage in a small window",
@@ -59,7 +59,7 @@ const QList<Command> &commands()
          "           { float = true, center = true, no_anim = true })",
          {translationOption, helpOption}, {"omaword lookup", "omaword lookup rom 8", "omaword lookup -t KJV"}, false},
         {"read", "<passage>... [--footnotes] [--json] [-t <name>]", "Print passages as the reader lays them out",
-         "Prints each passage as OmaWord's reader shows it, under its reference and translation: section headings, "
+         "Prints each passage as OmaWord's reader shows it, under its reference and version: section headings, "
          "paragraphs, poem lines indented by their level, verse numbers, and a numbered marker where a footnote is. "
          "Verse numbers, headings, and the words of Jesus in red follow OmaWord's settings. Lines wrap to the "
          "terminal's width, piped into a pager too. Given \"-\" (or no passage while input is piped in), it reads "
@@ -67,7 +67,7 @@ const QList<Command> &commands()
          {translationOption, {"    --footnotes", "Print the footnotes after each passage, numbered as their markers."},
           {"    --color <when>", "Bold the titles and headings, and color the words of Jesus: auto (on a terminal, unless "
                                "NO_COLOR is set), always, or never."},
-          {"    --json", "Print a JSON array: each passage's reference, translation, and verses, with their headings, "
+          {"    --json", "Print a JSON array: each passage's reference, version, and verses, with their headings, "
                          "paragraphs, poem levels, footnotes, and words of Jesus."}, helpOption},
          {"omaword read ps23", "omaword read \"John 3\" --footnotes -t KJV", "omaword read \"Romans 8\" | less"}, true},
         {"quote", "<passage>... [--all | -t <name>] [--plain] [--json]", "Print passages as quotations",
@@ -75,15 +75,15 @@ const QList<Command> &commands()
          "reference after an em dash, with a blank line between passages. Given \"-\" (or no passage while input is "
          "piped in), it reads passages from standard input, one per line. No window opens, and your reading place "
          "stays where it was.",
-         {translationOption, {"    --all", "Quote each passage in every installed translation, the one you read first, "
-                                         "each reference followed by the translation's abbreviation."},
+         {translationOption, {"    --all", "Quote each passage in every installed version, the one you read first, "
+                                         "each reference followed by the version's abbreviation."},
           {"    --plain", "Print the text alone: no quotation marks, verse numbers, or reference."},
-          {"    --json", "Print a JSON array: each passage's reference, translation, text, and verses."}, helpOption},
+          {"    --json", "Print a JSON array: each passage's reference, version, text, and verses."}, helpOption},
          {"omaword quote jn316", "omaword quote ps23 -t KJV --plain | wl-copy", "omaword quote \"Genesis 1:1-3\" \"John 1:1-5\"",
           "omaword quote rom828 --all", "printf 'jn316\\nrom 8:28\\n' | omaword quote"}, true},
         {"refs", "<passage>... [--quote] [--limit <n>] [--json] [-t <name>]", "Print cross-references and passages tagged alike",
          "Prints what OmaWord's See also gives for each passage: the passages tagged alike (sharing its tags, or those "
-         "of marks over it) in every translation, then OpenBible.info's cross-references, most voted first, each with "
+         "of marks over it) in every version, then OpenBible.info's cross-references, most voted first, each with "
          "its opening words. See also follows verses, not whole chapters. The exit status is 1 when a passage has "
          "neither.",
          {translationOption, {"    --quote", "Print each passage in full, as a quotation."},
@@ -97,22 +97,22 @@ const QList<Command> &commands()
          "run across verses. Words in slashes are a regular expression, as in chapter find, matched within one verse. "
          "Case is ignored unless a word (or the expression) has a capital letter: \\c ignores it, \\C keeps it. Matches "
          "print in Bible order, the matched words emphasized on a terminal. The exit status is 1 when nothing matches.",
-         {translationOption, {"    --all", "Search every installed translation, the one you read first."},
+         {translationOption, {"    --all", "Search every installed version, the one you read first."},
           {"    --in <part>", "Search only these books: ot, nt, apocrypha (the books after them), or a book, such as "
                               "John or jn. Repeat it for more."},
           {"    --limit <n>", "Print at most n matches (0: all). Default: 20 on a terminal, all otherwise."},
           {"    --color <when>", "Emphasize matches: auto (on a terminal, unless NO_COLOR is set), always, or never."},
-          {"    --json", "Print a JSON array: each match's reference, translation, text, and matched spans."}, helpOption},
+          {"    --json", "Print a JSON array: each match's reference, version, text, and matched spans."}, helpOption},
          {"omaword search living water", "omaword search '\"the word became flesh\"' --all", "omaword search '/lov(e|ed) the world/'",
           "omaword search shepherd --in ot --in John", "omaword search grace --limit 0 | wc -l"}, true},
         {"link", "<passage>... [-t <name>]", "Print an omaword: link to a passage",
          "Prints a link that opens the passage in OmaWord, in the window you were reading: from a web page, a note "
          "elsewhere, or a script. Links look like omaword:John%203:16, or omaword:John%203:16?translation=KJV for a "
-         "translation.",
+         "version.",
          {translationOption, helpOption}, {"omaword link jn316", "xdg-open \"$(omaword link ps23 -t KJV)\""}, true},
-        {"books", "", "List a translation's books, or a book's outline", "", {}, {}, true, "list"},
-        {"books list", "[--json] [-t <name>]", "List the translation's books",
-         "Lists the translation's books, in its order, with how many chapters each has.",
+        {"books", "", "List a version's books, or a book's outline", "", {}, {}, true, "list"},
+        {"books list", "[--json] [-t <name>]", "List the version's books",
+         "Lists the version's books, in its order, with how many chapters each has.",
          {translationOption, {"    --json", "Print a JSON array: each book's name, code, abbreviation, and chapters."}, helpOption},
          {"omaword books", "omaword books -t KJV --json"}, true},
         {"books outline", "<book|chapter> [--json] [-t <name>]", "Print a book's section headings",
@@ -122,29 +122,29 @@ const QList<Command> &commands()
          {"omaword books outline John", "omaword books outline \"Psalm 119\" -t KJV"}, true},
         {"marks", "", "List your highlights, notes, and tags", "", {}, {}, true, "list", true},
         {"marks list", "[<words>...] [--tag <name>]... [options]", "List your marks",
-         "Lists your marks (each passage you highlighted, wrote a note on, or tagged) in the translation you read, in "
-         "Bible order: its reference and translation, whether it is highlighted, and its tags, then its note on one "
+         "Lists your marks (each passage you highlighted, wrote a note on, or tagged) in the version you read, in "
+         "Bible order: its reference and version, whether it is highlighted, and its tags, then its note on one "
          "line, or its opening words without one. As in OmaWord's Marks, each word must match a mark's reference, "
-         "translation, note, tags, or text, ignoring case, and #name matches a tag starting with name, as --tag does. "
+         "version, note, tags, or text, ignoring case, and #name matches a tag starting with name, as --tag does. "
          "The exit status is 1 when nothing matches.",
-         {translationOption, {"    --all", "List the marks in every installed translation."},
+         {translationOption, {"    --all", "List the marks in every installed version."},
           {"    --tag <name>", "Only marks with a tag starting with name. Repeat it to need more tags."},
           {"    --notes", "Only marks with a note."}, {"    --highlights", "Only highlighted marks."},
-          {"    --json", "Print a JSON array: each mark's reference, translation, highlight, note, tags, text, and "
+          {"    --json", "Print a JSON array: each mark's reference, version, highlight, note, tags, text, and "
                          "when it was made and changed."}, helpOption},
          {"omaword marks", "omaword marks --tag grace --all", "omaword marks shepherd --notes"}, true},
         {"marks show", "<passage> [--json] [-t <name>]", "Print the marks on a passage",
-         "Prints the marks on a passage or within it, in the translation you read, as marks list does but with each "
+         "Prints the marks on a passage or within it, in the version you read, as marks list does but with each "
          "note whole, as you wrote it. The exit status is 1 when there are none.",
          {translationOption, {"    --json", "Print a JSON array, as marks list does."}, helpOption},
          {"omaword marks show jn316", "omaword marks show \"Romans 8\""}, true},
         {"marks export", "[-o <file>]", "Print your marks as Markdown",
-         "Prints your marks as Markdown, as OmaWord's Export writes them: a section for each translation, then each "
+         "Prints your marks as Markdown, as OmaWord's Export writes them: a section for each version, then each "
          "mark's reference, highlight, tags, and note. With -o it writes them to a file instead, readable by you alone.",
          {{"-o, --output <file>", "Write them to this file."}, helpOption},
          {"omaword marks export > notes.md", "omaword marks export -o ~/Documents/omaword-notes.md"}, true},
         {"marks backup", "<file|->", "Back up your marks as JSON",
-         "Writes the backup OmaWord's Back up writes, which its Restore reads: every translation's marks and reading "
+         "Writes the backup OmaWord's Back up writes, which its Restore reads: every version's marks and reading "
          "place, your tags, and the Desk, in a file readable by you alone. Given -, it prints the backup instead.",
          {helpOption}, {"omaword marks backup ~/omaword-backup.json", "omaword marks backup - | gzip > backup.json.gz"}, true},
         {"tags", "", "List your tags", "", {}, {}, true, "list"},
@@ -158,54 +158,54 @@ const QList<Command> &commands()
         {"history", "", "List the passages you visited", "", {}, {}, true, "list"},
         {"history list", "[--json]", "List the passages you visited",
          "Lists History, the passages you visited, newest first, each after when you did.",
-         {{"    --json", "Print a JSON array: each visit's reference, translation, and time."}, helpOption},
+         {{"    --json", "Print a JSON array: each visit's reference, version, and time."}, helpOption},
          {"omaword history", "omaword history | head"}, true},
         {"ribbon", "", "Print where the ribbon lies", "", {}, {}, true, "show"},
         {"ribbon show", "[--json]", "Print where the ribbon lies",
          "Prints the passage where the ribbon lies, the reading place you keep. The exit status is 1 when it lies "
          "nowhere.",
-         {{"    --json", "Print a JSON object: its reference, translation, and when it was placed."}, helpOption},
+         {{"    --json", "Print a JSON object: its reference, version, and when it was placed."}, helpOption},
          {"omaword ribbon"}, true},
-        {"translations", "", "List, show, install, and remove translations",
-         "omaword versions is the same, and omaword import is translations import. Installing, removing, and importing "
-         "change the library as Versions does: a running OmaWord's windows follow, and the translation you read stays "
+        {"versions", "", "List, show, install, and remove versions",
+         "omaword translations is the same, and omaword import is versions import. Installing, removing, and importing "
+         "change the library as Versions does: a running OmaWord's windows follow, and the version you read stays "
          "the one you read, unless none is installed yet.", {}, {}, true, "list"},
-        {"translations list", "[--names] [--json]", "List the installed translations",
-         "Lists the installed translations with their abbreviations and IDs; * marks the one you read.",
+        {"versions list", "[--names] [--json]", "List the installed versions",
+         "Lists the installed versions with their abbreviations and IDs; * marks the one you read.",
          {{"    --names", "Print the abbreviations alone, one per line."}, {"    --json", "Print a JSON array."}, helpOption},
-         {"omaword translations"}, true},
-        {"translations show", "[<name>] [--json]", "Show a translation's source and rights",
-         "Prints what OmaWord knows of an installed translation, by default the one you read: its name, "
+         {"omaword versions"}, true},
+        {"versions show", "[<name>] [--json]", "Show a version's source and rights",
+         "Prints what OmaWord knows of an installed version, by default the one you read: its name, "
          "abbreviation, ID, language, and contents, AO's revision of it, and its rights as its source gives them, "
          "which About & Attribution shows too.",
          {{"    --json", "Print a JSON object."}, helpOption},
-         {"omaword translations show", "omaword translations show KJV"}, true},
-        {"translations install", "<id>...", "Install translations from AO Lab's catalog",
-         "Downloads each translation from AO Lab, named by its ID or abbreviation in the catalog (omaword catalog lists "
+         {"omaword versions show", "omaword versions show KJV"}, true},
+        {"versions install", "<id>...", "Install versions from AO Lab's catalog",
+         "Downloads each version from AO Lab, named by its ID or abbreviation in the catalog (omaword catalog lists "
          "them), checks it, and installs it, or replaces the installed copy, keeping your marks. Progress shows on a "
          "terminal. The exit status is 1 when one fails.",
-         {helpOption}, {"omaword translations install eng_kjv", "omaword translations install BSB eng_asv"}, true},
-        {"translations remove", "<name>... [--delete-marks]", "Remove installed translations",
-         "Removes each installed translation, by its abbreviation or ID. Your marks in it stay for when you install it "
+         {helpOption}, {"omaword versions install eng_kjv", "omaword versions install BSB eng_asv"}, true},
+        {"versions remove", "<name>... [--delete-marks]", "Remove installed versions",
+         "Removes each installed version, by its abbreviation or ID. Your marks in it stay for when you install it "
          "again, unless --delete-marks deletes them too; your tags and the Desk stay either way.",
          {{"    --delete-marks", "Delete your marks in it as well."}, helpOption},
-         {"omaword translations remove ASV"}, true},
-        {"translations import", "<file>", "Install a translation from AO complete JSON",
-         "Installs a translation, or replaces the installed copy keeping your marks, from a file of AO standard "
+         {"omaword versions remove ASV"}, true},
+        {"versions import", "<file>", "Install a version from AO complete JSON",
+         "Installs a version, or replaces the installed copy keeping your marks, from a file of AO standard "
          "complete JSON. omaword import is the same.",
-         {helpOption}, {"omaword translations import ~/Downloads/eng_net_complete.json"}, true},
-        {"catalog", "", "Browse AO Lab's catalog of translations", "", {}, {}, true, "list", true},
-        {"catalog list", "[<words>...] [--language <code> | --all-languages]", "List the translations AO Lab offers",
-         "Lists the translations in AO Lab's catalog, as last refreshed (else as OmaWord came with it), in English by "
+         {helpOption}, {"omaword versions import ~/Downloads/eng_net_complete.json"}, true},
+        {"catalog", "", "Browse AO Lab's catalog of versions", "", {}, {}, true, "list", true},
+        {"catalog list", "[<words>...] [--language <code> | --all-languages]", "List the versions AO Lab offers",
+         "Lists the versions in AO Lab's catalog, as last refreshed (else as OmaWord came with it), in English by "
          "default: each one's abbreviation, name, and ID, and whether it is installed. Each word must match a "
-         "translation's name, English name, ID, or abbreviation, ignoring case. The exit status is 1 when none does.",
-         {{"    --language <code>", "List the translations in this language, by its ISO 639-3 code, such as spa."},
-          {"    --all-languages", "List the translations in every language."},
-          {"    --json", "Print a JSON array: each translation's ID, abbreviation, names, language, contents, and whether "
+         "version's name, English name, ID, or abbreviation, ignoring case. The exit status is 1 when none does.",
+         {{"    --language <code>", "List the versions in this language, by its ISO 639-3 code, such as spa."},
+          {"    --all-languages", "List the versions in every language."},
+          {"    --json", "Print a JSON array: each version's ID, abbreviation, names, language, contents, and whether "
                          "it is installed or can be."}, helpOption},
          {"omaword catalog", "omaword catalog standard", "omaword catalog --language spa"}, true},
-        {"catalog show", "<id> [--json]", "Show a translation in AO Lab's catalog",
-         "Prints what AO Lab's catalog says of a translation, named by its ID or abbreviation: its name, language, "
+        {"catalog show", "<id> [--json]", "Show a version in AO Lab's catalog",
+         "Prints what AO Lab's catalog says of a version, named by its ID or abbreviation: its name, language, "
          "and contents, whether it is installed, and its terms and permissions, as Details & Attribution shows them.",
          {{"    --json", "Print a JSON object."}, helpOption}, {"omaword catalog show eng_kjv", "omaword catalog show BSB"}, true},
         {"catalog refresh", "", "Download AO Lab's current catalog",
@@ -225,8 +225,9 @@ const QList<Command> &commands()
 
 const Command *find(QString name)
 {
-    if (name == QStringLiteral("versions") || name.startsWith(QStringLiteral("versions "))) name.replace(0, 8, QStringLiteral("translations"));
-    if (name == QStringLiteral("import")) name = QStringLiteral("translations import");
+    // "translations" is the group's older name, and AO's word for them.
+    if (name == QStringLiteral("translations") || name.startsWith(QStringLiteral("translations "))) name.replace(0, 12, QStringLiteral("versions"));
+    if (name == QStringLiteral("import")) name = QStringLiteral("versions import");
     for (const auto &command : commands()) if (command.name == name) return &command;
     return nullptr;
 }
@@ -278,7 +279,7 @@ void printHelp(QTextStream &out)
     for (const auto &command : commands())
         if (!command.name.contains(' ')) text += tableRow(command.name, command.summary, 16) + '\n';
     text += "\nOptions:\n"
-        + tableRow(translationOption.flags, "The translation a command reads: its abbreviation or ID. "
+        + tableRow(translationOption.flags, "The version a command reads: its abbreviation or ID. "
                                             "Default: the one you read.", 28) + '\n'
         + tableRow("-h, --help", "Show help (omaword help <command>: a command's)", 28) + '\n'
         + tableRow("-v, --version", "Show OmaWord's version", 28) + "\n\n"
@@ -290,13 +291,13 @@ void printHelp(QTextStream &out)
         + "  omaword read ps23 --footnotes\n"
         + "  omaword quote jn316\n  omaword quote ps23 -t KJV --plain | wl-copy\n  omaword search \"living water\" --all\n"
         + "  omaword open \"Romans 8\" --here\n\n"
-        + "Exit status:\n" + wrap("0 on success; 1 when it fails (an unknown passage or translation, no match, nothing "
+        + "Exit status:\n" + wrap("0 on success; 1 when it fails (an unknown passage or version, no match, nothing "
                                   "installed); 2 for a usage error.", 80, 2) + '\n';
     out << branded(text);
     out.flush();
 }
 
-// "omaword translations [list] [--names] [--json]": a group's default
+// "omaword versions [list] [--names] [--json]": a group's default
 // command may go unnamed.
 QString usageLine(const Command &command)
 {
@@ -418,7 +419,7 @@ bool ready(const BibleBackend &bible, const QString &command, QTextStream &err)
 {
     if (bible.ready()) return true;
     failure(err, command, bible.error().isEmpty() || bible.versions().isEmpty()
-        ? branded("no translation is installed yet. Add one in OmaWord (Add version) or with omaword translations install <id>.")
+        ? branded("no version is installed yet. Add one in OmaWord (Add version) or with omaword versions install <id>.")
         : bible.error());
     return false;
 }
@@ -430,7 +431,7 @@ bool useTranslation(BibleBackend &bible, const QString &name, const QString &com
     if (name.isEmpty()) return true;
     const QString id = bible.versionIdFor(name);
     if (id.isEmpty()) {
-        failure(err, command, "no installed translation \u201c" + name + "\u201d (installed: " + translationList(bible) + ").");
+        failure(err, command, "no installed version \u201c" + name + "\u201d (installed: " + translationList(bible) + ").");
         return false;
     }
     if (bible.readVersion(id)) return true;
@@ -496,8 +497,8 @@ int quote(const QStringList &arguments, QTextStream &out, QTextStream &err, QTex
     if (!p.parse(arguments)) return usage(err, "quote", p.parser.errorText());
     if (p.parser.isSet(p.help)) { printHelp(out, *find("quote")); return Success; }
     if (p.parser.positionalArguments().isEmpty() && terminal.input) return usage(err, "quote", "name a passage, such as: omaword quote jn316");
-    if (p.parser.isSet(all) && p.parser.isSet(p.translation)) return usage(err, "quote", "--all and --translation quote different translations; use one.");
-    if (p.parser.isSet(all) && p.parser.isSet(plain)) return usage(err, "quote", "--plain names no translation, so it cannot go with --all.");
+    if (p.parser.isSet(all) && p.parser.isSet(p.translation)) return usage(err, "quote", "--all and --translation quote different versions; use one.");
+    if (p.parser.isSet(all) && p.parser.isSet(plain)) return usage(err, "quote", "--plain names no version, so it cannot go with --all.");
     BibleBackend bible;
     if (!useTranslation(bible, p.parser.value(p.translation), "quote", err)) return Failure;
     const QStringList items = passages(bible, p.parser.positionalArguments(), in, terminal);
@@ -765,7 +766,7 @@ int search(const QStringList &arguments, QTextStream &out, QTextStream &err, con
     if (p.parser.isSet(p.help)) { printHelp(out, *find("search")); return Success; }
     const QString query = p.parser.positionalArguments().join(' ').trimmed();
     if (query.isEmpty()) return usage(err, "search", "name what to search for, such as: omaword search living water");
-    if (p.parser.isSet(all) && p.parser.isSet(p.translation)) return usage(err, "search", "--all and --translation search different translations; use one.");
+    if (p.parser.isSet(all) && p.parser.isSet(p.translation)) return usage(err, "search", "--all and --translation search different versions; use one.");
     bool number = true;
     const int count = p.parser.isSet(limit) ? p.parser.value(limit).toInt(&number) : (terminal.output ? 20 : 0);
     if (!number || count < 0) return usage(err, "search", "--limit takes a number (0: every match).");
@@ -831,9 +832,9 @@ int translations(const QStringList &arguments, QTextStream &out, QTextStream &er
 {
     const QCommandLineOption names(QStringLiteral("names")), json(QStringLiteral("json"));
     Parser p({names, json});
-    if (!p.parse(arguments)) return usage(err, "translations list", p.parser.errorText());
-    if (p.parser.isSet(p.help)) { printHelp(out, *find("translations list")); return Success; }
-    if (!p.parser.positionalArguments().isEmpty() || p.parser.isSet(p.translation)) return usage(err, "translations list", "takes no arguments.");
+    if (!p.parse(arguments)) return usage(err, "versions list", p.parser.errorText());
+    if (p.parser.isSet(p.help)) { printHelp(out, *find("versions list")); return Success; }
+    if (!p.parser.positionalArguments().isEmpty() || p.parser.isSet(p.translation)) return usage(err, "versions list", "takes no arguments.");
     BibleBackend bible;
     const auto rows = bible.versions();
     if (p.parser.isSet(json)) {
@@ -857,7 +858,7 @@ int translations(const QStringList &arguments, QTextStream &out, QTextStream &er
     }
     out.flush();
     if (rows.isEmpty() && !p.parser.isSet(names))
-        err << branded("No translation is installed yet. Add one in OmaWord (Add version) or with omaword translations install <id>.") << Qt::endl;
+        err << branded("No version is installed yet. Add one in OmaWord (Add version) or with omaword versions install <id>.") << Qt::endl;
     return Success;
 }
 
@@ -865,16 +866,16 @@ int translationDetails(const QStringList &arguments, QTextStream &out, QTextStre
 {
     const QCommandLineOption json(QStringLiteral("json"));
     Parser p({json});
-    if (!p.parse(arguments)) return usage(err, "translations show", p.parser.errorText());
-    if (p.parser.isSet(p.help)) { printHelp(out, *find("translations show")); return Success; }
-    if (p.parser.isSet(p.translation)) return usage(err, "translations show", "name the translation alone: omaword translations show KJV");
+    if (!p.parse(arguments)) return usage(err, "versions show", p.parser.errorText());
+    if (p.parser.isSet(p.help)) { printHelp(out, *find("versions show")); return Success; }
+    if (p.parser.isSet(p.translation)) return usage(err, "versions show", "name the version alone: omaword versions show KJV");
     const QString name = p.parser.positionalArguments().join(' ').trimmed();
     BibleBackend bible;
-    if (name.isEmpty() && !ready(bible, "translations show", err)) return Failure;
+    if (name.isEmpty() && !ready(bible, "versions show", err)) return Failure;
     const QString id = name.isEmpty() ? bible.versionId() : bible.versionIdFor(name);
-    if (id.isEmpty()) return failure(err, "translations show", "no installed translation \u201c" + name + "\u201d (installed: " + translationList(bible) + ").");
+    if (id.isEmpty()) return failure(err, "versions show", "no installed version \u201c" + name + "\u201d (installed: " + translationList(bible) + ").");
     const auto details = bible.versionDetails(id);
-    if (details.isEmpty()) return failure(err, "translations show", "cannot read " + id + "'s text.");
+    if (details.isEmpty()) return failure(err, "versions show", "cannot read " + id + "'s text.");
     const auto count = [&](const char *key) { return details.value(key).toInt(); };
     if (p.parser.isSet(json)) {
         out << CommandLine::json(QJsonDocument(QJsonObject{{"id", id}, {"abbreviation", details.value("abbreviation").toString()},
@@ -909,8 +910,8 @@ QVariantMap catalogEntry(const QVariantList &entries, const QString &name, QStri
     if (english.size() == 1) return english.first().toMap();
     QStringList ids;
     for (const auto &value : std::as_const(matches)) ids << value.toMap().value("id").toString();
-    *error = matches.isEmpty() ? "AO Lab's catalog has no translation \u201c" + name + "\u201d; omaword catalog lists them."
-                               : "several translations go by \u201c" + name + "\u201d (" + ids.join(", ") + "); name one by its ID.";
+    *error = matches.isEmpty() ? "AO Lab's catalog has no version \u201c" + name + "\u201d; omaword catalog lists them."
+                               : "several versions go by \u201c" + name + "\u201d (" + ids.join(", ") + "); name one by its ID.";
     return {};
 }
 // Whether a catalog entry is installed, and whether AO Lab has another
@@ -947,7 +948,7 @@ int catalogList(const QStringList &arguments, QTextStream &out, QTextStream &err
     Parser p({language, every, json});
     if (!p.parse(arguments)) return usage(err, "catalog list", p.parser.errorText());
     if (p.parser.isSet(p.help)) { printHelp(out, *find("catalog list")); return Success; }
-    if (p.parser.isSet(p.translation)) return usage(err, "catalog list", "--translation names an installed one; list them with omaword translations.");
+    if (p.parser.isSet(p.translation)) return usage(err, "catalog list", "--translation names an installed one; list them with omaword versions.");
     if (p.parser.isSet(language) && p.parser.isSet(every)) return usage(err, "catalog list", "--language and --all-languages list different ones; use one.");
     VersionCatalog catalog(network);
     if (catalog.entries().isEmpty()) return failure(err, "catalog list", catalog.error());
@@ -963,7 +964,7 @@ int catalogList(const QStringList &arguments, QTextStream &out, QTextStream &err
                                            entry.value("id").toString(), entry.value("abbreviation").toString()}.join('\n').toLower();
         if (std::all_of(words.cbegin(), words.cend(), [&](const QString &word) { return fields.contains(word); })) shown << entry;
     }
-    if (shown.isEmpty()) return failure(err, "catalog list", "no translation in AO Lab's catalog matches.");
+    if (shown.isEmpty()) return failure(err, "catalog list", "no version in AO Lab's catalog matches.");
     QJsonArray array;
     int width = 0;
     for (const auto &value : std::as_const(shown)) width = std::max<int>(width, value.toMap().value("abbreviation").toString().size());
@@ -987,7 +988,7 @@ int catalogShow(const QStringList &arguments, QTextStream &out, QTextStream &err
     if (!p.parse(arguments)) return usage(err, "catalog show", p.parser.errorText());
     if (p.parser.isSet(p.help)) { printHelp(out, *find("catalog show")); return Success; }
     const QString name = p.parser.positionalArguments().join(' ').trimmed();
-    if (name.isEmpty() || p.parser.isSet(p.translation)) return usage(err, "catalog show", "name a translation by its ID, such as: omaword catalog show eng_kjv");
+    if (name.isEmpty() || p.parser.isSet(p.translation)) return usage(err, "catalog show", "name a version by its ID, such as: omaword catalog show eng_kjv");
     VersionCatalog catalog(network);
     QString error;
     const auto entry = catalogEntry(catalog.entries(), name, &error);
@@ -1021,7 +1022,7 @@ int catalogRefresh(const QStringList &arguments, QTextStream &out, QTextStream &
     catalog.refresh();
     if (catalog.busy()) loop.exec();
     if (!catalog.error().isEmpty()) return failure(err, "catalog refresh", catalog.error());
-    out << "AO Lab's catalog lists " << catalog.entries().size() << " translations." << Qt::endl;
+    out << "AO Lab's catalog lists " << catalog.entries().size() << " versions." << Qt::endl;
     return Success;
 }
 
@@ -1074,11 +1075,11 @@ int installTranslations(const QStringList &arguments, QTextStream &out, QTextStr
                         const VersionCatalog::Dependencies &network)
 {
     Parser p;
-    if (!p.parse(arguments)) return usage(err, "translations install", p.parser.errorText());
-    if (p.parser.isSet(p.help)) { printHelp(out, *find("translations install")); return Success; }
+    if (!p.parse(arguments)) return usage(err, "versions install", p.parser.errorText());
+    if (p.parser.isSet(p.help)) { printHelp(out, *find("versions install")); return Success; }
     const QStringList names = p.parser.positionalArguments();
     if (names.isEmpty() || p.parser.isSet(p.translation))
-        return usage(err, "translations install", "name translations by their IDs, such as: omaword translations install eng_kjv");
+        return usage(err, "versions install", "name versions by their IDs, such as: omaword versions install eng_kjv");
     VersionCatalog catalog(network);
     BibleBackend bible;
     Progress progress{err, terminal.errors};
@@ -1100,7 +1101,7 @@ int installTranslations(const QStringList &arguments, QTextStream &out, QTextStr
                 continue;
             }
         }
-        failure(err, "translations install", error);
+        failure(err, "versions install", error);
         status = Failure;
     }
     return status;
@@ -1110,23 +1111,23 @@ int removeTranslations(const QStringList &arguments, QTextStream &out, QTextStre
 {
     const QCommandLineOption marks(QStringLiteral("delete-marks"));
     Parser p({marks});
-    if (!p.parse(arguments)) return usage(err, "translations remove", p.parser.errorText());
-    if (p.parser.isSet(p.help)) { printHelp(out, *find("translations remove")); return Success; }
+    if (!p.parse(arguments)) return usage(err, "versions remove", p.parser.errorText());
+    if (p.parser.isSet(p.help)) { printHelp(out, *find("versions remove")); return Success; }
     const QStringList names = p.parser.positionalArguments();
     if (names.isEmpty() || p.parser.isSet(p.translation))
-        return usage(err, "translations remove", "name installed translations, such as: omaword translations remove ASV");
+        return usage(err, "versions remove", "name installed versions, such as: omaword versions remove ASV");
     BibleBackend bible;
     int status = Success;
     for (const auto &name : names) {
         const QString id = bible.versionIdFor(name);
         if (id.isEmpty()) {
-            failure(err, "translations remove", "no installed translation \u201c" + name + "\u201d (installed: " + translationList(bible) + ").");
+            failure(err, "versions remove", "no installed version \u201c" + name + "\u201d (installed: " + translationList(bible) + ").");
             status = Failure;
             continue;
         }
         QString abbreviation = id;
         for (const auto &value : bible.versions()) if (value.toMap().value("id").toString() == id) abbreviation = value.toMap().value("abbreviation").toString();
-        if (!bible.removeVersion(id, p.parser.isSet(marks))) { failure(err, "translations remove", abbreviation + ": " + bible.error()); status = Failure; continue; }
+        if (!bible.removeVersion(id, p.parser.isSet(marks))) { failure(err, "versions remove", abbreviation + ": " + bible.error()); status = Failure; continue; }
         out << "Removed " << printable(abbreviation + " (" + id + ")")
             << (p.parser.isSet(marks) ? ", and your marks in it." : "; your marks in it stay for when you install it again.") << Qt::endl;
     }
@@ -1136,18 +1137,18 @@ int removeTranslations(const QStringList &arguments, QTextStream &out, QTextStre
 int importTranslation(const QStringList &arguments, QTextStream &out, QTextStream &err, const Terminal &terminal)
 {
     Parser p;
-    if (!p.parse(arguments)) return usage(err, "translations import", p.parser.errorText());
-    if (p.parser.isSet(p.help)) { printHelp(out, *find("translations import")); return Success; }
+    if (!p.parse(arguments)) return usage(err, "versions import", p.parser.errorText());
+    if (p.parser.isSet(p.help)) { printHelp(out, *find("versions import")); return Success; }
     const QStringList positional = p.parser.positionalArguments();
     if (positional.size() != 1 || p.parser.isSet(p.translation))
-        return usage(err, "translations import", "name one AO complete JSON file, such as: omaword import eng_net_complete.json");
+        return usage(err, "versions import", "name one AO complete JSON file, such as: omaword import eng_net_complete.json");
     const QFileInfo file(positional.first());
     BibleBackend bible;
     QStringList ids;
     for (const auto &value : bible.versions()) ids << value.toMap().value("id").toString();
     Progress progress{err, terminal.errors};
     if (!install(bible, QUrl::fromLocalFile(file.absoluteFilePath()), {}, file.fileName(), progress))
-        return failure(err, "translations import", bible.error());
+        return failure(err, "versions import", bible.error());
     out << (ids.contains(bible.versionId()) ? "Replaced " : "Installed ") << printable(bible.versionAbbreviation() + " (" + bible.versionId() + ").") << Qt::endl;
     return Success;
 }
@@ -1262,7 +1263,7 @@ int marks(const QStringList &arguments, QTextStream &out, QTextStream &err)
     Parser p({all, tagOption, notes, highlights, json});
     if (!p.parse(arguments)) return usage(err, "marks list", p.parser.errorText());
     if (p.parser.isSet(p.help)) { printHelp(out, *find("marks list")); return Success; }
-    if (p.parser.isSet(all) && p.parser.isSet(p.translation)) return usage(err, "marks list", "--all and --translation list different translations; use one.");
+    if (p.parser.isSet(all) && p.parser.isSet(p.translation)) return usage(err, "marks list", "--all and --translation list different versions; use one.");
     BibleBackend bible;
     if (!useTranslation(bible, p.parser.value(p.translation), "marks list", err)) return Failure;
     // As Marks filters them: every word must match, #name a tag starting so.
@@ -1291,7 +1292,7 @@ int marks(const QStringList &arguments, QTextStream &out, QTextStream &err)
     else out << text;
     out.flush();
     if (!array.isEmpty()) return Success;
-    const QString where = p.parser.isSet(all) ? QStringLiteral("any translation") : bible.versionAbbreviation();
+    const QString where = p.parser.isSet(all) ? QStringLiteral("any version") : bible.versionAbbreviation();
     if (words.isEmpty() && !p.parser.isSet(notes) && !p.parser.isSet(highlights)) { err << "No marks in " << printable(where) << " yet." << Qt::endl; return Success; }
     return failure(err, "marks list", "no mark in " + where + " matches.");
 }
@@ -1549,11 +1550,11 @@ int run(const QStringList &arguments, QTextStream &out, QTextStream &err, QTextS
     if (name == QStringLiteral("quote")) return quote(rest, out, err, in, terminal);
     if (name == QStringLiteral("refs")) return refs(rest, out, err, in, terminal);
     if (name == QStringLiteral("search")) return search(rest, out, err, terminal);
-    if (name == QStringLiteral("translations list")) return translations(rest, out, err);
-    if (name == QStringLiteral("translations show")) return translationDetails(rest, out, err);
-    if (name == QStringLiteral("translations install")) return installTranslations(rest, out, err, terminal, network);
-    if (name == QStringLiteral("translations remove")) return removeTranslations(rest, out, err);
-    if (name == QStringLiteral("translations import")) return importTranslation(rest, out, err, terminal);
+    if (name == QStringLiteral("versions list")) return translations(rest, out, err);
+    if (name == QStringLiteral("versions show")) return translationDetails(rest, out, err);
+    if (name == QStringLiteral("versions install")) return installTranslations(rest, out, err, terminal, network);
+    if (name == QStringLiteral("versions remove")) return removeTranslations(rest, out, err);
+    if (name == QStringLiteral("versions import")) return importTranslation(rest, out, err, terminal);
     if (name == QStringLiteral("catalog list")) return catalogList(rest, out, err, network);
     if (name == QStringLiteral("catalog show")) return catalogShow(rest, out, err, network);
     if (name == QStringLiteral("catalog refresh")) return catalogRefresh(rest, out, err, network);
@@ -1612,7 +1613,7 @@ bool request(const QStringList &arguments, SingleInstance::Request *request, QSt
         request->reference = positional.join(' ');
     }
     if (request->reference.size() > 1024) return fail("the passage is too long.");
-    if (request->translation.size() > 128) return fail("the translation's name is too long.");
+    if (request->translation.size() > 128) return fail("the version's name is too long.");
     return true;
 }
 

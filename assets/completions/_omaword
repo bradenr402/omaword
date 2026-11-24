@@ -4,24 +4,24 @@
 
 _omaword_translations() {
     local -a names
-    names=(${(f)"$(omaword translations --names 2>/dev/null)"})
-    _describe -t translations 'translation' names
+    names=(${(f)"$(omaword versions --names 2>/dev/null)"})
+    _describe -t versions 'version' names
 }
 
 # A group's commands, its default one first.
 _omaword_subcommands() {
     case $1 in
-        books) reply=("list:list the translation's books" "outline:print a book's section headings") ;;
+        books) reply=("list:list the version's books" "outline:print a book's section headings") ;;
         marks) reply=('list:list your marks' 'show:print the marks on a passage' 'export:print your marks as Markdown'
                       'backup:back up your marks as JSON') ;;
         tags) reply=('list:list your tags') ;;
         desk) reply=('show:print the Desk') ;;
         history) reply=('list:list the passages you visited') ;;
         ribbon) reply=('show:print where the ribbon lies') ;;
-        translations|versions) reply=('list:list the installed translations' "show:show a translation's source and rights"
-                                      "install:install translations from AO Lab's catalog" 'remove:remove installed translations'
-                                      'import:install a translation from AO complete JSON') ;;
-        catalog) reply=('list:list the translations AO Lab offers' "show:show a translation in AO Lab's catalog"
+        translations|versions) reply=('list:list the installed versions' "show:show a version's source and rights"
+                                      "install:install versions from AO Lab's catalog" 'remove:remove installed versions'
+                                      'import:install a version from AO complete JSON') ;;
+        catalog) reply=('list:list the versions AO Lab offers' "show:show a version in AO Lab's catalog"
                         "refresh:download AO Lab's current catalog") ;;
         *) reply=() ;;
     esac
@@ -37,19 +37,19 @@ _omaword() {
         'refs:print cross-references and passages tagged alike'
         'search:search the Bible'
         'link:print an omaword: link to a passage'
-        "books:list a translation's books, or a book's outline"
+        "books:list a version's books, or a book's outline"
         'marks:list your highlights, notes, and tags'
         'tags:list your tags'
         'desk:print the Desk'
         'history:list the passages you visited'
         'ribbon:print where the ribbon lies'
-        'translations:list, show, install, and remove translations'
-        "catalog:browse AO Lab's catalog of translations"
+        'versions:list, show, install, and remove versions'
+        "catalog:browse AO Lab's catalog of versions"
         'completion:print a shell completion script'
         'help:show help for OmaWord or a command'
     )
     local -a translation
-    translation=('(-t --translation)'{-t+,--translation=}'[use a translation (abbreviation or ID)]:translation:_omaword_translations')
+    translation=('(-t --translation)'{-t+,--translation=}'[use a version (abbreviation or ID)]:version:_omaword_translations')
     if (( CURRENT == 2 )); then
         _describe -t commands 'command' commands
         _arguments '(- *)'{-h,--help}'[show help]' '(- *)'{-v,--version}'[show the version]'
@@ -75,15 +75,15 @@ _omaword() {
         lookup) _arguments $translation '(- *)'{-h,--help}'[show help]' '*:text:' ;;
         read) _arguments $translation '--footnotes[the footnotes after each passage]' '--json[JSON output]' \
                   '--color=[when to color]:when:(auto always never)' '(- *)'{-h,--help}'[show help]' '*:passage:' ;;
-        quote) _arguments $translation '--all[every installed translation]' '--plain[the text alone]' '--json[JSON output]' '(- *)'{-h,--help}'[show help]' '*:passage:' ;;
+        quote) _arguments $translation '--all[every installed version]' '--plain[the text alone]' '--json[JSON output]' '(- *)'{-h,--help}'[show help]' '*:passage:' ;;
         refs) _arguments $translation '--quote[each passage in full]' '--limit=[at most this many a section]:count:' '--json[JSON output]' \
                   '--color=[when to color]:when:(auto always never)' '(- *)'{-h,--help}'[show help]' '*:passage:' ;;
-        search) _arguments $translation '--all[every installed translation]' '*--in=[only these books: ot, nt, apocrypha, or a book]:part:(ot nt apocrypha)' \
+        search) _arguments $translation '--all[every installed version]' '*--in=[only these books: ot, nt, apocrypha, or a book]:part:(ot nt apocrypha)' \
                     '--limit=[at most this many matches]:count:' \
                     '--json[JSON output]' '--color=[when to color]:when:(auto always never)' '(- *)'{-h,--help}'[show help]' '*:words:' ;;
         'books list') _arguments $translation '--json[JSON output]' '(- *)'{-h,--help}'[show help]' ;;
         'books outline') _arguments $translation '--json[JSON output]' '(- *)'{-h,--help}'[show help]' ':book or chapter:' ;;
-        'marks list') _arguments '(--all)'$translation '(-t --translation)--all[every installed translation]' '*--tag=[only marks with a tag starting so]:tag:' \
+        'marks list') _arguments '(--all)'$translation '(-t --translation)--all[every installed version]' '*--tag=[only marks with a tag starting so]:tag:' \
                           '--notes[only marks with a note]' '--highlights[only highlighted marks]' '--json[JSON output]' '(- *)'{-h,--help}'[show help]' '*:words:' ;;
         'marks show') _arguments $translation '--json[JSON output]' '(- *)'{-h,--help}'[show help]' '*:passage:' ;;
         'marks export') _arguments '(-o --output)'{-o+,--output=}'[write them to this file]:file:_files' '(- *)'{-h,--help}'[show help]' ;;
@@ -95,10 +95,10 @@ _omaword() {
                             "(--language)--all-languages[every language's]" '--json[JSON output]' '(- *)'{-h,--help}'[show help]' '*:words:' ;;
         'catalog show') _arguments '--json[JSON output]' '(- *)'{-h,--help}'[show help]' ':id:' ;;
         'catalog refresh') _arguments '(- *)'{-h,--help}'[show help]' ;;
-        'translations show'|'versions show') _arguments '--json[JSON output]' '(- *)'{-h,--help}'[show help]' ':translation:_omaword_translations' ;;
-        'translations install'|'versions install') _arguments '(- *)'{-h,--help}'[show help]' '*:translation ID:' ;;
+        'translations show'|'versions show') _arguments '--json[JSON output]' '(- *)'{-h,--help}'[show help]' ':version:_omaword_translations' ;;
+        'translations install'|'versions install') _arguments '(- *)'{-h,--help}'[show help]' '*:version ID:' ;;
         'translations remove'|'versions remove') _arguments '--delete-marks[delete your marks in it too]' '(- *)'{-h,--help}'[show help]' \
-                                                     '*:translation:_omaword_translations' ;;
+                                                     '*:version:_omaword_translations' ;;
         'translations import'|'versions import') _arguments '(- *)'{-h,--help}'[show help]' ':file:_files' ;;
         link) _arguments $translation '(- *)'{-h,--help}'[show help]' '*:passage:' ;;
         import) _arguments '(- *)'{-h,--help}'[show help]' ':file:_files' ;;

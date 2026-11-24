@@ -77,7 +77,7 @@ Input load(const QString &path)
     if (!validId(input.edition.id)) fail(QStringLiteral("Invalid AO translation ID."));
     if (string(t.value(QStringLiteral("language"))) != QStringLiteral("eng")
         || string(t.value(QStringLiteral("textDirection"))) != QStringLiteral("ltr"))
-        fail(QStringLiteral("This edition is not yet supported: English LTR editions only."));
+        fail(QStringLiteral("This version is not yet supported: only English versions read left to right are."));
     input.edition.name = string(t.value(QStringLiteral("name")));
     input.edition.abbreviation = t.value(QStringLiteral("shortName")).toString(input.edition.id);
     if (input.edition.abbreviation.trimmed().isEmpty()) input.edition.abbreviation = input.edition.id;

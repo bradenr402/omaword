@@ -301,7 +301,7 @@ void WindowManager::openRequest(const SingleInstance::Request &request, SingleIn
     if (request.lookup) {
         QPointer<QWindow> window(openLookup(request.reference, request.translation));
         if (!window) { reply({false, request.translation.isEmpty() ? QStringLiteral("Add a Bible version first.")
-                                     : QStringLiteral("No installed translation \u201c%1\u201d.").arg(request.translation)}); return; }
+                                     : QStringLiteral("No installed version \u201c%1\u201d.").arg(request.translation)}); return; }
         if (!activate) { reply({true, {}}); return; }
         SingleInstance::activateWindow(window, request, this, reply);
         return;
@@ -319,7 +319,7 @@ void WindowManager::openRequest(const SingleInstance::Request &request, SingleIn
     SingleInstance::Result action{true, {}};
     const QString versionId = request.translation.isEmpty() ? QString() : bible->versionIdFor(request.translation);
     if (!request.translation.isEmpty() && versionId.isEmpty())
-        action = {false, QStringLiteral("No installed translation \u201c%1\u201d.").arg(request.translation)};
+        action = {false, QStringLiteral("No installed version \u201c%1\u201d.").arg(request.translation)};
     else if (!request.importPath.isEmpty() || !request.reference.isEmpty() || !versionId.isEmpty()) {
         if (!flush(root)) action = {false, QStringLiteral("The unsaved note could not be saved.")};
         else {

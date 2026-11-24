@@ -403,7 +403,7 @@ user's real data for development or tests.
   OpenBible.info data; About, README, and packaging retain attribution/license.
   Imported version rights come from its source, not the catalog summary.
 - Headless CLI uses `QCoreApplication`, no window or clipboard. It reads only,
-  except the library (`translations install`/`remove`/`import`), which it
+  except the library (`versions install`/`remove`/`import`), which it
   changes as Versions does, an import read in its backend alone
   (`importAo(..., reading=false)`, as `readVersion` reads), so the version you
   read stays unless none is installed. Running readers follow (`noticeLibrary`).

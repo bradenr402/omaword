@@ -2284,7 +2284,7 @@ bool BibleBackend::changeVersion(const QString &id, const QString &importPath,
             obsolete = m_directory + '/' + candidate.value(0).toString();
             if (!ownedBiblePath(obsolete,obsoleteId)) return setError("Unsafe Bible removal target.");
             if (QFileInfo::exists(obsolete) && !bibleIdentity(obsolete,obsoleteId))
-                return setError("The Bible removal target does not belong to this edition.");
+                return setError("The Bible removal target does not belong to this version.");
             // A valid generation belonging to another installed edition is also
             // not ours to delete, even if a corrupt registry points at it.
             candidate.finish();
@@ -2399,7 +2399,7 @@ bool BibleBackend::changeVersion(const QString &id, const QString &importPath,
             const int first = absoluteVerse(q.value(0).toInt(),q.value(1).toInt(),q.value(2).toInt());
             const int last = absoluteVerse(q.value(3).toInt(),q.value(4).toInt(),q.value(5).toInt());
             if (!first || last < first)
-                return setError("This Bible cannot replace the installed edition: a retained tagged passage has missing or reversed endpoints.");
+                return setError("This Bible cannot replace the installed version: a retained tagged passage has missing or reversed endpoints.");
         }
         if (q.lastError().isValid()) return setError("Cannot read all retained passage tags: " + q.lastError().text());
         q.finish();
@@ -2822,13 +2822,13 @@ bool BibleBackend::readChapter(int book, int chapter, QVariantList *result)
     QVector<int> expected;
     for (const auto &key : m_keys) if (key.book == book && key.chapter == chapter) expected.append(key.verse);
     if (q.lastError().isValid() || rows.isEmpty() || rows.size() != expected.size())
-        return setError("The requested chapter could not be read completely. Please replace this AO edition.");
+        return setError("The requested chapter could not be read completely. Please replace this version.");
     int index = 0;
     for (const auto &row : rows) {
         const auto map = row.toMap();
         if (map.value("number").toInt() != expected[index++] || map.value("text").toString().trimmed().isEmpty()
             || map.value("html").toString().trimmed().isEmpty())
-            return setError("The requested chapter contains invalid verses. Please replace this AO edition.");
+            return setError("The requested chapter contains invalid verses. Please replace this version.");
     }
     *result = rows;
     return true;

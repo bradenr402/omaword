@@ -110,8 +110,8 @@ bool VersionCatalog::parseEntries(const QByteArray &bytes, QVariantList *entries
         }
         entry.insert(QStringLiteral("copyright"), notices.join(QStringLiteral("\n\n")));
         const int count = entry.value(QStringLiteral("numberOfBooks")).toInt();
-        QString coverage = count < 27 ? tr("Portion") : count == 27 ? tr("27-book edition; book set unverified")
-            : count == 39 ? tr("39-book edition; book set unverified") : tr("Book set unverified");
+        QString coverage = count < 27 ? tr("Portion") : count == 27 ? tr("27-book version; book set unverified")
+            : count == 39 ? tr("39-book version; book set unverified") : tr("Book set unverified");
         coverage += tr(" · %1 books · %2 chapters · %3 source verses").arg(count)
             .arg(entry.value(QStringLiteral("totalNumberOfChapters")).toInt()).arg(entry.value(QStringLiteral("totalNumberOfVerses")).toInt());
         const int apocrypha = entry.value(QStringLiteral("numberOfApocryphalBooks")).toInt();
@@ -119,7 +119,7 @@ bool VersionCatalog::parseEntries(const QByteArray &bytes, QVariantList *entries
         entry.insert(QStringLiteral("description"), coverage);
         entry.insert(QStringLiteral("coverage"), count < 27 ? QStringLiteral("portion") : QStringLiteral("unverified"));
         QString reason;
-        if (entry.value(QStringLiteral("language")).toString() != QStringLiteral("eng")) reason = tr("Language support not yet verified; English editions only.");
+        if (entry.value(QStringLiteral("language")).toString() != QStringLiteral("eng")) reason = tr("Language support not yet verified; English versions only.");
         if (entry.value(QStringLiteral("textDirection")).toString() != QStringLiteral("ltr")) reason = tr("Right-to-left rendering is not yet supported.");
         if (link.isEmpty()) reason = tr("AO does not advertise a standard complete download.");
         entry.insert(QStringLiteral("compatibilityReason"), reason);

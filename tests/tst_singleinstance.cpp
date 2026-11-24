@@ -427,7 +427,7 @@ private slots:
         // A translation not installed fails where the passage would open.
         secondary.start(executable, {"open", "jn316", "-t", "KJV"});
         QVERIFY(secondary.waitForFinished(5000));
-        QCOMPARE(secondary.exitCode(), 1); QVERIFY(secondary.readAllStandardError().contains("No installed translation"));
+        QCOMPARE(secondary.exitCode(), 1); QVERIFY(secondary.readAllStandardError().contains("No installed version"));
         // Usage errors stop before reaching it.
         secondary.start(executable, {"open"});
         QVERIFY(secondary.waitForFinished(5000));
