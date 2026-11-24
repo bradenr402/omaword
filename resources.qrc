@@ -43,6 +43,7 @@
     <file>qml/ModeHeader.qml</file>
     <file>qml/KeyNotation.js</file>
     <file>qml/RowMenu.js</file>
+    <file>qml/RowMore.qml</file>
     <file>resources/cell.png</file>
     <file alias="branding/icon.svg">assets/app.svg</file>
   </qresource>

@@ -809,10 +809,26 @@ Item {
                         }
                         contentItem: Column {
                             spacing: 4 * panel.uiScale
-                            TagText {
-                                objectName: "studyRowTitle:" + studyBlock.index
+                            Item {
                                 width: parent.width
-                                text: (studyBlock.modelData.reference || "") + (studyBlock.otherVersion ? " · from " + studyBlock.modelData.versionAbbreviation : "")
+                                height: Math.max(studyRowTitle.implicitHeight, studyRowMore.implicitHeight)
+                                TagText {
+                                    id: studyRowTitle
+                                    objectName: "studyRowTitle:" + studyBlock.index
+                                    width: parent.width - studyRowMore.width - 8 * panel.uiScale
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: (studyBlock.modelData.reference || "") + (studyBlock.otherVersion ? " · from " + studyBlock.modelData.versionAbbreviation : "")
+                                }
+                                RowMore {
+                                    id: studyRowMore
+                                    objectName: "studyRowMore:" + studyBlock.index
+                                    controller: panel.app
+                                    theme: panel.desktop
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    shown: studyDelegate.hovered || studyDelegate.chosen
+                                    onMenuRequested: function(sceneX, sceneY) { panel.openStudyMenu(studyBlock.index, sceneX, sceneY) }
+                                }
                             }
                             // A tagged passage's tags: the ones it shares in the accent.
                             Text {

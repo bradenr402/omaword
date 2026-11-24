@@ -7234,6 +7234,7 @@ ApplicationWindow {
     component RangeMarker: Shared.RangeMarker { controller: app; theme: desktop; backend: bible; rangeMenu: verseTagMenu }
     component SectionLabel: SectionTitle { theme: desktop; uiScale: app.scale }
     component SidePanelHeader: Shared.SidePanelHeader { controller: app; theme: desktop }
+    component RowMore: Shared.RowMore { controller: app; theme: desktop }
     component ModeHeader: Shared.ModeHeader { controller: app; theme: desktop }
     component SidePanel: Shared.SidePanel { controller: app; theme: desktop }
     component ModalCard: Shared.ModalCard { controller: app; theme: desktop }
@@ -8335,7 +8336,16 @@ ApplicationWindow {
                                 }
                                 contentItem: ColumnLayout {
                                     spacing: 2
-                                    Label { text: linkedRow.modelData.reference; textFormat: Text.PlainText; color: desktop.foreground; font.pixelSize: 13 * app.scale; Layout.fillWidth: true; elide: Text.ElideRight }
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8 * app.scale
+                                        Label { text: linkedRow.modelData.reference; textFormat: Text.PlainText; color: desktop.foreground; font.pixelSize: 13 * app.scale; Layout.fillWidth: true; elide: Text.ElideRight }
+                                        RowMore {
+                                            objectName: "linkedFromMore" + linkedRow.index
+                                            shown: linkedRow.hovered || linkedRow.current
+                                            onMenuRequested: function(sceneX, sceneY) { app.openLinkedMenu(linkedRow.index, sceneX, sceneY) }
+                                        }
+                                    }
                                     Label { text: linkedRow.modelData.excerpt; textFormat: Text.PlainText; color: desktop.muted; font.pixelSize: 12 * app.scale; Layout.fillWidth: true; elide: Text.ElideRight }
                                 }
                                 background: Rectangle {
@@ -8806,6 +8816,12 @@ ApplicationWindow {
                                             color: desktop.accent
                                             font.pixelSize: 11 * app.scale
                                             Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                        }
+                                        RowMore {
+                                            objectName: "savedMore" + savedEntry.modelData.reference
+                                            shown: (savedEntry.hovered || savedEntry.highlighted) && !savedEntry.editing
+                                            Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                            onMenuRequested: function(sceneX, sceneY) { app.openSavedMenu(savedEntry.index, sceneX, sceneY) }
                                         }
                                     }
                                     // Tags: click one to show only its marks.
@@ -9514,10 +9530,21 @@ ApplicationWindow {
                     contentItem: ColumnLayout {
                         id: versionEntryContent
                         spacing: 4 * versionDialog.uiScale
-                        Label {
-                            text: (versionEntry.modelData.abbreviation ? versionEntry.modelData.abbreviation + " · " : "") + versionEntry.modelData.name
-                            color: desktop.foreground; font.pixelSize: 14 * versionDialog.uiScale
-                            Layout.fillWidth: true; wrapMode: Text.Wrap
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8 * versionDialog.uiScale
+                            Label {
+                                text: (versionEntry.modelData.abbreviation ? versionEntry.modelData.abbreviation + " · " : "") + versionEntry.modelData.name
+                                color: desktop.foreground; font.pixelSize: 14 * versionDialog.uiScale
+                                Layout.fillWidth: true; wrapMode: Text.Wrap
+                            }
+                            RowMore {
+                                objectName: "versionMore" + versionEntry.index
+                                visible: !versionDialog.removing && versionDialog.step === 0
+                                shown: versionEntry.hovered || versionEntry.highlighted
+                                Layout.alignment: Qt.AlignTop
+                                onMenuRequested: function(sceneX, sceneY) { app.openVersionMenu(versionEntry.index, sceneX, sceneY) }
+                            }
                         }
                         // Comparing: this version's text for the selection.
                         Label {
@@ -10021,9 +10048,11 @@ ApplicationWindow {
                     // Unavailable rows read muted and stay clickable: a click sounds the error.
                     readonly property bool available: !modelData.action || app.actionAvailable(modelData.action)
                     onClicked: { if (available) app.activatePaletteEntry(modelData); else app.rejected(app.unavailableReason(modelData.action)) }
+                    // The rows with a menu: recent searches and passages, the ribbon, and search results.
+                    readonly property bool hasMenu: !!modelData.recentQuery || !!modelData.recent || !!modelData.ribbon || app.paletteTextMode
                     TapHandler {
                         acceptedButtons: Qt.RightButton
-                        enabled: !!paletteEntry.modelData.recentQuery || !!paletteEntry.modelData.recent || !!paletteEntry.modelData.ribbon || app.paletteTextMode
+                        enabled: paletteEntry.hasMenu
                         onTapped: function(eventPoint) { app.openSearchMenu(paletteEntry.index, eventPoint.scenePosition.x, eventPoint.scenePosition.y) }
                     }
                     contentItem: ColumnLayout {
@@ -10033,6 +10062,12 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Label { text: paletteEntry.modelData.title || ((paletteEntry.modelData.reference || "") + " · " + (paletteEntry.modelData.versionAbbreviation || "")); textFormat: Text.PlainText; color: paletteEntry.available ? desktop.foreground : desktop.muted; Layout.fillWidth: true; elide: Text.ElideRight; font.pixelSize: 14 * app.scale }
                             Label { objectName: "paletteHint" + (paletteEntry.modelData.action || ""); text: paletteEntry.modelData.hint || ""; color: desktop.muted; font.pixelSize: 11 * app.scale }
+                            RowMore {
+                                objectName: "paletteMore" + paletteEntry.index
+                                visible: paletteEntry.hasMenu
+                                shown: paletteEntry.hovered || paletteEntry.highlighted
+                                onMenuRequested: function(sceneX, sceneY) { app.openSearchMenu(paletteEntry.index, sceneX, sceneY) }
+                            }
                             Label {
                                 objectName: "paletteChevron" + paletteEntry.index
                                 text: "›"
