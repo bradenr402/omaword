@@ -9573,24 +9573,11 @@ ApplicationWindow {
                                 onMenuRequested: function(sceneX, sceneY) { app.openVersionMenu(versionEntry.index, sceneX, sceneY) }
                             }
                         }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Label {
-                                text: versionEntry.modelData.hint || ((versionEntry.modelData.active ? "Current version" : "Installed locally")
-                                    + (app.wantsReimport(versionEntry.modelData) ? " · AO Lab has another revision" : ""))
-                                color: desktop.muted; font.pixelSize: 11 * versionDialog.uiScale
-                                Layout.fillWidth: true; wrapMode: Text.Wrap
-                            }
-                            QuietButton {
-                                objectName: "versionReimport:" + (versionEntry.modelData.id || "")
-                                visible: !versionDialog.removing && versionDialog.step === 0 && app.wantsReimport(versionEntry.modelData)
-                                text: "Re-import"
-                                compact: true
-                                font.pixelSize: 12 * versionDialog.uiScale
-                                enabled: !bible.busy && !catalog.busy
-                                tip: "Download " + versionEntry.modelData.abbreviation + " again from AO Lab and replace its text; annotations are kept · " + app.keyText("reimportVersion")
-                                onClicked: app.reimportVersion(versionEntry.modelData)
-                            }
+                        Label {
+                            text: versionEntry.modelData.hint || ((versionEntry.modelData.active ? "Current version" : "Installed locally")
+                                + (app.wantsReimport(versionEntry.modelData) ? " · AO Lab has another revision" : ""))
+                            color: desktop.muted; font.pixelSize: 11 * versionDialog.uiScale
+                            Layout.fillWidth: true; wrapMode: Text.Wrap
                         }
                     }
                 }

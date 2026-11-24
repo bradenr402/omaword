@@ -849,11 +849,12 @@ private slots:
         key(Qt::Key_I, Qt::ControlModifier | Qt::ShiftModifier);
         QTRY_COMPARE(catalog->requests, QStringList{id}); QTRY_VERIFY(opened("importGuide"));
         catalog->cancel(); key(Qt::Key_Escape); QTRY_VERIFY(!shown("importGuide"));
-        // Keyboard: the Re-import button, reached by focus, takes enter.
+        // Mouse: the row's "⋯" menu has Re-import; the row has no button of its own.
         catalog->requests.clear();
         run("switchVersion"); QTRY_VERIFY(opened("versionDialog"));
-        auto button = item("versionReimport:" + id); QTRY_VERIFY(button && button->isVisible());
-        button->forceActiveFocus(); key(Qt::Key_Return);
+        QVERIFY(!item("versionReimport:" + id));
+        QTRY_VERIFY(item("versionMore0") && item("versionMore0")->isVisible());
+        click(item("versionMore0")); chooseMenu("reimport");
         QTRY_COMPARE(catalog->requests, QStringList{id});
         catalog->cancel(); key(Qt::Key_Escape); QTRY_VERIFY(!shown("importGuide"));
         // Mouse: the hint part re-imports too.

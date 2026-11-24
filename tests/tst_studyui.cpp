@@ -226,9 +226,9 @@ private slots:
             {"license","Public domain"},{"size",1500000},{"features",QVariantList{}},{"sha256","revision-2"}}};
         emit catalog->changed();
         key(Qt::Key_V, Qt::ControlModifier); QTRY_VERIFY(object("versionDialog")->property("opened").toBool());
-        auto button = item("versionReimport:study"); QVERIFY(button); QTRY_VERIFY(button->isVisible());
+        QTRY_VERIFY(object("versionHints")->property("text").toString().contains("re-import"));
         QSignalSpy requests(catalog.get(), &MockCatalog::requested);
-        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        key(Qt::Key_I, Qt::ControlModifier | Qt::ShiftModifier);
         QCOMPARE(requests.count(), 1); QCOMPARE(requests.first().first().toString(), QString("study"));
         QTRY_VERIFY(object("importGuide")->property("visible").toBool());
         catalog->finish(QUrl::fromLocalFile(revised));
@@ -240,7 +240,7 @@ private slots:
         QVERIFY(bible->navigate("John 3:16")); bible->selectVerses(16, 16); QCOMPARE(bible->noteText(), QString("Kept note"));
         key(Qt::Key_V, Qt::ControlModifier); QTRY_VERIFY(object("versionDialog")->property("opened").toBool());
         QTRY_VERIFY(item("versionEntry0"));
-        QVERIFY(!item("versionReimport:study") || !item("versionReimport:study")->isVisible());
+        QVERIFY(!object("versionHints")->property("text").toString().contains("re-import"));
         // Its key explains instead.
         key(Qt::Key_I, Qt::ControlModifier | Qt::ShiftModifier);
         QTRY_COMPARE(object("toast")->property("text").toString(), QString("AO Lab lists no other revision of this version"));
@@ -296,7 +296,6 @@ private slots:
     void reimportNeedsACatalogRevision() {
         key(Qt::Key_V, Qt::ControlModifier); QTRY_VERIFY(object("versionDialog")->property("opened").toBool());
         QTRY_VERIFY(item("versionEntry0"));
-        QVERIFY(!item("versionReimport:study") || !item("versionReimport:study")->isVisible());
         QVERIFY(!object("versionHints")->property("text").toString().contains("re-import"));
     }
 private:
