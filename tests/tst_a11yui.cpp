@@ -19,6 +19,8 @@
 #include <QTextBlock>
 #include <QTextDocument>
 #include <QTextLayout>
+#include <QTextList>
+#include <QTextTable>
 #include <QQuickWindow>
 #include <QStyleHints>
 #include <QSqlDatabase>
@@ -776,6 +778,36 @@ private slots:
         type("one"); item("deskEditor")->setProperty("cursorPosition", 1);
         key(Qt::Key_Down); QCOMPARE(item("deskEditor")->property("cursorPosition").toInt(), 3);
         key(Qt::Key_Up); QCOMPARE(item("deskEditor")->property("cursorPosition").toInt(), 0);
+    }
+    // Preview shows emphasis written with underscores slanted (Qt underlines
+    // it), a list item's lines one under the other, and a table apart from
+    // what is above it.
+    void previewShowsUnderscoreEmphasisListLinesAndTablesApart() {
+        navigate("John 3:16"); key(Qt::Key_W); QTRY_VERIFY(item("noteEditor")->hasActiveFocus());
+        item("noteEditor")->setProperty("text", QString("_slanted_ and _**both**_, snake_case_name and `_code_`\n\n2. two\n   still two\n3. three\n\ntext\n\n| a | b |\n|---|---|\n| 1 | 2 |\n"));
+        key(Qt::Key_V, Qt::AltModifier); QTRY_VERIFY(prop("notePreview").toBool());
+        auto preview = documentOf("notePreview");
+        const auto format = [&](const QString &what) {
+            for (auto block = preview->begin(); block.isValid(); block = block.next())
+                for (auto it = block.begin(); !it.atEnd(); ++it)
+                    if (it.fragment().text().contains(what)) return it.fragment().charFormat();
+            return QTextCharFormat();
+        };
+        QTRY_VERIFY(format("slanted").fontItalic()); QVERIFY(!format("slanted").fontUnderline());
+        QVERIFY(format("both").fontItalic()); QCOMPARE(format("both").fontWeight(), int(QFont::Bold));
+        QVERIFY(!format("snake_case_name").fontItalic()); QVERIFY(preview->toPlainText().contains("snake_case_name"));
+        QVERIFY(preview->toPlainText().contains("_code_"));
+        // The item's second line is in its block, a line down; the list has its two items.
+        QTextBlock two;
+        for (auto block = preview->begin(); block.isValid(); block = block.next()) if (block.text().startsWith("two")) two = block;
+        QVERIFY(two.isValid()); QVERIFY(two.textList()); QCOMPARE(two.textList()->count(), 2);
+        QCOMPARE(two.text(), QString("two") + QChar(QChar::LineSeparator) + "still two");
+        QVERIFY(two.layout()->lineCount() >= 2);
+        // The table stands a line's gap below the paragraph over it.
+        QTextTable *table = nullptr;
+        for (auto frame : preview->rootFrame()->childFrames()) if (auto found = qobject_cast<QTextTable *>(frame)) table = found;
+        QVERIFY(table); QTRY_VERIFY(table->format().topMargin() >= 10);
+        shot("note-preview-list-table");
     }
     void paletteRecentsAndLinkedNotesHaveRowMenus() {
         // Recent searches: Search again · Copy · Copy plain text (no Desk; no list keys shown).

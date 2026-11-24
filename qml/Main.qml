@@ -3231,33 +3231,94 @@ ApplicationWindow {
         }
         return out
     }
+    // Emphasis written with underscores, written with asterisks: Qt's
+    // Markdown underlines _this_. A run of underscores at a word's edge pairs
+    // with the next of its length, as Markdown pairs them; code, escapes,
+    // tags, and addresses are passed over.
+    function starredLine(line) {
+        if (line.indexOf("_") < 0) return line
+        // Punctuation and symbols, by their ranges (this engine's expressions have no Unicode classes).
+        const space = /\s/, mark = /[!-\/:-@\[-`{-~\u00A1-\u00BF\u00D7\u00F7\u2010-\u2027\u2030-\u205E\u2190-\u23FF\u3001-\u3003\u3008-\u3011]/
+        const runs = []
+        for (let i = 0; i < line.length;) {
+            const c = line.charAt(i)
+            if (c === "\\") { i += 2; continue }
+            if (c === "`") {
+                let n = 0
+                while (line.charAt(i + n) === "`") ++n
+                const close = line.indexOf("`".repeat(n), i + n)
+                i = close < 0 ? i + n : close + n
+                continue
+            }
+            if (c === "<" || (c === "(" && i > 0 && line.charAt(i - 1) === "]")) {
+                const close = line.indexOf(c === "<" ? ">" : ")", i)
+                if (close > 0 && (c === "(" || !space.test(line.slice(i, close)))) { i = close + 1; continue }
+            }
+            if (c === "h" && /^https?:\/\//.test(line.substr(i, 8))) {
+                while (i < line.length && !space.test(line.charAt(i))) ++i
+                continue
+            }
+            if (c !== "_") { ++i; continue }
+            let n = 0
+            while (line.charAt(i + n) === "_") ++n
+            const before = i ? line.charAt(i - 1) : " ", after = line.charAt(i + n) || " "
+            const left = !space.test(after) && (!mark.test(after) || space.test(before) || mark.test(before))
+            const right = !space.test(before) && (!mark.test(before) || space.test(after) || mark.test(after))
+            runs.push({ at: i, length: n, opens: left && (!right || mark.test(before)), closes: right && (!left || mark.test(after)) })
+            i += n
+        }
+        const out = line.split(""), open = []
+        for (const run of runs) {
+            let closed = false
+            if (run.closes) for (let k = open.length - 1; k >= 0 && !closed; --k) {
+                if (open[k].length !== run.length) continue
+                for (const paired of [open[k], run]) out.fill("*", paired.at, paired.at + paired.length)
+                open.length = k
+                closed = true
+            }
+            if (!closed && run.opens) open.push(run)
+        }
+        return out.join("")
+    }
     // A Markdown preview's text: passage links, and a single Enter as a line
     // break (as GitHub comments and Obsidian take it). Qt keeps no trace of
     // where a quote starts or which blocks a hard break split, so zero-width
     // spaces mark them for MarkdownQuotes (QuoteBars), which reads and
     // removes them: one opening each quote's first line, one closing each
-    // line a paragraph goes on from. Lines in lists, tables, and code keep
-    // Markdown's rule (Qt would turn a break in a list item into an item).
+    // line a paragraph goes on from. Lines in tables and code keep
+    // Markdown's rule. In a list item Qt would turn such a break into an
+    // item, so a line the item goes on with joins the line before it across
+    // a line separator (U+2028), which breaks the line within its block.
     function previewMarkdown(text) {
         const lines = linkedMarkdown(text).split("\n")
         const fence = /^ {0,3}(```|~~~)/, listMarker = /^ {0,3}([-*+]|\d{1,9}[.)])( +|$)/
         const delimiterRow = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
         const content = function(line) { return line.replace(/^ {0,3}(?:> ?)*/, "") }
-        const blank = function(line) { return !content(line).trim().length }
-        let quoting = false, opening = false, fenced = false, listing = false, indentedCode = false
+        // A line joined to the one before it (null) was words.
+        const blank = function(line) { return line !== null && !content(line).trim().length }
+        const startsBlock = /^(?:#{1,6}(?:\s|$)|>|```|~~~|\|)/
+        let quoting = false, opening = false, fenced = false, listing = false, indentedCode = false, kept = -1
         for (let i = 0; i < lines.length; ++i) {
-            if (fence.test(lines[i])) { fenced = !fenced; continue }
+            if (fence.test(lines[i])) { fenced = !fenced; kept = -1; continue }
             if (fenced) continue
             // An indented code block: four spaces in (inside a quote, past its
             // marks), after a blank line or more code, outside a list.
             const inner = /^ {0,3}>/.test(lines[i]) ? content(lines[i]) : lines[i]
             indentedCode = !listing && /^(\t| {4})/.test(inner) && (indentedCode || i === 0 || blank(lines[i - 1]))
                 || (indentedCode && blank(lines[i]))
-            const line = indentedCode ? lines[i] : inertMarkdownLine(lines[i])
+            const line = indentedCode ? lines[i] : starredLine(inertMarkdownLine(lines[i]))
             const marks = /^( {0,3}(?:> ?)+)/.exec(line), body = content(line)
             if (marks && !quoting) opening = true
             if (listMarker.test(body)) listing = true
             else if (!blank(line) && i > 0 && blank(lines[i - 1]) && !/^ {2,}/.test(body)) listing = false
+            // What a list item goes on with, on the line after: the same block, a line down.
+            if (listing && !marks && !quoting && !listMarker.test(body) && !blank(line) && kept >= 0 && i > 0 && !blank(lines[i - 1])
+                    && !fence.test(lines[kept]) && !startsBlock.test(body.trim()) && !startsBlock.test(content(lines[kept]).trim())
+                    && lines[kept].indexOf("|") < 0 && body.indexOf("|") < 0) {
+                lines[kept] += "\u2028" + body.trim()
+                lines[i] = null
+                continue
+            }
             let out = line
             if (marks && opening && line.length > marks[1].length) {
                 out = marks[1] + "\u200b" + line.slice(marks[1].length)
@@ -3270,8 +3331,9 @@ ApplicationWindow {
                     && body.indexOf("|") < 0 && !delimiterRow.test(content(next)) && !listMarker.test(content(next)))
                 out = out.replace(/\s+$/, "") + "\u200b  "
             lines[i] = out
+            kept = i
         }
-        return lines.join("\n")
+        return lines.filter(function(line) { return line !== null }).join("\n")
     }
     function activateNoteLink(link) {
         if (link.startsWith("omaword-passage:")) followPassageLink(decodeURIComponent(link.substring(16)))

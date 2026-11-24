@@ -14,6 +14,7 @@
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QTextList>
+#include <QTextTable>
 
 static void registerMarkdownQuotes()
 {
@@ -270,6 +271,16 @@ void MarkdownQuotes::narrow()
             cursor.mergeBlockFormat(spaced);
         }
         previous = block;
+    }
+    // A table is a frame, with no line of its own to carry the gap above it.
+    for (QTextFrame *frame : m_document->rootFrame()->childFrames()) {
+        auto *table = qobject_cast<QTextTable *>(frame);
+        if (!table) continue;
+        const qreal above = table->firstPosition() > 1 ? m_gap : 0;
+        QTextTableFormat format = table->format();
+        if (qFuzzyCompare(format.topMargin() + 1, above + 1)) continue;
+        format.setTopMargin(above);
+        table->setFormat(format);
     }
     cursor.endEditBlock();
     m_narrowing = false;

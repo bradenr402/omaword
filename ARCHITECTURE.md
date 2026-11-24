@@ -386,11 +386,17 @@ user's real data for development or tests.
   links or colors on the next pass of the event loop: painting tells the
   editor its text changed, which inside the binding that set them is a
   binding loop.
-- Clean up formatting (`noteTidy`, `MarkdownTidy::tidy`) sets a note's or the
-  Desk's Markdown evenly without changing what it means, and must leave even
-  text, and a quotation the app wrote, untouched. The highlighter applies it
-  (`tidy()`), replacing only what differs inside one edit block: one step to
-  undo, the caret kept.
+- Clean up formatting (`noteTidy`, `MarkdownTidy::tidy`) writes a note's or
+  the Desk's Markdown as Prettier does: `prettier --parser markdown` is the
+  reference, and `tests/data/markdown-formatted.md` its output for
+  `markdown-example.md`, which `a11yui` holds the formatter to line by line.
+  It does not format code inside fences, and must leave a quotation the app
+  wrote untouched. The highlighter applies it (`tidy(caret)`), replacing only
+  what differs inside one edit block: one step to undo, the caret keeping its
+  place, and back where it was when that step is undone (`editorKey`).
+- Qt's Markdown underlines `_emphasis_` and makes a list item's hard break a
+  new item, so `previewMarkdown` rewrites underscore emphasis with asterisks
+  (`starredLine`) and joins a list item's further lines across U+2028.
 - `tab` and `shift tab` step through a surface's tabs: the Margin's panels
   (`stepMargin`, with the keyboard in the Margin), the palette's modes, and
   Settings' sections. An editor takes `tab` before a window shortcut can, so
