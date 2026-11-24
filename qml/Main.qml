@@ -6582,10 +6582,48 @@ ApplicationWindow {
         for (const action of actions) if (!groups.includes(action.group)) groups.push(action.group)
         return groups
     }
+    // Keybindings opened from a panel, a dialog, or a selection mode leads
+    // with the keys of where it was opened, under that place's name:
+    // { title, scope } (a catalog scope's keys) or { title, group } (a group's).
+    property var helpContext: null
+    // What had the keyboard in the dialog Keybindings opened over.
+    property Item helpReturn: null
+    function helpContextHere() {
+        if (tagsUi.pickerVisible) return { title: "Tags", scope: "tags" }
+        if (importGuide.visible) return { title: "Add version", scope: "importGuide" }
+        if (versionDialog.visible) return { title: "Versions", scope: "versions" }
+        if (peekCard.visible && peekKind === "compare") return { title: "Compare", scope: "compare" }
+        if (passagePalette.visible) return paletteHistory && !paletteTextMode ? { title: "History", scope: "history" }
+            : paletteTextMode ? { title: "Bible search", scope: "search" } : null
+        if (modalOpen) return null
+        if (charMode) return { title: "Selecting characters", scope: "characters" }
+        if (marginOpen && marginKeys) {
+            if (marksOpen || relatedOpen) return { title: marksOpen ? "Marks" : "See also", scope: "list" }
+            return { title: notesOpen ? "Notes" : "The Desk", scope: "noteEditor" }
+        }
+        if (verseMode || rangeSelected) return { title: "Selecting verses", group: "Select" }
+        return null
+    }
+    function inHelpContext(binding) {
+        const context = helpContext
+        return !!context && (context.scope ? binding.scope === context.scope : binding.group === context.group && !binding.scope)
+    }
+    // ? (F1 while typing), or a hint row's "more": over a dialog too, which
+    // has the keyboard again when Keybindings closes.
+    function openHelpHere() {
+        if (helpDialog.visible) return
+        helpContext = helpContextHere()
+        helpReturn = modalOpen ? activeFocusItem : null
+        helpDialog.open()
+    }
+    // A hint row's last part, where the place has more keys than the row shows.
+    readonly property var moreHint: [textInputActive() ? "F1" : actionKeys("help")[0], "more", openHelpHere]
     function filteredKeybindings() {
         let query = keybindingSearch.text.trim().toLowerCase()
+        const lead = function(binding) { return inHelpContext(binding) ? 0 : 1 }
         // The engine's sort is not stable: keep the catalog's order within a group.
-        return actions.slice().sort(function(a, b) { return keybindingGroups.indexOf(a.group) - keybindingGroups.indexOf(b.group) || actions.indexOf(a) - actions.indexOf(b) })
+        return actions.slice().sort(function(a, b) { return lead(a) - lead(b) || keybindingGroups.indexOf(a.group) - keybindingGroups.indexOf(b.group) || actions.indexOf(a) - actions.indexOf(b) })
+            .map(function(binding) { return inHelpContext(binding) ? Object.assign({}, binding, { group: helpContext.title }) : binding })
             .filter(function(binding) {
             if (!binding.sequences) return false
             // Single-letter searches match a key, rather than every action containing it.
@@ -7052,7 +7090,7 @@ ApplicationWindow {
         case "compare": openCompareCard(); break
         case "peek": peekVerseFootnotes(); break
         case "removeVersion": openVersions(true); break
-        case "help": helpDialog.open(); break
+        case "help": openHelpHere(); break
         case "about": aboutDialog.open(); break
         case "soundEffects":
             sounds.enabled = !sounds.enabled
@@ -9118,7 +9156,7 @@ ApplicationWindow {
             keys: app.keyText("help")
             visible: app.footerShowsHelp
             available: !bible.busy && !app.modalOpen
-            onClicked: helpDialog.open()
+            onClicked: app.openHelpHere()
         }
     }
     Row {
@@ -10251,12 +10289,29 @@ ApplicationWindow {
         property string pendingAction: ""
         height: Math.min(660 * app.scale, app.height - 48)
         // Focus at once, while the modal is still fading in.
+        // Over any dialog it is opened from (the tag picker's card included).
+        z: 20
         onVisibleChanged: if (visible) { keybindingSearch.text = ""; keybindingSearch.forceActiveFocus(); app.dismissKeyStrip() }
         onClosed: {
             let action = pendingAction
+            const back = app.helpReturn
             pendingAction = ""
+            app.helpReturn = null
+            app.helpContext = null
             if (action) Qt.callLater(function() { app.runCommand(action) })
+            else if (back && back.visible) back.forceActiveFocus()
             else app.restorePanelFocus()
+        }
+        // F1 in a dialog (? too, where it would not type): its keys, first.
+        Shortcut {
+            sequences: ["F1"]
+            enabled: app.modalOpen && !helpDialog.visible && !contextMenu.visible && !bible.busy
+            onActivated: app.openHelpHere()
+        }
+        Shortcut {
+            sequences: ["?"]
+            enabled: app.modalOpen && !helpDialog.visible && !contextMenu.visible && !bible.busy && !app.textInputActive()
+            onActivated: app.openHelpHere()
         }
         contentItem: ColumnLayout {
             spacing: 12 * app.scale
@@ -10306,7 +10361,7 @@ ApplicationWindow {
             ColumnLayout {
                 objectName: "keybindingEssentials"
                 // Where the list keeps room to scroll: short windows show the list alone.
-                visible: !keybindingSearch.text.length && helpDialog.height >= 420 * app.scale
+                visible: !keybindingSearch.text.length && !app.helpContext && helpDialog.height >= 420 * app.scale
                 Layout.fillWidth: true
                 spacing: 6 * app.scale
                 SectionLabel { text: "ESSENTIALS"; Layout.fillWidth: true }
