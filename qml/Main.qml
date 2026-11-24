@@ -3136,7 +3136,8 @@ ApplicationWindow {
         const text = noteEditor.text, at = noteEditor.cursorPosition
         if (linkDismissedAt >= 0 && text.substr(linkDismissedAt, 2) !== "[[") linkDismissedAt = -1
         const open = at >= 2 ? text.lastIndexOf("[[", at - 2) : -1
-        const query = open >= 0 ? text.substring(open + 2, at) : ""
+        // One "]" after the query keeps its suggestions: the next accepts one (the editor's keys).
+        const query = open >= 0 ? text.substring(open + 2, at).replace(/\]$/, "") : ""
         if (open < 0 || open === linkDismissedAt || /[\[\]\n]/.test(query) || query.length > 40) {
             linkQueryStart = -1; linkQuery = ""; linkSuggestions = []
             return
@@ -6185,6 +6186,7 @@ ApplicationWindow {
         { id: "manageBack", group: "Annotate", title: "Manage tags: back to the picker (empty filter)", sequences: ["Backspace"], scope: "tags", explanation: true },
         // Bound by the note editor itself.
         { id: "noteLinkSuggest", group: "Annotate", title: "Suggest a passage to link (in a note)", sequences: ["[, ["], scope: "noteEditor" },
+        { id: "noteLinkAccept", group: "Annotate", title: "Link the suggested passage (in a note)", sequences: ["Return", "], ]"], scope: "noteEditor", explanation: true },
         { id: "openNoteLink", group: "Annotate", title: "Open the passage or web link at the cursor (in a note or the Desk)", sequences: ["Alt+Return"], scope: "noteEditor" },
         { id: "noteLinkClick", group: "Annotate", title: "Open the passage or web link clicked (in a note or the Desk)", sequences: ["Ctrl+Click"], scope: "noteEditor", explanation: true },
         { id: "notePreview", group: "Annotate", title: "Switch a note or the Desk between Write and Preview", sequences: ["Alt+V"], scope: "noteEditor" },
@@ -8233,6 +8235,12 @@ ApplicationWindow {
                                     if (event.key === Qt.Key_Backtab || (event.key === Qt.Key_Tab && event.modifiers === Qt.ShiftModifier)) {
                                         event.accepted = true
                                         app.stepMargin(-1)
+                                        return
+                                    }
+                                    // The second ] of "]]" closes the link on the suggestion, as enter does.
+                                    if (event.text === "]" && app.linkSuggesting && app.linkSuggestions.length && noteEditor.selectedText.length === 0
+                                            && noteEditor.getText(noteEditor.cursorPosition - 1, noteEditor.cursorPosition) === "]") {
+                                        event.accepted = app.acceptLinkSuggestion()
                                         return
                                     }
                                     // ctrl ↓: the Linked from list (esc comes back).

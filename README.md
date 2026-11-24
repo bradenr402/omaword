@@ -141,6 +141,7 @@ Generated from the action catalog by `bin/shortcuts`; alternatives are separated
 - `ctrl m`: Manage tags: choose a tag to merge into
 - `backspace`: Manage tags: back to the picker (empty filter)
 - `[[`: Suggest a passage to link (in a note)
+- `enter` · `]]`: Link the suggested passage (in a note)
 - `alt enter`: Open the passage or web link at the cursor (in a note or the Desk)
 - `ctrl click`: Open the passage or web link clicked (in a note or the Desk)
 - `alt v`: Switch a note or the Desk between Write and Preview

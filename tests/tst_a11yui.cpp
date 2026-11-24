@@ -960,6 +960,14 @@ private slots:
         QVERIFY(item("noteEditor")->hasActiveFocus());
         QVERIFY(item("noteEditor")->property("text").toString().startsWith("John 3:1"));
         QVERIFY(!item("noteEditor")->property("text").toString().contains('\t'));
+        // "]]" closes the link on the first suggestion, as enter does; with none it is typed.
+        item("noteEditor")->setProperty("text", QString()); type("[[jn 3:2]"); QTRY_VERIFY(prop("linkSuggesting").toBool());
+        QVERIFY(value(prop("linkSuggestions")).toList().size() > 0);
+        type("]"); QTRY_VERIFY(!prop("linkSuggesting").toBool());
+        QCOMPARE(item("noteEditor")->property("text").toString(), QString("John 3:2"));
+        item("noteEditor")->setProperty("text", QString()); type("[[zzz]]");
+        QCOMPARE(item("noteEditor")->property("text").toString(), QString("[[zzz]]"));
+        item("noteEditor")->setProperty("text", QString("John 3:1"));
         // Mouse: the editor's hint, the list's open hint, and a click on a row.
         item("noteEditor")->setProperty("text", QString());
         clickHint("notesHintsPart:linked from"); QTRY_VERIFY(item("linkedFrom")->hasActiveFocus());
