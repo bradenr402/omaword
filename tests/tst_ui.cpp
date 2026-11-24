@@ -1045,7 +1045,7 @@ private slots:
         QVERIFY(item("catalogRefresh")->isVisible());
         click(item("catalogAboutToggle")); QTRY_VERIFY(!item("catalogAbout")->isVisible());
         QCOMPARE(prop("setupPrivacy","text").toString(),QString("All your Bible versions, highlights, tags, and notes stay on this device."));
-        QVERIFY(!item("savedControl")->isVisible()); QVERIFY(!item("notesControl"));
+        QVERIFY(!item("savedControl")->isVisible()); QVERIFY(!item("notesControl")->isVisible());
         QVERIFY(item("helpControl")->isVisible());
         QCOMPARE(prop("catalogResults","count").toInt(),7);
         QVERIFY(prop("importSupported","text").toString().contains("AO Lab"));
@@ -4448,8 +4448,11 @@ private slots:
         QVERIFY(item("relatedControl")->isEnabled()); // The footer stays live beside it.
         capture("omaword-refined-saved-" + QString::fromLatin1(QTest::currentDataTag()));
         key(Qt::Key_M,Qt::ShiftModifier); QTest::qWait(50); QVERIFY(panelShown("marks")); closeMargin();
-        // No footer Notes button: w opens Notes.
-        QVERIFY(!item("notesControl"));
+        // The footer's Notes button opens Notes, as w does.
+        QVERIFY(item("notesControl")->isVisible());
+        click(item("notesControl")); QTRY_VERIFY(panelOpened("notes"));
+        QVERIFY(prop("notesControl","selected").toBool());
+        closeMargin();
         key(Qt::Key_W);
         QTRY_VERIFY(prop("notesDrawer","opened").toBool());
         QCOMPARE(prop("notesPanel","color"),desktop->property("background"));
@@ -5567,10 +5570,10 @@ private slots:
     void footerOrderAndResponsiveLayout() {
         reference("1 Thessalonians 5:16-18");
         const QStringList names = {"focusControl","textControl","modeControl","helpControl","searchControl","passageControl","versionControl",
-            "savedControl","relatedControl","deskControl","footerMore","chapterPreviousButton","chapterNextButton"};
+            "notesControl","savedControl","relatedControl","deskControl","footerMore","chapterPreviousButton","chapterNextButton"};
         window->setMinimumSize(QSize(320,320));
         struct Case { int width; int height; double scale; bool stacked; bool collapsed; };
-        // Four left buttons (focus, Aa, mode, help) and three right (Marks, See also, Desk):
+        // Four left buttons (focus, Aa, mode, help) and four right (Notes, Marks, See also, Desk):
         // a row each, then a column each, then folded where the center has no
         // room between the columns, or the window is too short for them.
         const QList<Case> cases = {{1120,820,1,false,false},{900,820,1.5,true,false},{700,820,1,false,false},
@@ -5586,12 +5589,12 @@ private slots:
             QVERIFY2(item("footerMore")->isVisible() == entry.collapsed,qPrintable(tag));
             // Folded, each side keeps one button: the mode, and "…" for the rest.
             QVERIFY2(item("modeControl")->isVisible(),qPrintable(tag));
-            for (const auto name : {"focusControl","textControl","helpControl","savedControl","relatedControl","deskControl"})
+            for (const auto name : {"focusControl","textControl","helpControl","notesControl","savedControl","relatedControl","deskControl"})
                 QVERIFY2(item(name)->isVisible() == !entry.collapsed,qPrintable(tag + " " + name));
             // The footer itself is always one row tall; only the side groups stack.
             QCOMPARE(window->property("footerHeight").toDouble(),window->property("footerButton").toDouble());
             const QStringList left = {"focusControl","textControl","modeControl","helpControl"};
-            const QStringList right = {"savedControl","relatedControl","deskControl","footerMore"};
+            const QStringList right = {"notesControl","savedControl","relatedControl","deskControl","footerMore"};
             QList<QPair<QString,QRectF>> rects;
             for (const auto &name : names) {
                 auto button = item(qPrintable(name));
@@ -5625,9 +5628,8 @@ private slots:
             const auto w = [this](const char *name) { return item(name)->width(); };
             const auto h = [this](const char *name) { return item(name)->height(); };
             const auto bottom = [this](const char *name) { return item(name)->mapRectToScene(item(name)->boundingRect()).bottom(); };
-            QVERIFY(!item("notesControl"));
             // Buttons within a group sit edge to edge.
-            const QList<const char *> order = {"savedControl","relatedControl","deskControl"};
+            const QList<const char *> order = {"notesControl","savedControl","relatedControl","deskControl"};
             if (!entry.collapsed && !entry.stacked) {
                 for (int i = 1; i < order.size(); ++i) QCOMPARE(x(order[i]),x(order[i - 1]) + w(order[i - 1]));
             } else if (!entry.collapsed) {

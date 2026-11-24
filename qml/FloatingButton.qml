@@ -203,6 +203,12 @@ Button {
                     for (const x of [4.5, 12, 19.5]) { ctx.moveTo(x + 2.1, 12); ctx.arc(x, 12, 2.1, 0, 2 * Math.PI) }
                     ctx.fill()
                     ctx.beginPath()
+                } else if (glyph === "notes") {
+                    // Notes: a page, its corner turned down, with two lines written.
+                    ctx.moveTo(6, 3); ctx.lineTo(14.5, 3); ctx.lineTo(19, 7.5); ctx.lineTo(19, 21); ctx.lineTo(6, 21); ctx.closePath()
+                    ctx.moveTo(14.5, 3); ctx.lineTo(14.5, 7.5); ctx.lineTo(19, 7.5)
+                    ctx.moveTo(9.5, 12.5); ctx.lineTo(15.5, 12.5)
+                    ctx.moveTo(9.5, 16.5); ctx.lineTo(13.5, 16.5)
                 } else if (glyph === "marks") {
                     // Marks: a highlighter (its cap's seam across it), turned so
                     // its chisel tip points down-left, and the stroke it left.

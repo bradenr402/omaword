@@ -8890,8 +8890,8 @@ ApplicationWindow {
     }
 
     // Footer: focus, Aa, the mode, and ? on the left; search, passage, and
-    // version in the center; Marks, See also, and Desk on the right (Notes is
-    // `w`). Buttons in a group sit edge to edge (no gaps). The center stays
+    // version in the center; the Margin's panels on the right, in their tabs'
+    // order: Notes, Marks, See also, and Desk. Buttons in a group sit edge to edge (no gaps). The center stays
     // centered. When cramped, both side groups stack into columns rising from
     // their bottom corners (the corner button stays where it was) and the
     // reader text keeps clear of them; the footer stays one row tall. Really
@@ -8930,7 +8930,7 @@ ApplicationWindow {
     readonly property real footerGap: 4 * controlScale
     readonly property real footerButton: 40 * controlScale
     readonly property real footerGroupGap: 24 * controlScale
-    readonly property int footerRightCount: bible.ready ? 3 : 0
+    readonly property int footerRightCount: bible.ready ? 4 : 0
     // The left group: focus, Aa, the mode, and Keybindings (Keybindings alone
     // before a version is installed).
     readonly property int footerLeftCount: bible.ready ? 4 : 1
@@ -8973,10 +8973,10 @@ ApplicationWindow {
             footerShowsFocus ? null : { id: "focus", text: "Focus mode", shortcut: menuKey("focus"), enabled: ready, run: function() { app.runCommand("focus") } },
             footerShowsText ? null : { id: "text", text: "Text and layout (Aa)", enabled: ready, run: function() { app.toggleTextPopover() } },
             footerShowsHelp ? null : { id: "help", text: "Keybindings", shortcut: menuKey("help"), enabled: ready, run: function() { app.runCommand("help") } },
-            { id: "annotations", text: "Marks", shortcut: menuKey("annotations"), enabled: ready, run: function() { app.runCommand("annotations") } },
-            { id: "notes", text: "Notes", shortcut: menuKey("notes"), enabled: ready, run: function() { app.toggleNotes() } },
-            { id: "related", text: "See also", shortcut: menuKey("related"), enabled: ready && hasSelection, run: function() { app.runCommand("related") } },
-            { id: "desk", text: "Desk", shortcut: menuKey("desk"), enabled: ready, run: function() { app.runCommand("desk") } }
+            { id: "notes", text: "Notes", shortcut: menuKey("notes"), enabled: ready, run: function() { app.openMarginPanel("notes") } },
+            { id: "annotations", text: "Marks", shortcut: menuKey("annotations"), enabled: ready, run: function() { app.openMarginPanel("annotations") } },
+            { id: "related", text: "See also", shortcut: menuKey("related"), enabled: ready && hasSelection, run: function() { app.openMarginPanel("related") } },
+            { id: "desk", text: "Desk", shortcut: menuKey("desk"), enabled: ready, run: function() { app.openMarginPanel("desk") } }
         ].filter(function(entry) { return !!entry })
     }
     // Hover only (no buttons): clicks fall through to the text beneath.
@@ -9144,9 +9144,19 @@ ApplicationWindow {
         anchors.rightMargin: app.footerMargin + app.chromeDock
         spacing: 0
         // One row, or a column bottom-aligned in the corner when cramped.
-        columns: app.footerStacked ? 1 : 5
+        columns: app.footerStacked ? 1 : 6
         visible: !app.findPromptOpen
         readonly property bool expanded: bible.ready && !app.footerCollapsed
+        FloatingButton {
+            objectName: "notesControl"
+            visible: floatingActions.expanded
+            glyph: "notes"
+            selected: app.notesOpen
+            label: "Notes"
+            keys: app.keyText("notes")
+            available: bible.ready && !bible.busy && !app.modalOpen
+            onClicked: app.openMarginPanel("notes")
+        }
         FloatingButton {
             objectName: "savedControl"
             visible: floatingActions.expanded
@@ -9155,7 +9165,7 @@ ApplicationWindow {
             label: "Marks"
             keys: app.keyText("annotations")
             available: bible.ready && !bible.busy && !app.modalOpen
-            onClicked: app.runCommand("annotations")
+            onClicked: app.openMarginPanel("annotations")
         }
         FloatingButton {
             objectName: "relatedControl"
@@ -9165,7 +9175,7 @@ ApplicationWindow {
             available: bible.ready && !bible.busy && !app.modalOpen
             label: "See also"
             keys: app.keyText("related")
-            onClicked: app.runCommand("related")
+            onClicked: app.openMarginPanel("related")
         }
         FloatingButton {
             objectName: "deskControl"
@@ -9175,7 +9185,7 @@ ApplicationWindow {
             label: "Desk"
             keys: app.keyText("desk")
             available: bible.ready && !bible.busy && !app.modalOpen
-            onClicked: app.runCommand("desk")
+            onClicked: app.openMarginPanel("desk")
         }
         FloatingButton {
             id: footerMore
