@@ -141,12 +141,8 @@ bool VersionCatalog::parseEntries(const QByteArray &bytes, QVariantList *entries
         }
         result.append(entry);
     }
-    // By name, as a reader looks for one (AO lists them by ID).
-    const auto sortName = [](const QVariant &value) {
-        const auto entry = value.toMap();
-        const QString english = entry.value(QStringLiteral("englishName")).toString();
-        return english.isEmpty() ? entry.value(QStringLiteral("name")).toString() : english;
-    };
+    // By the name shown, as a reader looks for one (AO lists them by ID).
+    const auto sortName = [](const QVariant &value) { return value.toMap().value(QStringLiteral("name")).toString(); };
     std::stable_sort(result.begin(), result.end(), [&](const QVariant &a, const QVariant &b) {
         return sortName(a).compare(sortName(b), Qt::CaseInsensitive) < 0;
     });
