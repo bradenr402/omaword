@@ -839,7 +839,7 @@ private slots:
     void wholeBookCrossingsMoveChapterViews() {
         QFETCH(QString, mode);
         const bool verse = mode == "verse";
-        bible->setWholeBook(true); setMode(mode);
+        bible->setReadingSpan("book"); setMode(mode);
         navigate("John 3:36"); QTRY_VERIFY(item("contextChapter:John 4")); settle();
         // A chapter's text: the verse's row (Verse) or the chapter's document.
         const auto body = [&](const QString &prefix, int number) {
@@ -862,7 +862,7 @@ private slots:
         };
         cross(Qt::Key_J, "John 3", 36, "John 4", 1);
         cross(Qt::Key_K, "John 4", 1, "John 3", 36);
-        bible->setWholeBook(false);
+        bible->setReadingSpan("chapter");
     }
     // Without Whole book, the chapters either side of the one read are made
     // ahead: a step into one moves its view into the reader, and the one left
@@ -958,7 +958,7 @@ private slots:
     }
     void wholeBookStepsKeepTextAndOutlineSteady() {
         QFETCH(QString, mode);
-        bible->setChapterOutline(true); bible->setWholeBook(true); setMode(mode);
+        bible->setChapterOutline(true); bible->setReadingSpan("book"); setMode(mode);
         resize(1400, 500);
         // The whole of John loaded (scrolled through from John 1), John 1
         // parks once the chapter read is far below it.
@@ -1011,25 +1011,25 @@ private slots:
         QVERIFY(!john1()->property("parked").toBool());
         driver.uninstall();
         sounds->setProperty("reduceMotion", true);
-        bible->setWholeBook(false); bible->setChapterOutline(false);
+        bible->setReadingSpan("chapter"); bible->setChapterOutline(false);
     }
     // The whole book's outline: the book over its chapters, each with its
     // headings under it; the section read is current, in whichever chapter
     // shown it is; an entry of another chapter goes there, as a jump.
     void wholeBookOutline() {
         bible->setChapterOutline(true);
-        // Settings has its switch, and Commands has it too.
+        // Settings has the Span's choices, and Commands has it too.
         key(Qt::Key_Comma, Qt::ControlModifier); QTRY_VERIFY(object("settingsDialog")->property("opened").toBool());
-        QVERIFY(object("settingsDialog")->setProperty("section", 1)); // Show
-        QVERIFY(item("settingwholeBook") && item("settingwholeBook")->isVisible());
-        QCOMPARE(item("settingwholeBook")->property("text").toString(), QString("Whole book"));
-        click(item("settingwholeBook")); QTRY_VERIFY(bible->wholeBook());
-        QVERIFY(item("settingwholeBook")->property("checked").toBool());
+        QVERIFY(object("settingsDialog")->setProperty("section", 0)); // Text
+        QVERIFY(item("readingSpan:book") && item("readingSpan:book")->isVisible());
+        QCOMPARE(item("readingSpan:book")->property("text").toString(), QString("Book"));
+        click(item("readingSpan:book")); QTRY_COMPARE(bible->readingSpan(), QString("book"));
+        QVERIFY(item("readingSpan:book")->property("checked").toBool());
         key(Qt::Key_Escape); QTRY_VERIFY(!object("settingsDialog")->property("visible").toBool());
         QStringList commands;
         QVERIFY(QMetaObject::invokeMethod(window, "openPalette", Q_ARG(QVariant, true), Q_ARG(QVariant, false)));
         for (const auto &entry : js("paletteEntries").toList()) commands << entry.toMap()["title"].toString();
-        QVERIFY2(commands.contains("Whole book"), qPrintable(commands.join(", ")));
+        QVERIFY2(commands.contains("Span"), qPrintable(commands.join(", ")));
         key(Qt::Key_Escape); QTRY_VERIFY(!object("passagePalette")->property("visible").toBool());
         navigate("John 3:2");
         QTRY_VERIFY(outlineShown());
@@ -1073,7 +1073,7 @@ private slots:
         QTRY_VERIFY(!prop("restoringPosition").toBool());
         key(Qt::Key_BraceLeft); QTRY_COMPARE(bible->selectionReference(), QString("John 1:35"));
         // Off: the chapter's own outline again.
-        bible->setWholeBook(false);
+        bible->setReadingSpan("chapter");
         QTRY_COMPARE(item("outlineTitleText")->property("text").toString(), QString("John 1"));
         QVERIFY(item("outlineEntry:4")); QVERIFY(!item("outlineEntry:3:0"));
         bible->setChapterOutline(false);

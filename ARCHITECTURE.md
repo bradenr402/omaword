@@ -243,8 +243,9 @@ user's real data for development or tests.
   turns chained with `Qt.callLater` run ahead of a key's frame), so no turn lays
   out a whole chapter or holds a frame back; taking one finishes it. Views no
   longer wanted go one a frame, after the frame showing what took their place
-  (`retireView`: frozen, named apart).
-  Without Whole book, `prepareNeighbours` makes the chapters either side of the
+  (`retireView`: frozen, named apart), a Verse view's rows a few a frame first
+  (`dismantle`): a chapter parking must not cost a scroll a frame.
+  With the Span at Chapter, `prepareNeighbours` makes the chapters either side of the
   one read, across books, a moment after it changes, then those `[`, `]`, and
   `r` would go to (`jumpTargets`); a step into one moves its view into the
   reader, and the one left is kept (`keepPrepared`) for a step back. Views not
@@ -288,11 +289,29 @@ user's real data for development or tests.
   [`rowsFirst`, `rowsEnd`); `rowItem(i)` is verse index i's, if made; `makeTo`
   makes those up to one now. A place as a share of the chapter's height, saved
   or restored, waits for or makes all of its rows.
-- Whole-book view reuses context chapters. `bookWindow` loads nearby chapters;
-  `bookParked` preserves distant chapters' heights without laying them out, but
-  never the chapters either side of the one read. A chapter is added (or
-  unparked) only once its view is ready, the next one each way made as soon as
-  its neighbour loads.
+- The Span (`bible.readingSpan`: `chapter`, `book`, `bible`) past Chapter
+  reuses context chapters. `bookWindow` is the chapters loaded (`first` to
+  `last`) within those the span reaches (`low` to `high`), all indexes into
+  `readingOrder()`, every chapter of the version in reading order: the whole
+  Bible is the whole book with wider bounds, so a step from one book into the
+  next is any chapter crossing. `bookParked` preserves distant chapters'
+  heights without laying them out, but never the chapters either side of the
+  one read. A chapter is added (or unparked) only once its view is ready.
+  `extendBook` runs as the view moves a quarter screen (`extendedAt`), never
+  every frame, and looks further ahead the way a glide is going
+  (`readerScroll.velocity()`); loaded text ending before the span does is not
+  the scroll's end (`moreBefore`, `moreAfter`).
+  The whole Bible must cost no more however far it is read: it drops all but
+  two parked chapters at either end of the window, with their rows, and makes
+  the next chapter each way only near it (Book keeps every chapter passed, at
+  most a book's). The window always reaches the chapter read, so that must
+  follow the view: `followReading`, once a scroll rests (`restTimer`) in
+  another chapter, makes it the one read through the same view move as a step,
+  the screen held still. A lone cursor verse goes with it; a range, or an open
+  note, pins its chapter, the range until the view is over ten chapters away.
+  Never make the chapter read follow during a scroll: the crossing is cheap,
+  not free. The whole Bible's scrollbar (`bibleScrollbar`) is its own: the
+  place among all verses (`biblePosition`), not the Flickable's.
   `captureViewAnchor`/`restoreViewAnchor` keep retained text stable as chapters
   enter/leave; measure only after `settleReaderLayout()` (a chapter back from
   parked has a stale height until its own `settle()`). Saved positions remain

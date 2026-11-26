@@ -1685,7 +1685,7 @@ private slots:
         QVERIFY(!item("keybindingsClose"));
         QCOMPARE(search->width(),item("keybindingResults")->width());
         type("chapter");
-        QCOMPARE(prop("keybindingResults","count").toInt(),9);
+        QCOMPARE(prop("keybindingResults","count").toInt(),10);
         QVERIFY(item("keybindingFind in chapter"));
         key(Qt::Key_Down); QCOMPARE(prop("keybindingResults","currentIndex").toInt(),1);
         key(Qt::Key_Up); QCOMPARE(prop("keybindingResults","currentIndex").toInt(),0);
@@ -1790,7 +1790,7 @@ private slots:
         QTRY_VERIFY(prop("settingsDialog","opened").toBool());
         QVERIFY(object("settingsDialog")->setProperty("section",1)); // Show
         QTest::qWait(100);
-        for (const auto id : {"numbers","headings","chapterOutline","wholeBook"}) {
+        for (const auto id : {"numbers","headings","chapterOutline"}) {
             const QByteArray name = QByteArray("setting") + id;
             auto control = item(name);
             auto label = item(name + "Label");
@@ -2701,7 +2701,7 @@ private slots:
         QTRY_COMPARE(bible->selectionReference(), range);
         QTRY_VERIFY(panelOpened("notes")); QCOMPARE(bible->noteText(), QString("A note beside"));
     }
-    // The whole book (alt b): the chapters around the one read are shown
+    // The whole book (alt b, the Span after Chapter): the chapters around the one read are shown
     // above and below it, loaded as the view comes near them, what is on
     // screen staying put; the chapter read stays the selection's, and moving
     // into another makes it the one read.
@@ -2715,9 +2715,9 @@ private slots:
         reference("John 3:1"); QVERIFY(QMetaObject::invokeMethod(window, "readerFocus"));
         const auto title = [&] { return item("chapterTitle")->mapToItem(item("reading"), QPointF()).y(); };
         const double before = title();
-        key(Qt::Key_B, Qt::AltModifier); QVERIFY(bible->wholeBook());
-        QCOMPARE(prop("toast","text").toString(), QString("Whole book on"));
-        { BibleBackend reopened; QVERIFY(reopened.wholeBook()); }
+        key(Qt::Key_B, Qt::AltModifier); QCOMPARE(bible->readingSpan(), QString("book"));
+        QCOMPARE(prop("toast","text").toString(), QString("Span Book"));
+        { BibleBackend reopened; QCOMPARE(reopened.readingSpan(), QString("book")); }
         QTRY_VERIFY(item("contextChapter:John 2"));
         QTRY_VERIFY(!window->property("restoringPosition").toBool() && !object("columnSettle")->property("running").toBool());
         QVERIFY2(qAbs(title() - before) < 1.5, qPrintable(QString("%1 → %2").arg(before).arg(title())));
@@ -2754,10 +2754,89 @@ private slots:
         reference("Romans 2:1"); QTRY_COMPARE(bible->passage(), QString("Romans 2"));
         QTRY_VERIFY(!item("contextChapter:John 3"));
         QTRY_VERIFY(item("contextChapter:Romans 1"));
-        // Off: only the chapter read.
-        key(Qt::Key_B, Qt::AltModifier); QVERIFY(!bible->wholeBook());
+        // Back to the default: only the chapter read.
+        key(Qt::Key_B, Qt::AltModifier | Qt::ShiftModifier); QCOMPARE(bible->readingSpan(), QString("chapter"));
+        QCOMPARE(prop("toast","text").toString(), QString("Span Chapter, the default"));
         QTRY_VERIFY(!item("contextChapter:Romans 1"));
         QVERIFY(window->property("contextBefore").toStringList().isEmpty() && window->property("contextAfter").toStringList().isEmpty());
+    }
+    // The whole Bible (the Span after Book): the chapters go on across books,
+    // loaded as the view comes near them, those far behind let go; scrolled
+    // to another chapter and at rest there, it becomes the one read, what is
+    // on screen staying put. A range selected keeps its chapter the one read
+    // until the view is more than ten chapters from it.
+    void wholeBibleReadsOnAcrossBooks_data() { wholeBookShowsTheChaptersAround_data(); }
+    void wholeBibleReadsOnAcrossBooks() {
+        QFETCH(QString, mode);
+        bible->setReadingMode(mode);
+        reference("John 21:1"); QVERIFY(QMetaObject::invokeMethod(window, "readerFocus"));
+        key(Qt::Key_B, Qt::AltModifier); key(Qt::Key_B, Qt::AltModifier); QCOMPARE(bible->readingSpan(), QString("bible"));
+        QCOMPARE(prop("toast","text").toString(), QString("Span Bible"));
+        QTRY_VERIFY(item("contextChapter:John 20"));
+        auto reading = item("reading");
+        const auto place = [&](const char *name) { return item(name)->mapToItem(reading, QPointF()).y(); };
+        const auto shown = [&] { return window->property("contextBefore").toStringList().size() + window->property("contextAfter").toStringList().size(); };
+        const auto toEnd = [&] { reading->setProperty("contentY", reading->property("contentHeight").toDouble() - reading->height()); };
+        // Past John's end comes Acts, under its own name.
+        for (int i = 0; i < 40 && !item("contextChapter:Acts 1"); ++i) { toEnd(); QTest::qWait(30); }
+        QTRY_VERIFY(item("contextChapter:Acts 1"));
+        QTRY_VERIFY(item("contextTitle:Acts 1Name") && item("contextTitle:Acts 1Name")->isVisible());
+        QCOMPARE(bible->passage(), QString("John 21"));
+        // At rest in Acts 1, it is the one read: nothing on screen moves, the
+        // verse the cursor alone was on is let go, and the place is saved.
+        reading->setProperty("contentY", item("contextChapter:Acts 1")->y() + 40);
+        const double before = place("contextTitle:Acts 1");
+        QTRY_COMPARE(bible->passage(), QString("Acts 1"));
+        QTRY_VERIFY(!window->property("restoringPosition").toBool() && !object("columnSettle")->property("running").toBool());
+        QVERIFY2(qAbs(place("chapterTitle") - before) < 1.5, qPrintable(QString("%1 → %2").arg(before).arg(place("chapterTitle"))));
+        QCOMPARE(bible->selectedStart(), 0); QVERIFY(item("contextChapter:John 21"));
+        { BibleBackend reopened; QCOMPARE(reopened.passage(), QString("Acts 1")); }
+        // A step selects there, and one back from its first verse crosses into John.
+        key(Qt::Key_J); QTRY_COMPARE(bible->selectionReference(), QString("Acts 1:1"));
+        key(Qt::Key_K); QTRY_COMPARE(bible->selectionReference(), QString("John 21:25"));
+        QTRY_VERIFY(!window->property("restoringPosition").toBool());
+        QVERIFY(item("contextChapter:Acts 1"));
+        // A range keeps its chapter the one read while the view is near it…
+        key(Qt::Key_K, Qt::ShiftModifier); QTRY_COMPARE(bible->selectionReference(), QString("John 21:24–25"));
+        QTRY_VERIFY(!window->property("restoringPosition").toBool());
+        reading->setProperty("contentY", item("contextChapter:Acts 1")->y() + 40);
+        QTest::qWait(400); QCOMPARE(bible->passage(), QString("John 21"));
+        // …and, read on more than ten chapters from it, is let go, which a toast says.
+        for (int i = 0; i < 400 && bible->passage() == "John 21"; ++i) { toEnd(); QTest::qWait(i % 8 == 7 ? 250 : 30); }
+        QVERIFY2(bible->passage() != "John 21", qPrintable(bible->passage()));
+        QVERIFY2(prop("toast","text").toString().startsWith("Let go of John 21:24–25 · "), qPrintable(prop("toast","text").toString()));
+        QCOMPARE(bible->selectedStart(), 0);
+        QTRY_VERIFY(!window->property("restoringPosition").toBool());
+        // However far it is read, only the chapters about the view are kept.
+        QTRY_VERIFY(!item("contextChapter:John 21") && !item("contextChapter:Acts 1"));
+        QVERIFY2(shown() <= 14, qPrintable(QString::number(shown())));
+        // gv selects the range again, back in John.
+        g(Qt::Key_V); QTRY_COMPARE(bible->selectionReference(), QString("John 21:24–25"));
+        QTRY_VERIFY(!window->property("restoringPosition").toBool());
+        // Its scrollbar shows where that is in the whole Bible, and takes the reader anywhere in it.
+        auto bar = item("bibleScrollbar"); QVERIFY(bar && bar->isVisible()); QVERIFY(!item("readerScrollbar")->isVisible());
+        const double reach = 1 - bar->property("size").toDouble();
+        QTRY_VERIFY2(qAbs(bar->property("position").toDouble() / reach - bible->biblePosition(43, 21, 24)) < 0.01, qPrintable(QString::number(bar->property("position").toDouble())));
+        QCOMPARE(bible->bibleLocation(0).value("reference").toString(), QString("Genesis 1"));
+        QCOMPARE(bible->bibleLocation(1).value("reference").toString(), QString("Revelation 22"));
+        const QPointF thumb = bar->mapToScene(QPointF(bar->width() / 2, bar->property("position").toDouble() * bar->height() + 4));
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, thumb.toPoint()); QTRY_VERIFY(bar->property("pressed").toBool());
+        QTest::mouseMove(window, QPoint(thumb.x(), thumb.y() - 30)); QTest::mouseMove(window, QPoint(thumb.x(), bar->mapToScene(QPointF()).y() - 20));
+        QTRY_COMPARE(prop("toast","text").toString(), QString("Genesis 1"));
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, QPoint(thumb.x(), bar->mapToScene(QPointF()).y() - 20));
+        QTRY_COMPARE(bible->selectionReference(), QString("Genesis 1:1"));
+        QTRY_VERIFY(!window->property("restoringPosition").toBool());
+        QTRY_COMPARE(bar->property("position").toDouble(), 0.0);
+        g(Qt::Key_V); QTRY_COMPARE(bible->selectionReference(), QString("John 21:24–25"));
+        QTRY_VERIFY(!window->property("restoringPosition").toBool());
+        // Book again: only its chapters stay, and come.
+        for (int i = 0; i < 40 && !item("contextChapter:Acts 1"); ++i) { toEnd(); QTest::qWait(30); }
+        QVERIFY(item("contextChapter:Acts 1"));
+        bible->setReadingSpan("book"); QTRY_VERIFY(!item("contextChapter:Acts 1"));
+        toEnd(); QTest::qWait(300); QVERIFY(!item("contextChapter:Acts 1"));
+        for (int i = 0; i < 40 && !item("contextChapter:John 20"); ++i) { reading->setProperty("contentY", 0); QTest::qWait(30); }
+        QVERIFY(item("contextChapter:John 20"));
+        bible->setReadingSpan("chapter");
     }
     void visualActionsCompleteFullRange() {
         QFETCH(QString,mode); QFETCH(Qt::Key,action);

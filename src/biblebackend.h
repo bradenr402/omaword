@@ -58,7 +58,8 @@ class BibleBackend : public QObject
     // Margins (off by default, shared preferences): left chapter outline, right margin notes.
     Q_PROPERTY(bool chapterOutline READ chapterOutline WRITE setChapterOutline NOTIFY preferencesChanged)
     Q_PROPERTY(bool marginNotes READ marginNotes WRITE setMarginNotes NOTIFY preferencesChanged)
-    Q_PROPERTY(bool wholeBook READ wholeBook WRITE setWholeBook NOTIFY preferencesChanged)
+    // How much shows at once: "chapter", its "book", or the whole "bible".
+    Q_PROPERTY(QString readingSpan READ readingSpan WRITE setReadingSpan NOTIFY preferencesChanged)
     // Bible search: every installed version (the active one first), or the active one only.
     Q_PROPERTY(bool searchAllVersions READ searchAllVersions WRITE setSearchAllVersions NOTIFY preferencesChanged)
     Q_PROPERTY(bool blockMode READ blockMode WRITE setBlockMode NOTIFY preferencesChanged)
@@ -198,7 +199,7 @@ public:
     bool focusMode() const { return m_focusMode; }
     bool wordsOfJesus() const { return m_wordsOfJesus; }
     bool chapterOutline() const { return m_chapterOutline; }
-    bool wholeBook() const { return m_wholeBook; }
+    QString readingSpan() const { return m_readingSpan; }
     bool marginNotes() const { return m_marginNotes; }
     bool searchAllVersions() const { return m_searchAllVersions; }
     // Compatibility setter: true -> block, false -> verse. Default paragraph
@@ -248,7 +249,7 @@ public:
     Q_INVOKABLE void setFocusMode(bool value);
     Q_INVOKABLE void setWordsOfJesus(bool value);
     Q_INVOKABLE void setChapterOutline(bool value);
-    Q_INVOKABLE void setWholeBook(bool value);
+    Q_INVOKABLE void setReadingSpan(QString value);
     Q_INVOKABLE void setMarginNotes(bool value);
     Q_INVOKABLE void setSearchAllVersions(bool value);
     Q_INVOKABLE void setBlockMode(bool value);
@@ -381,10 +382,15 @@ public:
     // selection reaches into (the nearest three before the chapter read and
     // three after it), and in the whole-book view the book's chapters
     // numbered first to last (0, 0: none).
-    Q_INVOKABLE QVariantList contextChapters(int first = 0, int last = 0) const;
+    Q_INVOKABLE QVariantList contextChapters(int firstBook = 0, int firstChapter = 0, int lastBook = 0, int lastChapter = 0) const;
     // The whole-book view's outline of a book: its chapters, in order, each
     // {chapter, title, headings: [{verse, text}]}.
     Q_INVOKABLE QVariantList bookOutline(int book) const;
+    // A verse's place among all the version's (0 its first, 1 its last; a
+    // chapter's first where `verse` is not one of its own), and the verse at
+    // such a place: {book, chapter, verse, reference}.
+    Q_INVOKABLE double biblePosition(int book, int chapter, int verse) const;
+    Q_INVOKABLE QVariantMap bibleLocation(double position) const;
     // Chapters' verse rows ([{book, chapter}], one list each, in order) with
     // their marks, as the chapter read has them, for showing them beside it;
     // the read-ahead is kept.
@@ -711,8 +717,8 @@ private:
     int m_anchor = 0, m_cursor = 0; // Directional canonical indices; zero means no selection.
     double m_position = 0, m_progress = 0;
     bool m_showVerseNumbers = true, m_showHeadings = true, m_focusMode = false, m_wordsOfJesus = false;
-    bool m_chapterOutline = false, m_wholeBook = false, m_marginNotes = false, m_searchAllVersions = false;
-    QString m_readingMode = "paragraph";
+    bool m_chapterOutline = false, m_marginNotes = false, m_searchAllVersions = false;
+    QString m_readingMode = "paragraph", m_readingSpan = "chapter";
     int m_fontSize = 18;
     bool m_hasParagraphs = false, m_hasWordsOfJesus = false, m_hasHeadings = false;
     int m_textSchema = 0;

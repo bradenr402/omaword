@@ -636,7 +636,7 @@ ApplicationWindow {
     // palettes, dialogs, and reading toggles.
     readonly property var panelLeavingActions: ["books", "history", "bibleSearch", "commands", "help", "settings", "switchVersion",
         "about", "import", "removeVersion", "focus", "numbers", "headings", "wordsOfJesus", "chapterOutline",
-        "marginNotes", "readingMode", "soundEffects", "reduceMotion"]
+        "marginNotes", "readingMode", "readingSpan", "soundEffects", "reduceMotion"]
     readonly property bool panelSwitchKeys: sidePanel.length > 0 && bible.ready && !bible.busy && !dialogOpen
         && !findPromptOpen && !textInputActive()
     // Leaves the open side panel for another (the Margin stays open and
@@ -1031,7 +1031,7 @@ ApplicationWindow {
             const kept = takeChapterView(key)
             if (kept) {
                 // Beside it in the whole book (a chapter shown beside takes it); else made, for a step back.
-                if (view && bible.wholeBook) shelveChapterView(view)
+                if (view && spanning) shelveChapterView(view)
                 else if (view) { leftViewKey = view.viewKey; keepPrepared(view) }
                 view = kept
             } else if (!view || (!continuousReader && (bible.verses.length > windowRows || view.building || view.repeater.count > windowRows))) {
@@ -1040,7 +1040,7 @@ ApplicationWindow {
                 // about the verse read first (VerseView's window); the one
                 // left stays made, for a jump back.
                 const long = !!view && !continuousReader && view.repeater.count > windowRows
-                if (view && bible.wholeBook) shelveChapterView(view)
+                if (view && spanning) shelveChapterView(view)
                 else if (view) { leftViewKey = view.viewKey; keepPrepared(view) }
                 // Made with a copy of the rows (see below), its window starting at the verse read.
                 const verses = JSON.parse(bible.versesJson())
@@ -1126,13 +1126,14 @@ ApplicationWindow {
         shelvedViews = ({})
     }
     // Views no longer wanted go one a frame, after the frame showing what
-    // took their place (a long chapter's take some 20 ms to destroy), named
-    // apart and rebuilding nothing meanwhile.
+    // took their place, a Verse view's rows a few a frame first (a long
+    // chapter's take some 20 ms to destroy: dismantle), named apart and
+    // rebuilding nothing meanwhile.
     property var retiredViews: []
     property bool retiring: false
     function retireView(view) {
         if (view.destroying !== undefined) view.destroying = true
-        else view.freeze()
+        else { view.freeze(); view.title = "" }
         view.parent = viewShelf
         view.namePrefix = "retired:"
         view.objectName = ""
@@ -1143,9 +1144,12 @@ ApplicationWindow {
         target: app
         enabled: app.retiring
         function onFrameSwapped() {
-            const view = app.retiredViews.shift()
+            const view = app.retiredViews[0]
+            if (view && view.dismantle && !view.dismantle()) { app.update(); return }
+            app.retiredViews.shift()
             if (view) view.destroy()
             app.retiring = app.retiredViews.length > 0
+            if (app.retiring) app.update()
         }
     }
     // The rows a chapter about to be shown beside already has: its shelved
@@ -1361,6 +1365,13 @@ ApplicationWindow {
         }
         // Shown before it was done, or wanted whole: the rest now; made at once from then on.
         function finish() { incremental = false; appendRows(); makeAbove(-1) }
+        // No longer wanted (retireView): its rows unmade, for a few ms a call; whether none are left.
+        function dismantle() {
+            turning = false
+            const started = Date.now()
+            while (rowModel.count && Date.now() - started < 4) rowModel.remove(rowModel.count - 1)
+            return rowModel.count === 0
+        }
         // Where each verse's text is: {number, top, bottom}, in this view
         // as laid out (Main settles it first where that matters).
         function verseExtents() {
@@ -3763,15 +3774,17 @@ ApplicationWindow {
         : Array.from(chapterRows).filter(function(row) { return (row.heading || "").length > 0 })
             .map(function(row) { return { verse: row.number, text: row.heading } })
     // The whole book's outline: its chapters, each followed by its headings
-    // (keys "chapter:verse", a chapter's verse 0), read once per book shown.
-    readonly property int outlineBook: bookWindow ? bookWindow.book : 0
-    readonly property var bookOutline: {
+    // (keys "chapter:verse", a chapter's verse 0), read once per book shown:
+    // the book being read (in the whole Bible, the one at the reading line).
+    readonly property int outlineBook: !bookWindow ? 0 : spanPlace ? spanPlace.book : bible.book
+    readonly property var bookOutline: !bible.ready || !bible.textGeneration ? [] : outlineEntries(outlineBook)
+    function outlineEntries(book) {
         const entries = []
-        if (!outlineBook || !bible.ready || !bible.textGeneration) return entries
-        for (const chapter of Array.from(bible.bookOutline(outlineBook))) {
-            entries.push({ key: chapter.chapter + ":0", chapter: chapter.chapter, verse: 0, text: chapter.title, level: 0 })
+        if (!book) return entries
+        for (const chapter of Array.from(bible.bookOutline(book))) {
+            entries.push({ key: chapter.chapter + ":0", book: book, chapter: chapter.chapter, verse: 0, text: chapter.title, level: 0 })
             for (const heading of Array.from(chapter.headings))
-                entries.push({ key: chapter.chapter + ":" + heading.verse, chapter: chapter.chapter, verse: heading.verse, text: heading.text, level: 1 })
+                entries.push({ key: chapter.chapter + ":" + heading.verse, book: book, chapter: chapter.chapter, verse: heading.verse, text: heading.text, level: 1 })
         }
         return entries
     }
@@ -4075,69 +4088,79 @@ ApplicationWindow {
         if (!watch || !outlineHeadings.length) return 0
         return bookWindow ? bookSection() : Margins.sectionOf(outlineHeadings, readingVerse())
     }
+    // Where the span is being read, kept while its outline shows (which
+    // names that book, and its section there).
+    readonly property var spanPlace: {
+        const watch = [reading.contentY, verseExtents, bible.cursorVerse, bible.selectedStart, contextData]
+        return watch && bookWindow && marginsAllowed && outlineOn ? bookReadingPlace() : null
+    }
     // The whole book's section being read ("chapter:verse" of its outline):
     // the cursor's while it is on screen, otherwise the one at a reading line
     // a quarter down the viewport, in whichever chapter shown it falls.
     function bookSection() {
-        const place = bookReadingPlace()
+        const place = spanPlace || bookReadingPlace()
         let key = place.chapter + ":0"
         for (const entry of outlineHeadings) if (entry.chapter === place.chapter && entry.verse > 0 && entry.verse <= place.verse) key = entry.key
         return key
     }
-    // Where the whole book is being read: {chapter, verse}, as readingVerse().
+    // Where the span is being read: {book, chapter, verse}, as readingVerse().
     function bookReadingPlace() {
         const available = Math.max(1, reading.height - floatingSafety)
         const top = readerTargetY(), line = top + 0.25 * available
-        if (cursorRead(verseExtents, top, available)) return { chapter: bible.chapter, verse: bible.cursorVerse }
+        if (cursorRead(verseExtents, top, available)) return { book: bible.book, chapter: bible.chapter, verse: bible.cursorVerse }
         const tops = shownChapterTops()
         let at = tops[0]
         for (const entry of tops) if (entry.y <= line) at = entry
-        const extents = at.item ? at.item.verseExtents().map(function(e) { return { number: e.number, top: at.item.y + e.top } }) : verseExtents
         let verse = 0
-        for (const extent of extents) if (extent.top <= line) verse = extent.number
-        return { chapter: at.item ? at.item.chapterNumber : bible.chapter, verse: verse }
+        if (at.item) { const within = line - at.item.y; for (const extent of at.item.verseExtents()) if (extent.top <= within) verse = extent.number }
+        else for (const extent of verseExtents) if (extent.top <= line) verse = extent.number
+        return at.item ? { book: at.item.book, chapter: at.item.chapterNumber, verse: verse } : { book: bible.book, chapter: bible.chapter, verse: verse }
     }
     // The whole book's { }: between its sections across chapters, each
     // chapter's top among them (where no heading opens it), as jumps.
     function bookHeadingStep(direction, count) {
+        if (!marginsMeasured) { layOutReader(); verseExtents = measureVerses() }
+        const here = bookReadingPlace()
+        const outline = here.book === outlineBook ? bookOutline : outlineEntries(here.book)
         // A chapter's top stands at its first verse (1, as most begin).
         const stops = [], key = function(chapter, verse) { return chapter * 1000 + Math.max(1, verse) }
-        for (const entry of bookOutline) {
-            if (entry.verse === 0 && bookOutline.some(function(other) { return other.chapter === entry.chapter && other.verse === 1 })) continue
+        for (const entry of outline) {
+            if (entry.verse === 0 && outline.some(function(other) { return other.chapter === entry.chapter && other.verse === 1 })) continue
             stops.push({ verse: key(entry.chapter, entry.verse), entry: entry })
         }
         if (!stops.length) { rejected(); return }
-        if (!marginsMeasured) { layOutReader(); verseExtents = measureVerses() }
-        const here = bookReadingPlace()
         const step = Margins.headingStep(stops, key(here.chapter, here.verse), direction, count, stops[0].verse)
         if (step.moved) outlineJump(stops.find(function(stop) { return stop.verse === step.verse }).entry)
-        if (!step.moved || step.short) {
-            sounds.play("boundary")
-            notify(direction > 0 ? "No more headings below" : "Already at the top of " + bookName(bookWindow.book), true)
-        }
+        if (step.moved && !step.short) return
+        // The whole Bible goes on into the next book, or back into the last chapter of the one before.
+        const order = readingOrder(), edge = order.index[here.book + ":" + (direction > 0 ? outline[outline.length - 1] : outline[0]).chapter]
+        const beyond = bible.readingSpan === "bible" && !step.moved ? order.list[edge + direction] : null
+        if (beyond) { openChapter(beyond.book, beyond.chapter); return }
+        sounds.play("boundary")
+        notify(direction > 0 ? "No more headings below" : "Already at the top of " + bookName(here.book), true)
     }
     // An outline entry: a heading selected and brought to the top, as a
     // jump; in the whole book, a chapter (its first verse) or a heading of
     // another chapter too.
     function outlineJump(entry) {
-        if (!bookWindow || entry.chapter === bible.chapter) {
+        if (!bookWindow || (entry.book === bible.book && entry.chapter === bible.chapter)) {
             if (entry.verse) jumpToHeading(entry.verse)
             else if (bible.verses.length) jumpToHeading(bible.verses[0].number)
             return
         }
-        if (!entry.verse) { openChapter(bookWindow.book, entry.chapter); return }
+        if (!entry.verse) { openChapter(entry.book, entry.chapter); return }
         if (!bible.ready || !flushNote()) return
         const from = beginJump()
-        bible.selectThrough(bookWindow.book, entry.chapter, entry.verse, false)
-        if (bible.chapter !== entry.chapter || bible.cursorVerse !== entry.verse) return
+        bible.selectThrough(entry.book, entry.chapter, entry.verse, false)
+        if (bible.book !== entry.book || bible.chapter !== entry.chapter || bible.cursorVerse !== entry.verse) return
         endJump(from)
         pulseDestination()
     }
     // The outline's title: the chapter's top; in the whole book, the book's first chapter.
     function outlineTop() {
         if (!bookWindow) { if (bible.verses.length) jumpToHeading(bible.verses[0].number); return }
-        const chapters = Array.from(bible.chaptersForBook(bookWindow.book))
-        if (chapters.length) outlineJump({ chapter: chapters[0], verse: 0 })
+        const chapters = Array.from(bible.chaptersForBook(outlineBook))
+        if (chapters.length) outlineJump({ book: outlineBook, chapter: chapters[0], verse: 0 })
     }
     // A book of the version read (bible.books), or null.
     function bookEntry(book) { return Array.from(bible.books).find(function(entry) { return entry.id === book }) || null }
@@ -4520,19 +4543,24 @@ ApplicationWindow {
     property string contextSignature: ""
     function updateContextChapters() {
         const generation = bible.versionId + ":" + bible.textGeneration
-        if (generation !== contextRowsKey) { contextRows = ({}); contextRowsKey = generation; clearPreparedViews() }
-        // The whole book's chapters loaded stay while the chapter read moves
+        if (generation !== contextRowsKey) { contextRows = ({}); contextRowsKey = generation; bookWindow = null; bookParked = ({}); clearPreparedViews() }
+        // The span's chapters loaded stay while the chapter read moves
         // among them; anywhere else, only it is, at first.
-        if (bible.ready && bible.wholeBook) {
-            const window = bookWindow
-            if (!window || window.book !== bible.book || bible.chapter < window.first || bible.chapter > window.last) {
-                bookWindow = { book: bible.book, first: bible.chapter, last: bible.chapter }
+        const order = readingOrder(), at = bible.ready && spanning ? order.index[bible.book + ":" + bible.chapter] : undefined
+        if (at !== undefined) {
+            const window = bookWindow, bounds = spanBounds(at)
+            if (!window || at < window.first || at > window.last) {
+                bookWindow = { first: at, last: at, low: bounds.low, high: bounds.high }
                 bookParked = ({})
                 // (Entering it, the chapters made either side are its next ones.)
                 if (window) clearPreparedViews()
+            } else if (window.low !== bounds.low || window.high !== bounds.high) {
+                // Another span: what of it is loaded stays.
+                bookWindow = { first: Math.max(window.first, bounds.low), last: Math.min(window.last, bounds.high), low: bounds.low, high: bounds.high }
             }
         } else if (bookWindow) { bookWindow = null; bookParked = ({}); clearPreparedViews() }
-        const chapters = bible.ready ? Array.from(bible.contextChapters(bookWindow ? bookWindow.first : 0, bookWindow ? bookWindow.last : 0)) : []
+        const from = bookWindow ? order.list[bookWindow.first] : null, to = bookWindow ? order.list[bookWindow.last] : null
+        const chapters = bible.ready ? Array.from(bible.contextChapters(from ? from.book : 0, from ? from.chapter : 0, to ? to.book : 0, to ? to.chapter : 0)) : []
         const here = bible.versionId + ":" + bible.book + ":" + bible.chapter
         // Unchanged (most steps): nothing to do. Rows are compared by their chapter.
         const signature = generation + "|" + JSON.stringify(chapters) + "|" + JSON.stringify(bookParked)
@@ -4694,18 +4722,44 @@ ApplicationWindow {
         }
         for (let i = 0; i < keys.length; ++i) if (i >= model.count || model.get(i).key !== keys[i]) model.insert(i, { key: keys[i] })
     }
-    // Whole book (alt b): the chapters of the book read are shown above and
-    // below it, as those a selection reaches into are, loaded as the view
-    // comes near them (bookWindow: the book and its chapters loaded, first to
-    // last). The chapter read stays the selection's: moving or clicking into
-    // another makes it the one read. Those loaded but far from the view are
-    // parked (bookParked: their keys, with the height they had), keeping
-    // their room but laying out nothing, so a long read through the book
-    // keeps only a few chapters laid out.
+    // The Span (alt b) past Chapter: the chapters of the book read, or of
+    // the whole Bible, are shown above and below it, as those a selection
+    // reaches into are, loaded as the view comes near them (bookWindow: the
+    // chapters loaded, first to last, and those the span may reach, low to
+    // high, as indexes into readingOrder). The chapter read is the
+    // selection's: moving or clicking into another makes it the one read, as
+    // does scrolling to one and resting there (followReading). Those loaded
+    // but far from the view are parked (bookParked: their keys, with the
+    // height they had), keeping their room but laying out nothing, so a long
+    // read keeps only a few chapters laid out; the whole Bible lets go of all
+    // but a few of the parked ones at its window's ends, so however far it is
+    // read, it holds no more.
     property var bookWindow: null
+    // Every chapter of the version read, in reading order ({book, chapter}),
+    // and each one's place there ("book:chapter"), listed once per text.
+    readonly property var readingOrderKept: ({ key: "", list: [], index: {} })
+    function readingOrder() {
+        const kept = readingOrderKept, key = bible.versionId + ":" + bible.textGeneration
+        if (kept.key !== key) {
+            kept.key = key; kept.list = []; kept.index = {}
+            for (const book of Array.from(bible.books))
+                for (const chapter of Array.from(book.chapterNumbers)) { kept.index[book.id + ":" + chapter] = kept.list.length; kept.list.push({ book: book.id, chapter: chapter }) }
+        }
+        return kept
+    }
+    // The chapters the span reaches from the one at `at`: its book's, or all.
+    function spanBounds(at) {
+        const list = readingOrder().list
+        let low = at, high = at
+        if (bible.readingSpan === "bible") return { low: 0, high: list.length - 1 }
+        while (low > 0 && list[low - 1].book === list[at].book) --low
+        while (high < list.length - 1 && list[high + 1].book === list[at].book) ++high
+        return { low: low, high: high }
+    }
+    readonly property bool spanning: bible.readingSpan !== "chapter"
     property var bookParked: ({})
-    readonly property bool observedWholeBook: bible.wholeBook
-    onObservedWholeBookChanged: {
+    readonly property string observedSpan: bible.readingSpan
+    onObservedSpanChanged: {
         // The chapter read's header changes with it (ChapterHeader names the
         // book once in the whole book): the verse at the top of the view stays.
         const held = readerInitialized && bible.ready && viewAnchor === null && !restoringPosition ? verseAtViewTop() : null
@@ -4715,52 +4769,134 @@ ApplicationWindow {
     }
     // One more chapter where the view comes within a screen and a half of
     // either end of those loaded (above first), then again a turn later,
-    // until it has that room both ways or the book ends. Chapters more than
-    // five screens from the view park; parked ones within two come back.
+    // until it has that room both ways or the span ends; a glide looks as
+    // far again as it goes in half a second. Chapters more than five screens
+    // from the view park; parked ones within two come back.
+    // (The view moving runs it again a quarter screen on: extendedAt.)
+    property real extendedAt: NaN
     function extendBook() {
-        if (!bookWindow || !bible.wholeBook || !bible.ready || bible.busy || restoringPosition || viewAnchor !== null) return
-        const chapters = Array.from(bible.chaptersForBook(bookWindow.book))
+        if (!bookWindow || !spanning || !bible.ready || bible.busy || restoringPosition || viewAnchor !== null) return
+        extendedAt = reading.contentY
+        updateBiblePlace()
+        const order = readingOrder(), list = order.list, whole = bible.readingSpan === "bible"
+        const speed = readerScroll.velocity(), up = 0.5 * Math.max(0, -speed), down = 0.5 * Math.max(0, speed)
         const room = 1.5 * reading.height, near = 2 * reading.height, far = 5 * reading.height
         const top = reading.contentY, bottom = top + reading.height
-        const at = chapters.indexOf(bookWindow.first), to = chapters.indexOf(bookWindow.last)
+        const at = bookWindow.first, to = bookWindow.last
+        const before = at > bookWindow.low ? list[at - 1] : null, after = to < bookWindow.high ? list[to + 1] : null
         // Views are made a few verses a turn: the next chapter each way starts
         // long before the view nears it, so it is ready (a held key can reach
-        // a long chapter within a second).
-        for (const chapter of [chapters[at - 1], chapters[to + 1]]) if (chapter) prepareChapterView(bookWindow.book, chapter)
-        let first = bookWindow.first, last = bookWindow.last
-        if (top < room && at > 0) first = chapters[at - 1]
-        else if (bottom > reading.contentHeight - room && to >= 0 && to < chapters.length - 1) last = chapters[to + 1]
+        // a long chapter within a second). The whole Bible, which lets go of
+        // chapters far behind, starts one only within twice that room.
+        if (before && (!whole || top < 2 * room + up)) prepareChapterView(before.book, before.chapter)
+        if (after && (!whole || bottom > reading.contentHeight - 2 * room - down)) prepareChapterView(after.book, after.chapter)
+        let first = at, last = to
+        if (before && top < room + up) first = at - 1
+        else if (after && bottom > reading.contentHeight - room - down) last = to + 1
         const parked = Object.assign({}, bookParked)
         let moved = false
         // The chapters either side of the one read never park: a step into
         // one moves its view, ready, into the reader.
-        const read = chapters.indexOf(bible.chapter), neighbours = [chapters[read - 1], chapters[read + 1]]
+        const read = order.index[bible.book + ":" + bible.chapter]
+        const name = function(i) { return list[i] ? list[i].book + ":" + list[i].chapter : "" }, neighbours = [name(read - 1), name(read + 1)]
         for (const repeater of [contextBeforeRepeater, contextAfterRepeater]) {
             for (let i = 0; i < repeater.count; ++i) {
                 const item = repeater.itemAt(i) as ContextChapter
                 if (!item || item.first > 0) continue
-                if (item.book === bible.book && neighbours.includes(item.chapterNumber)) {
-                    if (parked[item.book + ":" + item.chapterNumber] !== undefined) { delete parked[item.book + ":" + item.chapterNumber]; moved = true }
-                    continue
-                }
                 const key = item.book + ":" + item.chapterNumber, start = item.y, end = item.y + item.height
                 const away = parked[key] !== undefined
+                if (neighbours.includes(key)) {
+                    if (away) { delete parked[key]; moved = true }
+                    continue
+                }
                 if (!away && item.height > 0 && (end < top - far || start > bottom + far)) { parked[key] = item.height; moved = true }
                 else if (away && end > top - near && start < bottom + near) { delete parked[key]; moved = true }
             }
         }
-        if (first === bookWindow.first && last === bookWindow.last && !moved) return
+        // The whole Bible keeps two parked chapters at either end of those
+        // loaded, and lets the ones beyond go (their rows too).
+        const gone = []
+        if (whole) {
+            const parkedFrom = function(from, step) { let run = 0; for (let i = from; i >= first && i <= last && parked[name(i)] !== undefined; i += step) ++run; return run }
+            for (let run = parkedFrom(first, 1); run > 2; --run) gone.push(name(first++))
+            for (let run = parkedFrom(last, -1); run > 2; --run) gone.push(name(last--))
+            for (const key of gone) delete parked[key]
+        }
+        if (first === at && last === to && !moved) return
         // Chapters coming to show (one more, or one back from parked) wait
         // for their views (extendBook runs again once they are ready).
-        const coming = [first !== bookWindow.first ? first : 0, last !== bookWindow.last ? last : 0]
-        for (const key in bookParked) if (parked[key] === undefined) coming.push(Number(key.split(":")[1]))
+        const coming = []
+        if (first < at) coming.push(list[first])
+        if (last > to) coming.push(list[last])
+        for (const key in bookParked) if (parked[key] === undefined && !gone.includes(key)) coming.push(list[order.index[key]])
         let waiting = false
-        for (const chapter of coming) if (chapter && !prepareChapterView(bookWindow.book, chapter)) waiting = true
+        for (const entry of coming) if (!prepareChapterView(entry.book, entry.chapter)) waiting = true
         if (waiting) return
-        bookWindow = { book: bookWindow.book, first: first, last: last }
+        bookWindow = { first: first, last: last, low: bookWindow.low, high: bookWindow.high }
         bookParked = parked
+        for (const key of gone) delete contextRows[key]
         updateContextChapters()
         Qt.callLater(app.extendBook)
+    }
+    // The whole Bible's place on its scrollbar: where it is read among all
+    // its verses (bible.biblePosition), kept as the view moves (with
+    // extendBook, and at rest). The scrollbar dragged names the chapter under
+    // it, and let go, goes to the verse there, as a jump.
+    readonly property bool wholeBible: !!bookWindow && bible.readingSpan === "bible"
+    onWholeBibleChanged: Qt.callLater(app.updateBiblePlace)
+    function updateBiblePlace() {
+        if (!wholeBible || bibleScrollbar.pressed) return
+        const place = bookReadingPlace()
+        bibleScrollbar.position = bible.biblePosition(place.book, place.chapter, place.verse) * (1 - bibleScrollbar.size)
+    }
+    function biblePlaceAt() { return bible.bibleLocation(bibleScrollbar.position / (1 - bibleScrollbar.size)) }
+    function biblePlaceDragged() { notify(biblePlaceAt().reference, true) }
+    function biblePlaceChosen() {
+        const to = biblePlaceAt()
+        if (!bible.ready || !to.book || !flushNote()) { updateBiblePlace(); return }
+        clearTextSelection()
+        const from = beginJump()
+        bible.selectThrough(to.book, to.chapter, to.verse, false)
+        endJump(from)
+        syncNote()
+        readerFocus()
+    }
+    // The chapter read follows the view: scrolled to another chapter and at
+    // rest there, that one becomes the one read (its title, the place saved,
+    // History's), where a step or a click would have made it so. A verse the
+    // cursor alone was on is let go with it; a range selected, or a note
+    // being written, keeps the chapter read its own, the range until the
+    // view is more than ten chapters from it (the span's window reaches from
+    // one to the other), when it is let go, and says so.
+    Timer { id: restTimer; interval: 150; onTriggered: { if (readerScroll.moving || readerSlide.running) restart(); else app.followReading() } }
+    // `now`: what is on screen is put back at once (the window closing saves its place next).
+    function followReading(now) {
+        restTimer.stop()
+        if (!bookWindow || !bible.ready || bible.busy || restoringPosition || viewAnchor !== null || followApplying || closingWindow) return
+        if (!marginsMeasured) { layOutReader(); verseExtents = measureVerses() }
+        updateBiblePlace()
+        const place = bookReadingPlace(), order = readingOrder().index
+        const away = Math.abs(order[place.book + ":" + place.chapter] - order[bible.book + ":" + bible.chapter])
+        if (!(away > 0) || (hasSelection && (notesOpen || modalOpen))) return
+        const range = hasSelection && (bible.crossChapterSelection || bible.selectedStart !== bible.selectedEnd || verseMode || charMode)
+        if (range && away <= 10) return
+        if (!flushNote()) return
+        const left = range ? bible.selectionReference : ""
+        clearTextSelection()
+        positionTimer.stop()
+        restoringPosition = true
+        movingSelection = true
+        captureViewAnchor()
+        bible.openChapter(place.book, place.chapter)
+        movingSelection = false
+        verseMode = false
+        selectionAnchor = 0
+        syncNote()
+        if (left) notify("Let go of " + left + " · " + keyText("reselect") + " selects it again", true)
+        // What is on screen stays where it is.
+        const settle = function() { app.restoreViewAnchor(); app.restoringPosition = false; app.savePosition() }
+        if (now) settle()
+        else Qt.callLater(settle)
     }
     // Chapters coming to show (the whole book's, beside the one read; without
     // it, the one read's neighbours) get their views made ahead on the shelf,
@@ -4781,7 +4917,7 @@ ApplicationWindow {
         view.viewKey = key
         preparedViews[key] = view
         // (Made: the whole book's next, or the jumps' targets, may follow.)
-        view.built.connect(function() { Qt.callLater(app.extendBook); if (!bible.wholeBook) neighbourTimer.restart() })
+        view.built.connect(function() { Qt.callLater(app.extendBook); if (!spanning) neighbourTimer.restart() })
         return false
     }
     // A view waiting is laid out as the reader was when it began to wait (a
@@ -4822,7 +4958,7 @@ ApplicationWindow {
         return out
     }
     function prepareNeighbours() {
-        if (!bible.ready || bible.busy || bible.wholeBook || closingWindow) return
+        if (!bible.ready || bible.busy || spanning || closingWindow) return
         const wanted = {}
         let ready = true
         for (const entry of neighbourChapters()) {
@@ -6403,13 +6539,15 @@ ApplicationWindow {
         { id: "numbers", group: "Reading", title: "Show verse numbers", sequences: ["Alt+N"], setting: "showVerseNumbers", command: true, keywords: "hide" },
         { id: "headings", group: "Reading", title: "Show headings", sequences: ["Alt+H"], setting: "showHeadings", command: true, keywords: "hide section titles" },
         { id: "chapterOutline", group: "Reading", title: "Chapter outline", sequences: ["Alt+O"], setting: "chapterOutline", command: true, keywords: "sections sidebar contents" },
-        { id: "wholeBook", group: "Reading", title: "Whole book", sequences: ["Alt+B"], setting: "wholeBook", command: true, keywords: "continuous scroll chapters" },
         // alt w: w writes a note; alt w shows notes in the margin.
         { id: "marginNotes", group: "Reading", title: "Show notes in margin", sequences: ["Alt+W"], setting: "marginNotes", command: true, keywords: "sidebar annotations" },
         { id: "wordsOfJesus", group: "Reading", title: "Highlight words of Jesus", sequences: ["Alt+J"], setting: "wordsOfJesus", command: true, keywords: "red letter christ" },
         { id: "readingMode", group: "Reading", title: "Layout", sequences: ["Alt+L"], command: true, keywords: "paragraph verse block view" },
         // Paragraph, where a version marks no paragraphs read as Verse.
         { id: "defaultLayout", group: "Reading", title: "Default layout (Paragraph)", sequences: ["Alt+Shift+L"], command: true, keywords: "reset view" },
+        // How much shows at once: the chapter read, its whole book, or the whole Bible.
+        { id: "readingSpan", group: "Reading", title: "Span", sequences: ["Alt+B"], command: true, keywords: "whole book bible continuous scroll chapters" },
+        { id: "defaultSpan", group: "Reading", title: "Default span (Chapter)", sequences: ["Alt+Shift+B"], command: true, keywords: "reset one chapter" },
         { id: "soundEffects", group: "Reading", title: "Sound effects", sequences: ["Alt+S"], scope: "global", command: true, keywords: "audio mute volume" },
         { id: "reduceMotion", group: "Reading", title: "Animations", sequences: ["Alt+M"], scope: "global", command: true, keywords: "motion transitions" },
         { id: "larger", group: "Reading", title: "Larger text", sequences: ["Ctrl+="], aliases: ["Ctrl++"], aliasReason: "the zoom-in key in most apps (shift = on many layouts).", command: true, keywords: "font size zoom bigger" },
@@ -6564,6 +6702,7 @@ ApplicationWindow {
     function actionHint(action) {
         const keys = keyText(action)
         if (action.id === "readingMode") return readingModeName(bible.readingMode) + (keys ? " · " + keys : "")
+        if (action.id === "readingSpan") return readingModeName(bible.readingSpan) + (keys ? " · " + keys : "")
         if (action.setting) return (bible[action.setting] ? "On" : "Off") + (keys ? " · " + keys : "")
         return keys
     }
@@ -6623,7 +6762,7 @@ ApplicationWindow {
         // ctrl t opens Manage tags over a side panel (Marks binds it itself).
         if (sidePanel.length && action.id === "manageTags") return panelSwitchKeys && !(marksOpen && marginKeys)
         if (settingsDialog.opened && !errorDialog.visible
-                && (action.setting || ["readingMode", "defaultLayout", "larger", "smaller", "resetText", "lineLess", "lineMore", "lineReset",
+                && (action.setting || ["readingMode", "defaultLayout", "readingSpan", "defaultSpan", "larger", "smaller", "resetText", "lineLess", "lineMore", "lineReset",
                 "soundEffects", "reduceMotion", "toggleHistory"].includes(action.id))) return true
         // visible, not opened: the palette accepts keys during its fade-in.
         if (action.scope === "palette") return !modalOpen || passagePalette.visible
@@ -6662,7 +6801,7 @@ ApplicationWindow {
         if (action.id === "noteUseSaved") return deskOpen ? deskConflict : notesOpen && noteConflict
         if (action.id === "noteLinkedFrom") return notesOpen && hasSelection && linkedFrom.length > 0
         return bible.ready || !!action.setting
-            || ["books", "commands", "newWindow", "help", "about", "soundEffects", "reduceMotion", "import", "switchVersion", "removeVersion", "settings", "readingMode", "defaultLayout", "larger", "smaller", "resetText", "lineLess", "lineMore", "lineReset"].includes(action.id)
+            || ["books", "commands", "newWindow", "help", "about", "soundEffects", "reduceMotion", "import", "switchVersion", "removeVersion", "settings", "readingMode", "defaultLayout", "readingSpan", "defaultSpan", "larger", "smaller", "resetText", "lineLess", "lineMore", "lineReset"].includes(action.id)
     }
     function scopeTitle(action) {
         if (action.scope === "list") return "List panels · Marks, Desk, History, See also"
@@ -7187,7 +7326,6 @@ ApplicationWindow {
             bible.setWordsOfJesus(!bible.wordsOfJesus)
             break
         case "chapterOutline": bible.setChapterOutline(!bible.chapterOutline); break
-        case "wholeBook": bible.setWholeBook(!bible.wholeBook); break
         case "marginNotes": bible.setMarginNotes(!bible.marginNotes); break
         case "previousHeading": headingStep(-1, count); break
         case "nextHeading": headingStep(1, count); break
@@ -7201,6 +7339,17 @@ ApplicationWindow {
         case "defaultLayout":
             bible.setReadingMode("paragraph")
             notify("Layout Paragraph, the default", true)
+            break
+        case "readingSpan": {
+            const spans = ["chapter", "book", "bible"]
+            const previousSpan = bible.readingSpan
+            bible.setReadingSpan(spans[(spans.indexOf(bible.readingSpan) + 1) % spans.length])
+            if (bible.readingSpan !== previousSpan) notify("Span " + readingModeName(bible.readingSpan), true)
+            break
+        }
+        case "defaultSpan":
+            bible.setReadingSpan("chapter")
+            notify("Span Chapter, the default", true)
             break
         case "focus": bible.setFocusMode(!bible.focusMode); break
         case "lineLess": bible.setLineHeight(Math.round((bible.lineHeight - 0.1) * 10) / 10); break
@@ -7348,6 +7497,7 @@ ApplicationWindow {
         const list = [settingsTab()]
         if (settingsDialog.section === 0) {
             for (let i = 0; i < readingModeChoices.count; ++i) list.push(readingModeChoices.itemAt(i))
+            for (let i = 0; i < readingSpanChoices.count; ++i) list.push(readingSpanChoices.itemAt(i))
             list.push(fontSizeSliderItem, lineHeightSlider)
         } else if (settingsDialog.section === 1) {
             for (let i = 0; i < settingSwitches.count; ++i) list.push(settingSwitches.itemAt(i))
@@ -7561,7 +7711,12 @@ ApplicationWindow {
                         else Qt.callLater(app.endDockGlide)
                         if (app.hasSelection) Qt.callLater(app.keepSelectionInView)
                     }
-                    onContentYChanged: { positionSaveTimer.restart(); app.queueFollow(); if (app.bookWindow) Qt.callLater(app.extendBook) }
+                    onContentYChanged: {
+                        positionSaveTimer.restart(); app.queueFollow()
+                        if (!app.bookWindow) return
+                        restTimer.restart()
+                        if (!(Math.abs(contentY - app.extendedAt) < height / 4)) Qt.callLater(app.extendBook)
+                    }
                     onMovementStarted: readerSlide.stop()
                     // The wheel and the touchpad scroll it here, rather than as a Flickable does.
                     KineticScroll {
@@ -7571,6 +7726,8 @@ ApplicationWindow {
                         gain: app.touchpadGain
                         notch: 3 * app.readerLineHeight
                         animated: !app.reduceMotion
+                        moreBefore: !!app.bookWindow && app.bookWindow.first > app.bookWindow.low
+                        moreAfter: !!app.bookWindow && app.bookWindow.last < app.bookWindow.high
                         onStarted: readerSlide.stop()
                     }
                     // ctrl + wheel and a pinch change the Text size, as ctrl = and ctrl - do.
@@ -7603,8 +7760,26 @@ ApplicationWindow {
                         anchors.bottom: parent.bottom
                         anchors.topMargin: 12 * app.readerScale
                         anchors.bottomMargin: app.floatingSafety + 12 * app.readerScale
-                        visible: !app.focusLayout && size < 1
+                        visible: !app.focusLayout && size < 1 && !app.wholeBible
                         enabled: visible
+                    }
+                    // The whole Bible's: where the view is in all of it, by
+                    // its verses (the text loaded is a few chapters of it);
+                    // dragged, or its track clicked, the reader goes there.
+                    OverlayScrollbar {
+                        id: bibleScrollbar
+                        objectName: "bibleScrollbar"
+                        parent: readerSurface
+                        orientation: Qt.Vertical
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        anchors.topMargin: 12 * app.readerScale
+                        anchors.bottomMargin: app.floatingSafety + 12 * app.readerScale
+                        visible: app.wholeBible && !app.focusLayout
+                        enabled: visible
+                        size: minimumSize
+                        onPositionChanged: if (pressed) app.biblePlaceDragged()
+                        onPressedChanged: if (!pressed) app.biblePlaceChosen()
                     }
 
                     // Right click on the reader's empty places (gutters, headings,
@@ -7884,7 +8059,7 @@ ApplicationWindow {
                     width: app.marginSpace.outline.width
                     height: Math.max(0, reading.height - app.floatingSafety - y - 12 * app.readerScale)
                     headings: app.outlineHeadings
-                    title: app.bookWindow ? app.bookName(app.bookWindow.book) : bible.passage
+                    title: app.bookWindow ? app.bookName(app.outlineBook) : bible.passage
                     current: app.outlineCurrent
                     theme: desktop
                     uiScale: app.readerScale
@@ -10657,6 +10832,40 @@ ApplicationWindow {
                         color: desktop.muted; font.pixelSize: 12 * app.scale
                         Layout.fillWidth: true; wrapMode: Text.Wrap
                     }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label { objectName: "readingSpanTitle"; text: "Span"; color: desktop.foreground; font.pixelSize: 13 * app.scale; Layout.fillWidth: true }
+                        Label { objectName: "readingSpanKey"; text: app.keyRich("readingSpan"); textFormat: Text.StyledText; color: desktop.muted; font.pixelSize: 12 * app.scale }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 4 * app.scale
+                        uniformCellSizes: true
+                        Repeater {
+                            id: readingSpanChoices
+                            model: ["chapter", "book", "bible"]
+                            delegate: QuietButton {
+                                required property string modelData
+                                objectName: "readingSpan:" + modelData
+                                text: app.readingModeName(modelData)
+                                checkable: true
+                                autoExclusive: true
+                                checked: bible.readingSpan === modelData
+                                emphasized: checked
+                                compact: true
+                                Layout.fillWidth: true
+                                onClicked: bible.setReadingSpan(modelData)
+                                Accessible.name: modelData === "chapter" ? "One chapter" : "Whole " + text
+                            }
+                        }
+                    }
+                    Label {
+                        objectName: "readingSpanDefault"
+                        text: "How much shows at once: the chapter read, its whole book, or the whole Bible · " + app.keyRich("defaultSpan") + " returns to Chapter"
+                        textFormat: Text.StyledText
+                        color: desktop.muted; font.pixelSize: 12 * app.scale
+                        Layout.fillWidth: true; wrapMode: Text.Wrap
+                    }
                     FineRule { objectName: "settingsTextSizeRule"; Layout.fillWidth: true }
                     RowLayout {
                         Layout.fillWidth: true
@@ -10751,7 +10960,7 @@ ApplicationWindow {
                     Repeater {
                         id: settingSwitches
                         // Words of Jesus last: its "not marked in this version" note ends the section.
-                        model: ["numbers", "headings", "chapterOutline", "wholeBook", "marginNotes", "wordsOfJesus"].map(function(id) { return app.actionById(id) })
+                        model: ["numbers", "headings", "chapterOutline", "marginNotes", "wordsOfJesus"].map(function(id) { return app.actionById(id) })
                         delegate: SettingSwitch {
                             required property var modelData
                             catalogAction: modelData
@@ -11745,6 +11954,8 @@ ApplicationWindow {
     }
     onClosing: function(close) {
         close.accepted = flushNote()
+        // Scrolled to another chapter of the span, closed before resting there: that one is read.
+        if (close.accepted) followReading(true)
         // A long chapter's rows still coming: all of them, to save where it is in it.
         if (verseHost.item && verseHost.item.building) { verseHost.item.finish(); layOutReader() }
         savePosition()

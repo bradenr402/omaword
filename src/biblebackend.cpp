@@ -1314,7 +1314,7 @@ QVariantList BibleBackend::compareVersions(QVariantMap scope) const
     return rows;
 }
 
-QVariantList BibleBackend::contextChapters(int first, int last) const
+QVariantList BibleBackend::contextChapters(int firstBook, int firstChapter, int lastBook, int lastChapter) const
 {
     if (!m_ready) return {};
     struct Group { int book, chapter, first, last; bool before; int order = 0; };
@@ -1333,15 +1333,22 @@ QVariantList BibleBackend::contextChapters(int first, int last) const
         while (before < groups.size() && groups[before].before) ++before;
         groups = groups.mid(std::max(0,before - 3),std::min(int(groups.size()),before + 3) - std::max(0,before - 3));
     }
-    // The whole-book view's chapters, in Bible order with the selection's.
-    for (const auto &value : chaptersForBook(m_book)) {
-        const int c = value.toInt();
-        if (c < first || c > last || c == m_chapter
-            || std::any_of(groups.cbegin(),groups.cend(),[&](const Group &g) { return g.book == m_book && g.chapter == c; })) continue;
-        // Ordered by its first verse (most chapters start at 1: one lookup).
+    // The span's chapters (a whole book's, or the whole Bible's, loaded so
+    // far: first to last, across books), in Bible order with the selection's,
+    // each ordered by its first verse (most chapters start at 1: one lookup).
+    const auto opens = [this](int book, int chapter) {
         int start = 0;
-        for (int v = 1; v <= 999 && !start; ++v) start = absoluteVerse(m_book,c,v);
-        if (start) groups.append({m_book,c,0,0,c < m_chapter,start});
+        for (int v = 1; v <= 999 && !start && book; ++v) start = absoluteVerse(book,chapter,v);
+        return start;
+    };
+    const int read = opens(m_book,m_chapter);
+    for (int i = opens(firstBook,firstChapter); i > 0 && i < m_keys.size(); ) {
+        const auto v = m_keys[i];
+        const int start = i;
+        while (i < m_keys.size() && m_keys[i].book == v.book && m_keys[i].chapter == v.chapter) ++i;
+        if (start != read && std::none_of(groups.cbegin(),groups.cend(),[&](const Group &g) { return g.book == v.book && g.chapter == v.chapter; }))
+            groups.append({v.book,v.chapter,0,0,start < read,start});
+        if (v.book == lastBook && v.chapter == lastChapter) break;
     }
     std::sort(groups.begin(),groups.end(),[](const Group &a, const Group &b) { return a.order < b.order; });
     QVariantList shown;
@@ -1365,6 +1372,22 @@ QVariantList BibleBackend::bookOutline(int book) const
         outline.append(QVariantMap{{"chapter",c},{"title",reference(book,c)},{"headings",headings.value(c)}});
     }
     return outline;
+}
+
+double BibleBackend::biblePosition(int book, int chapter, int verse) const
+{
+    int index = absoluteVerse(book,chapter,verse);
+    for (int v = 1; v <= 999 && !index; ++v) index = absoluteVerse(book,chapter,v);
+    const int last = m_keys.size() - 1;
+    return index && last > 1 ? double(index - 1) / (last - 1) : 0;
+}
+
+QVariantMap BibleBackend::bibleLocation(double position) const
+{
+    const int last = m_keys.size() - 1;
+    if (!m_ready || last < 1 || !std::isfinite(position)) return {};
+    const auto v = m_keys[1 + int(std::lround(std::clamp(position,0.0,1.0) * (last - 1)))];
+    return {{"book",v.book},{"chapter",v.chapter},{"verse",v.verse},{"reference",reference(v.book,v.chapter)}};
 }
 
 QString BibleBackend::versesJson() const
@@ -1988,12 +2011,14 @@ bool BibleBackend::loadPreferences()
     m_focusMode = boolean("focusMode",false);
     m_wordsOfJesus = boolean("wordsOfJesus",false);
     m_chapterOutline = boolean("chapterOutline",false);
-    m_wholeBook = boolean("wholeBook",false);
     m_marginNotes = boolean("marginNotes",false);
     m_searchAllVersions = boolean("searchAllVersions",false);
     m_historyEnabled = boolean("historyEnabled",true);
     const QString mode = values.value("readingMode").toString();
     m_readingMode = mode == "block" || mode == "verse" ? mode : "paragraph";
+    // (Whole book was a switch, "wholeBook", before the whole Bible joined it.)
+    const QString span = values.value("readingSpan").toString();
+    m_readingSpan = span == "chapter" || span == "book" || span == "bible" ? span : boolean("wholeBook",false) ? "book" : "chapter";
     const auto size = values.value("fontSize");
     m_fontSize = numeric(size) && size.toDouble() >= 8 && size.toDouble() <= 40
         && size.toDouble() == size.toInt() ? size.toInt() : 18;
@@ -2046,10 +2071,13 @@ void BibleBackend::setChapterOutline(bool value)
     if (value == m_chapterOutline || !savePreference("chapterOutline",int(value))) return;
     m_chapterOutline = value; emit preferencesChanged();
 }
-void BibleBackend::setWholeBook(bool value)
+void BibleBackend::setReadingSpan(QString value)
 {
-    if (value == m_wholeBook || !savePreference("wholeBook",int(value))) return;
-    m_wholeBook = value; emit preferencesChanged();
+    if (value != "chapter" && value != "book" && value != "bible") {
+        setError("Span must be chapter, book, or bible."); return;
+    }
+    if (value == m_readingSpan || !savePreference("readingSpan",value)) return;
+    m_readingSpan = value; emit preferencesChanged();
 }
 void BibleBackend::setMarginNotes(bool value)
 {

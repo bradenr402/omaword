@@ -51,12 +51,18 @@ Column {
         layOut()
     }
     // Where each verse's text is: {number, top, bottom}, in this item.
+    // Measured once for a view at this height (the outline asks at every
+    // scroll of the reader while this chapter is the one being read).
+    readonly property var measured: ({ view: null, height: -1, extents: [] })
     function verseExtents() {
         const view = viewHost.item
         if (!view) return []
+        if (measured.view === view && measured.height === chapter.height) return measured.extents
         // The flowing layouts measure in their text's coordinates.
         const offset = (chapter.continuous ? (view as BlockReader).body : view).mapToItem(chapter, 0, 0).y
-        return Array.from(view.verseExtents()).map(function(extent) { return { number: extent.number, top: offset + extent.top, bottom: offset + extent.bottom } })
+        measured.view = view; measured.height = chapter.height
+        measured.extents = Array.from(view.verseExtents()).map(function(extent) { return { number: extent.number, top: offset + extent.top, bottom: offset + extent.bottom } })
+        return measured.extents
     }
 
     ChapterHeader {
@@ -84,7 +90,8 @@ Column {
     // A view of the layout read in, while not parked.
     function updateView() {
         const key = chapter.parked || chapter.book <= 0 ? "" : controller.chapterViewKey(chapter.book, chapter.chapterNumber)
-        if (viewHost.item && viewHost.item.viewKey !== key) { viewHost.item.destroy(); viewHost.item = null }
+        // (One no longer its own, or parked, goes a little a frame: Main.retireView.)
+        if (viewHost.item && viewHost.item.viewKey !== key) { controller.retireView(viewHost.item); viewHost.item = null }
         if (key && !viewHost.item) viewHost.item = controller.adoptChapterView(chapter, viewHost)
         layOut()
     }

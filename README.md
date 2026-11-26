@@ -42,7 +42,7 @@ To update, `git pull`, run `bin/build` and `bin/install` again, and close every 
 - `/` finds in the chapter, `ctrl /` searches the Bible, and `ctrl space` runs any command.
 - `shift M` lists your marks, `shift S` shows cross-references, and `d` adds the passage to the Desk, a study page (`shift D`); `tab` steps through the side panel's tabs.
 - `shift R` places your ribbon and `r` returns to it; `[` and `]` step back and forward through the passages you jumped to.
-- `f` dims all but the current verse, `alt b` shows the whole book, and `ctrl ,` opens Settings.
+- `f` dims all but the current verse, `alt b` shows the whole book, then the whole Bible, and `ctrl ,` opens Settings.
 - `?` lists every key, searchable, the keys of the panel or dialog you opened it from first (`F1` while typing); `enter` there performs it.
 
 <details>
@@ -200,11 +200,12 @@ Generated from the action catalog by `bin/shortcuts`; alternatives are separated
 - `alt n`: Show verse numbers
 - `alt h`: Show headings
 - `alt o`: Chapter outline
-- `alt b`: Whole book
 - `alt w`: Show notes in margin
 - `alt j`: Highlight words of Jesus
 - `alt l`: Layout
 - `alt shift L`: Default layout (Paragraph)
+- `alt b`: Span
+- `alt shift B`: Default span (Chapter)
 - `alt s`: Sound effects
 - `alt m`: Animations
 - `ctrl =`: Larger text

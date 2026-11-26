@@ -2767,13 +2767,13 @@ private slots:
         QVERIFY(!description->isVisible()); QCOMPARE(chapter->property("text").toString(), QString("Chapter 3"));
         shot("chapter-header");
         // The whole book names the book once, where it begins: later chapters have their chapter line alone.
-        key(Qt::Key_B, Qt::AltModifier); QVERIFY(bible->wholeBook());
+        key(Qt::Key_B, Qt::AltModifier); QCOMPARE(bible->readingSpan(), QString("book"));
         QTRY_VERIFY(!name->isVisible()); QVERIFY(chapter->isVisible());
         QTRY_VERIFY(item("contextTitle:John 2Chapter") && item("contextTitle:John 2Chapter")->isVisible());
         QVERIFY(!item("contextTitle:John 2Name")->isVisible());
         shot("chapter-header-whole-book");
         navigate("John 1:1"); QTRY_VERIFY(name->isVisible()); QCOMPARE(chapter->property("text").toString(), QString("Chapter 1"));
-        key(Qt::Key_B, Qt::AltModifier); QVERIFY(!bible->wholeBook());
+        key(Qt::Key_B, Qt::AltModifier | Qt::ShiftModifier); QCOMPARE(bible->readingSpan(), QString("chapter"));
         navigate("John 3:1"); QTRY_VERIFY(name->isVisible());
     }
     // The chapter title scales with the Text size, keeping its proportion to the verse text.
@@ -2886,7 +2886,8 @@ private slots:
             if (focusName() == stepped.last()) break;
             stepped << focusName();
         }
-        QCOMPARE(stepped, QStringList({"settingsTab:text", "readingMode:paragraph", "readingMode:verse", "readingMode:block", "fontSizeSlider", "lineHeightSlider"}));
+        QCOMPARE(stepped, QStringList({"settingsTab:text", "readingMode:paragraph", "readingMode:verse", "readingMode:block",
+            "readingSpan:chapter", "readingSpan:book", "readingSpan:bible", "fontSizeSlider", "lineHeightSlider"}));
         QCOMPARE(lastSound(), QString("boundary"));
         for (int i = stepped.size() - 2; i >= 0; --i) { key(i % 2 ? Qt::Key_K : Qt::Key_Up); QCOMPARE(focusName(), stepped[i]); }
         key(Qt::Key_K); QCOMPARE(focusName(), QString("settingsTab:text")); QCOMPARE(lastSound(), QString("boundary"));
@@ -2908,9 +2909,12 @@ private slots:
         // Keyboard: a focused layout choice takes enter.
         item("readingMode:block")->forceActiveFocus(); key(Qt::Key_Return); QCOMPARE(bible->readingMode(), QString("block"));
         click(item("readingMode:verse")); QCOMPARE(bible->readingMode(), QString("verse"));
+        // The Span's choices too.
+        item("readingSpan:bible")->forceActiveFocus(); key(Qt::Key_Return); QCOMPARE(bible->readingSpan(), QString("bible"));
+        click(item("readingSpan:chapter")); QCOMPARE(bible->readingSpan(), QString("chapter"));
         // Show: what the page shows, each a switch that takes space, or a click; a disabled one is passed over.
         click(item("settingsTab:show")); QCOMPARE(object("settingsDialog")->property("section").toInt(), 1);
-        for (const QString name : {"settingnumbers", "settingheadings", "settingchapterOutline", "settingmarginNotes", "settingwordsOfJesus", "settingwholeBook"})
+        for (const QString name : {"settingnumbers", "settingheadings", "settingchapterOutline", "settingmarginNotes", "settingwordsOfJesus"})
             QVERIFY2(item(name) && item(name)->isVisible(), qPrintable(name));
         item("settingsTab:show")->forceActiveFocus(Qt::TabFocusReason);
         QStringList switches{focusName()};

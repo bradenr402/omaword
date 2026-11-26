@@ -251,10 +251,16 @@ private slots:
         bible->setFocusMode(true); bible->setReadingMode("block"); bible->setFontSize(23); bible->setLineHeight(2.26);
         QCOMPARE(changed.count(),7); QCOMPARE(bible->lineHeight(),2.3);
         bible->setLineHeight(std::numeric_limits<double>::quiet_NaN()); QCOMPARE(changed.count(),7);
+        QCOMPARE(bible->readingSpan(),QString("chapter"));
+        bible->setReadingSpan("bible"); QCOMPARE(changed.count(),8);
+        bible->setReadingSpan("testament"); QCOMPARE(changed.count(),8); QVERIFY(!bible->error().isEmpty()); bible->clearError();
         bible.reset(); bible = std::make_unique<BibleBackend>();
         QVERIFY(!bible->showVerseNumbers()); QVERIFY(!bible->showHeadings()); QVERIFY(bible->chapterOutline());
         QVERIFY(bible->focusMode()); QCOMPARE(bible->readingMode(),QString("block"));
-        QCOMPARE(bible->fontSize(),23); QCOMPARE(bible->lineHeight(),2.3);
+        QCOMPARE(bible->fontSize(),23); QCOMPARE(bible->lineHeight(),2.3); QCOMPARE(bible->readingSpan(),QString("bible"));
+        // Whole book, the switch the Span replaced, reads as its Book until a span is chosen.
+        { QSqlQuery old(store()); QVERIFY(old.exec("DELETE FROM preferences WHERE key='readingSpan'")); QVERIFY(old.exec("INSERT INTO preferences VALUES('wholeBook',1)")); }
+        bible.reset(); bible = std::make_unique<BibleBackend>(); QCOMPARE(bible->readingSpan(),QString("book"));
         QSqlQuery q(store());
         QVERIFY(q.exec("PRAGMA user_version")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),11); q.finish();
         QVERIFY(q.exec("CREATE TRIGGER reject_preferences BEFORE UPDATE ON preferences BEGIN SELECT RAISE(ABORT,'preference failure'); END"));
