@@ -188,7 +188,7 @@ class MotionTest : public QObject
         QCOMPARE(prop("flashLevel").toDouble(), 0.0);
     }
     // A Flickable of its own, 20000 px of text in a 300 px view, scrolled by a
-    // KineticScroll (gain 2, a notch 90 px): `view` and `scroll`.
+    // KineticScroll declared in it (gain 2, a notch 90 px): `view` and `scroll`.
     struct Scrolled {
         std::unique_ptr<QQuickWindow> window;
         QQuickItem *view = nullptr;
@@ -222,7 +222,7 @@ class MotionTest : public QObject
             "    Flickable { id: view; objectName: \"view\"; anchors.fill: parent; contentWidth: width; contentHeight: 20000\n"
             "        boundsBehavior: Flickable.StopAtBounds\n"
             "        Rectangle { width: 400; height: 20000 }\n"
-            "        KineticScroll { objectName: \"scroll\"; target: view; gain: 2; notch: 90 } } }\n").arg(Brand::name()).toUtf8(), QUrl());
+            "        KineticScroll { objectName: \"scroll\"; gain: 2; notch: 90 } } }\n").arg(Brand::name()).toUtf8(), QUrl());
         made.window.reset(qobject_cast<QQuickWindow *>(component.create()));
         if (!made.window) { qWarning() << component.errorString(); return made; }
         made.view = made.window->findChild<QQuickItem *>("view"); made.scroll = made.window->findChild<QObject *>("scroll");
@@ -812,6 +812,15 @@ private slots:
         const double before = s.y();
         QVERIFY(s.send(Qt::NoScrollPhase, 0, -240)); QVERIFY(!s.moving()); QCOMPARE(s.y(), before + 180);
         driver.uninstall();
+        // The reader's panes and lists scroll so too: a pane's scrolls its content.
+        const auto scrollOf = [](QObject *in) {
+            for (auto child : in->findChildren<QObject *>()) if (child->inherits("KineticScroll")) return child;
+            return static_cast<QObject *>(nullptr);
+        };
+        QCOMPARE(object("readerScroll")->property("target").value<QQuickItem *>(), item("reading"));
+        auto pane = item("aboutScroll"); QVERIFY(pane && scrollOf(pane));
+        QCOMPARE(scrollOf(pane)->property("target").value<QQuickItem *>(), pane->property("contentItem").value<QQuickItem *>());
+        QVERIFY(scrollOf(item("paletteResults"))); QCOMPARE(scrollOf(item("paletteResults"))->property("target").value<QQuickItem *>(), item("paletteResults"));
     }
     // Motion is snappy (about 30% under the original timings) and exits stay
     // subtler and faster than entrances.

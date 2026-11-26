@@ -5865,10 +5865,6 @@ ApplicationWindow {
     // Programmatic scrolls to a verse slide (ease-out, ~75 ms) and retarget
     // mid-flight, so held keys never lag; instant with animations disabled.
     readonly property int slideMs: reduceMotion ? 0 : 75
-    // How far the text moves for the touchpad's own distance (KineticScroll):
-    // Omarchy slows the touchpad's scroll to 0.4 for browsers, which multiply
-    // it again; taken as it comes, text would move at 0.4 of the fingers.
-    readonly property real touchpadGain: 2.5
     NumberAnimation { id: readerSlide; objectName: "readerSlide"; target: reading; property: "contentY"; duration: app.slideMs; easing.type: Easing.OutCubic }
     function clampReaderY(y) { return Math.max(0, Math.min(Math.max(0, reading.contentHeight - reading.height), y)) }
     function readerTargetY() { return readerSlide.running ? readerSlide.to : reading.contentY }
@@ -7722,8 +7718,6 @@ ApplicationWindow {
                     KineticScroll {
                         id: readerScroll
                         objectName: "readerScroll"
-                        target: reading
-                        gain: app.touchpadGain
                         notch: 3 * app.readerLineHeight
                         animated: !app.reduceMotion
                         moreBefore: !!app.bookWindow && app.bookWindow.first > app.bookWindow.low
@@ -9114,6 +9108,7 @@ ApplicationWindow {
                     }
                     ListView {
                         id: collectionList
+                        KineticScroll { animated: !app.reduceMotion }
                         objectName: "collectionList"
                         Layout.fillWidth: true
                         Layout.fillHeight: true
@@ -9895,6 +9890,7 @@ ApplicationWindow {
             }
             ListView {
                 id: versionResults
+                KineticScroll { animated: !app.reduceMotion }
                 objectName: "versionResults"
                 visible: versionDialog.step < 2
                 enabled: !bible.busy
@@ -10223,6 +10219,7 @@ ApplicationWindow {
             // A book's chapters: a grid of numbers, the reader's chapter in the accent.
             GridView {
                 id: paletteChapters
+                KineticScroll { animated: !app.reduceMotion }
                 objectName: "paletteChapters"
                 visible: app.paletteChapterGrid
                 Layout.fillWidth: true
@@ -10267,6 +10264,7 @@ ApplicationWindow {
             }
             ListView {
                 id: paletteResults
+                KineticScroll { animated: !app.reduceMotion }
                 objectName: "paletteResults"
                 visible: !app.paletteChapterGrid
                 Layout.fillWidth: true
@@ -10603,6 +10601,7 @@ ApplicationWindow {
             }
             ListView {
                 id: keybindingResults
+                KineticScroll { animated: !app.reduceMotion }
                 objectName: "keybindingResults"
                 section.property: "group"
                 section.labelPositioning: ViewSection.InlineLabels | ViewSection.CurrentLabelAtStart
@@ -11191,6 +11190,7 @@ ApplicationWindow {
             }
                     ListView {
                         id: catalogResults
+                        KineticScroll { animated: !app.reduceMotion }
                         objectName: "catalogResults"
                         Layout.fillWidth: true
                         Layout.fillHeight: true

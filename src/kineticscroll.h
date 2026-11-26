@@ -5,6 +5,7 @@
 #include <QList>
 #include <QObject>
 #include <QPointer>
+#include <QQmlParserStatus>
 #include <QQuickItem>
 
 class QWheelEvent;
@@ -20,12 +21,16 @@ class QWheelEvent;
 // Everything is added to where the Flickable is (never aimed at a place), so
 // what else moves it meanwhile (text arriving above the view, held in place)
 // neither stops a scroll nor is undone by it.
-class KineticScroll : public QObject
+class KineticScroll : public QObject, public QQmlParserStatus
 {
     Q_OBJECT
-    // The Flickable scrolled (vertically): its wheel events come here instead.
+    Q_INTERFACES(QQmlParserStatus)
+    // The Flickable scrolled (vertically): its wheel events come here
+    // instead. In QML, the Flickable it is declared in, unless given another.
     Q_PROPERTY(QQuickItem *target READ target WRITE setTarget NOTIFY targetChanged)
-    // How far the text moves for the touchpad's own distance.
+    // How far the text moves for the touchpad's own distance: Omarchy slows
+    // the touchpad's scroll to 0.4 for browsers, which multiply it again;
+    // taken as it comes, text would move at 0.4 of the fingers.
     Q_PROPERTY(qreal gain MEMBER m_gain NOTIFY settingsChanged)
     // How far a wheel notch scrolls.
     Q_PROPERTY(qreal notch MEMBER m_notch NOTIFY settingsChanged)
@@ -43,6 +48,8 @@ public:
     ~KineticScroll() override;
     QQuickItem *target() const { return m_target; }
     void setTarget(QQuickItem *target);
+    void classBegin() override {}
+    void componentComplete() override;
     bool moving() const { return m_moving; }
     // The momentum's speed now (px/s, down the text positive); 0 without.
     Q_INVOKABLE qreal velocity() const { return m_velocity; }
@@ -84,7 +91,7 @@ private:
     Ticker m_ticker{this};
     QElapsedTimer m_clock;
     QList<Sample> m_samples;
-    qreal m_gain = 1, m_notch = 72;
+    qreal m_gain = 2.5, m_notch = 72;
     bool m_animated = true, m_moreBefore = false, m_moreAfter = false;
     bool m_moving = false, m_touching = false, m_touchMoved = false;
     // Momentum (px/s) and what a notch has yet to travel (px).

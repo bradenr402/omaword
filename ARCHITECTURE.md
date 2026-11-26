@@ -328,11 +328,12 @@ user's real data for development or tests.
   a slide only passes. Its own scrolling glides (`slideMs`).
 - `readerSlide` owns programmatic scrolling; `readerTargetY()` is its logical
   destination. User scrolling stops it. Focus layout keeps the cursor 40% down.
-- `KineticScroll` (`readerScroll`) takes the reader Flickable's wheel events
-  before it: on Wayland a Flickable moves 1:1 in whole pixels and never flicks
-  when a touchpad scroll ends (Qt 6.12), and no compositor sends momentum. It
-  follows the fingers by parts of a pixel times `touchpadGain`, glides on from
-  the lift's speed, and eases wheel notches. It only ever adds to `contentY`,
+- `KineticScroll` takes the wheel events of the Flickable it is declared in
+  before it (the reader's is `readerScroll`; every pane and list has one, a
+  new one too): on Wayland a Flickable moves 1:1 in whole pixels and never
+  flicks when a touchpad scroll ends (Qt 6.12), and no compositor sends
+  momentum. It follows the fingers by parts of a pixel times its `gain`, glides
+  on from the lift's speed, and eases wheel notches. It only ever adds to `contentY`,
   so text held in place while chapters come or go above the view
   (`shiftReader`) passes through a scroll; `slideReader`, a key, or a press
   stops it. Qt's Wayland plugin delivers no hold gesture: fingers resting on

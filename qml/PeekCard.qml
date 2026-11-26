@@ -3,6 +3,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+// qmllint disable import
+import OmaWord.Reader 1.0
+// qmllint enable import
 
 // A peek: what the text points to (a footnote) or how other versions read it
 // (Compare), read where it is, without leaving the passage or opening a
@@ -82,6 +85,7 @@ Popup {
         ListView {
             id: rowList
             objectName: "peekRows"
+            KineticScroll { animated: !!card.theme.animations }
             visible: card.rows.length > 0
             Layout.fillWidth: true
             Layout.preferredHeight: visible ? Math.min(contentHeight, 0.5 * ((card.parent as Item)?.height ?? 600)) : 0
@@ -142,6 +146,7 @@ Popup {
         Flickable {
             id: bodyView
             objectName: "peekBodyView"
+            KineticScroll { animated: !!card.theme.animations }
             visible: card.rows.length === 0
             Layout.fillWidth: true
             Layout.preferredHeight: visible ? Math.min(bodyText.implicitHeight, 0.4 * ((card.parent as Item)?.height ?? 600)) : 0

@@ -1,4 +1,7 @@
 import QtQuick
+// qmllint disable import
+import OmaWord.Reader 1.0
+// qmllint enable import
 
 // Chapter outline: the book and chapter over its section headings in the left
 // margin (in the whole book, the book over its chapters, each with its
@@ -114,6 +117,7 @@ Item {
         interactive: contentHeight > height
         boundsBehavior: Flickable.StopAtBounds
         onMovementStarted: listSlide.stop()
+        KineticScroll { animated: root.slideMs > 0; onStarted: listSlide.stop() }
         Column {
             id: column
             width: list.width

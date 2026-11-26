@@ -3,6 +3,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+// qmllint disable import
+import OmaWord.Reader 1.0
+// qmllint enable import
 import "KeyNotation.js" as KeyNotation
 import "RowMenu.js" as RowMenu
 
@@ -713,6 +716,7 @@ Item {
             }
             ListView {
                 id: studyList
+                KineticScroll { animated: !panel.app.reduceMotion }
                 objectName: "studyList"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -1048,6 +1052,7 @@ Item {
             }
             ListView {
                 id: tagList
+                KineticScroll { animated: !panel.app.reduceMotion }
                 objectName: "tagList"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -1118,6 +1123,7 @@ Item {
             }
             ListView {
                 id: overlapList
+                KineticScroll { animated: !panel.app.reduceMotion }
                 objectName: "tagOverlaps"
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(100 * panel.controlScale, contentHeight)
@@ -1147,6 +1153,7 @@ Item {
                 TagText { text: "Merge into"; color: panel.desktop.muted }
                 ListView {
                     id: mergeList
+                    KineticScroll { animated: !panel.app.reduceMotion }
                     objectName: "tagMergeTargets"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 100 * panel.uiScale

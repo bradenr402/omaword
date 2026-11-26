@@ -56,6 +56,11 @@ void KineticScroll::setTarget(QQuickItem *target)
     emit targetChanged();
 }
 
+void KineticScroll::componentComplete()
+{
+    if (!m_target) setTarget(qobject_cast<QQuickItem *>(parent()));
+}
+
 // A key or a press anywhere in the window ends momentum, as a hand on the
 // page would: what they do places the view themselves.
 void KineticScroll::watchWindow()

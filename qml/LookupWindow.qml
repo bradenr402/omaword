@@ -4,6 +4,9 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Window
+// qmllint disable import
+import OmaWord.Reader 1.0
+// qmllint enable import
 import QtCore
 import "KeyNotation.js" as KeyNotation
 
@@ -295,6 +298,7 @@ Window {
         ListView {
             id: candidateList
             objectName: "lookupCandidates"
+            KineticScroll { animated: !!lookup.theme.animations && !lookup.effects.reduceMotion }
             visible: !lookup.reading
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -358,6 +362,7 @@ Window {
         Flickable {
             id: passageView
             objectName: "lookupPassage"
+            KineticScroll { animated: !!lookup.theme.animations && !lookup.effects.reduceMotion }
             visible: lookup.reading
             Layout.fillWidth: true
             Layout.fillHeight: true

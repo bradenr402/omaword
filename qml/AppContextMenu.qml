@@ -2,6 +2,9 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
+// qmllint disable import
+import OmaWord.Reader 1.0
+// qmllint enable import
 
 // One themed context menu for every target. Entries are plain objects:
 // { id, text, shortcut, enabled, run } or { separator: true } between groups.
@@ -144,6 +147,7 @@ Popup {
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.VerticalFlick
         interactive: contentHeight > height
+        KineticScroll { animated: !!menu.theme.animations }
         ScrollBar.vertical: ScrollBar {
             id: menuBar
             objectName: "contextMenuScrollbar"
