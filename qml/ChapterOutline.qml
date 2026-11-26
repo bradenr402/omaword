@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 // qmllint disable import
 import OmaWord.Reader 1.0
@@ -9,6 +11,12 @@ import OmaWord.Reader 1.0
 // current section (the title before the first heading), and scrolls itself to
 // keep that entry visible when it is taller than its space. Clicking an entry
 // asks the reader to jump there; clicking the title, to the top.
+//
+// It is two pages, one shown: another book's outline (`page`) comes on the
+// other, already at its current section, sliding in as the one shown slides
+// out the way the reading went (down, back into the book before). What the
+// reader gives it (headings, title, current, page) settles first, then is
+// shown (sync), so the page leaving keeps what it had.
 Item {
     id: root
     // [{verse, text}]; in the whole book [{key, chapter, verse, text, level}]:
@@ -16,6 +24,9 @@ Item {
     required property var headings
     required property var theme
     property string title: "" // e.g. "John 3", or the book's name
+    // Which book's outline, by its place among the books (0: a chapter's):
+    // another's turns the page.
+    property int page: 0
     // The current entry's key (an entry's key, else its verse); 0: the title.
     property var current: 0
     property real uiScale: 1
@@ -38,24 +49,26 @@ Item {
     // current section; ↑ ↓ (j k) move it, enter (space) jumps there.
     property int keyIndex: 0
     readonly property int currentIndex: {
-        for (let i = 0; i < headings.length; ++i) if (entryKey(headings[i]) === current) return i + 1
+        const shown = front.headings
+        for (let i = 0; i < shown.length; ++i) if (entryKey(shown[i]) === front.current) return i + 1
         return 0
     }
     onActiveFocusChanged: if (activeFocus) keyIndex = currentIndex
     onCurrentIndexChanged: if (activeFocus) keyIndex = currentIndex
     function moveKey(delta) {
-        const next = Math.max(0, Math.min(headings.length, keyIndex + delta))
+        const list = front
+        const next = Math.max(0, Math.min(list.headings.length, keyIndex + delta))
         if (next === keyIndex) return false
         keyIndex = next
-        listSlide.stop()
-        const entry = next === 0 ? titleEntry : entries.itemAt(next - 1)
+        list.stopSlide()
+        const entry = next === 0 ? list.heading : list.rows.itemAt(next - 1)
         if (entry && entry.y < list.contentY) list.contentY = entry.y
         else if (entry && entry.y + entry.height > list.contentY + list.height) list.contentY = Math.min(list.contentHeight - list.height, entry.y + entry.height - list.height)
         return true
     }
     function activateKey() {
         if (keyIndex === 0) root.activatedTop()
-        else if (headings[keyIndex - 1]) root.activated(headings[keyIndex - 1])
+        else if (front.headings[keyIndex - 1]) root.activated(front.headings[keyIndex - 1])
     }
     signal boundary()
     Keys.onEscapePressed: root.leave()
@@ -68,7 +81,7 @@ Item {
             root.activateKey(); event.accepted = true
         } else if (event.text === "{" || event.text === "}") {
             root.stepHeading(event.text === "}" ? 1 : -1); event.accepted = true
-        } else if (root.scrollKey) root.scrollKey(list, event)
+        } else if (root.scrollKey) root.scrollKey(front, event)
     }
     Rectangle {
         objectName: "outlineFocus"
@@ -81,36 +94,72 @@ Item {
         radius: Math.min(root.theme.cornerRadius || 0, 8 * root.uiScale)
     }
 
-    // The entry last brought into view: a current entry that only flickered
-    // (the reader placing a chapter it loaded above) scrolls nothing.
-    property var revealed: null
-    function revealCurrent() { if (current !== revealed) reveal() }
-    function reveal() {
-        revealed = current
-        if (current === 0) { scrollList(0); return }
-        for (let i = 0; i < entries.count; ++i) {
-            const entry = entries.itemAt(i)
-            if (!entry || !root.headings[i] || root.entryKey(root.headings[i]) !== current) continue
-            const top = listSlide.running ? listSlide.to : list.contentY
-            if (entry.y < top || entry.y + entry.height > top + list.height)
-                scrollList(Math.max(0, Math.min(list.contentHeight - list.height, entry.y - (list.height - entry.height) / 2)))
-            return
+    // The page shown, and the other: empty, or leaving. `turned` runs from 0
+    // to 1 as one takes the other's place, `turnWay` the way they go (1: up,
+    // on into a later book).
+    property OutlinePage front: pageA
+    readonly property OutlinePage back: front === pageA ? pageB : pageA
+    property real turned: 1
+    property int turnWay: 1
+    NumberAnimation {
+        id: turn
+        objectName: "outlineTurn"
+        target: root; property: "turned"; from: 0; to: 1
+        duration: 2 * root.slideMs; easing.type: Easing.OutCubic
+        onStopped: { root.turned = 1; root.back.headings = [] }
+    }
+    // What is shown, as given: the headings (a list made again with the same
+    // sections, as marks change, makes no entry again and scrolls nothing).
+    property var given: null
+    property string shownSections: ""
+    property int shownPage: 0
+    onHeadingsChanged: Qt.callLater(root.sync)
+    onTitleChanged: Qt.callLater(root.sync)
+    onCurrentChanged: Qt.callLater(root.sync)
+    onPageChanged: Qt.callLater(root.sync)
+    Component.onCompleted: sync()
+    function sync() {
+        let fresh = false
+        if (headings !== given) {
+            given = headings
+            const sections = JSON.stringify(Array.from(headings).map(function(entry) { return [root.entryKey(entry), entry.text, entry.level] }))
+            fresh = sections !== shownSections
+            shownSections = sections
         }
+        const turning = fresh && page > 0 && shownPage > 0 && page !== shownPage && slideMs > 0 && visible && height > 0
+        if (turning) {
+            turn.stop()
+            turnWay = page > shownPage ? 1 : -1
+            front = back
+        }
+        shownPage = page
+        if (fresh) front.headings = headings
+        front.title = title
+        front.current = current
+        // A new outline is at its current section at once; in the one shown, the list glides there.
+        if (fresh) front.reveal(true)
+        else front.revealCurrent()
+        if (turning) turn.start()
     }
-    function scrollList(y) {
-        listSlide.stop()
-        if (!slideMs || !visible || Math.abs(y - list.contentY) < 1) { list.contentY = y; return }
-        listSlide.to = y
-        listSlide.start()
-    }
-    NumberAnimation { id: listSlide; objectName: "outlineSlide"; target: list; property: "contentY"; duration: root.slideMs; easing.type: Easing.OutCubic }
-    onCurrentChanged: Qt.callLater(root.revealCurrent)
-    onHeightChanged: Qt.callLater(root.reveal)
+    function revealAgain() { front.reveal(false) }
+    onHeightChanged: Qt.callLater(root.revealAgain)
 
-    Flickable {
+    component OutlinePage: Flickable {
         id: list
-        objectName: "outlineList"
-        anchors.fill: parent
+        property var headings: []
+        property string title: ""
+        // The current entry's key; 0: the title.
+        property var current: 0
+        // The page shown has the outline's names; the other's are apart.
+        readonly property bool shown: root.front === list
+        readonly property string names: shown ? "" : "leaving:"
+        readonly property alias rows: entries
+        readonly property alias heading: titleEntry
+        objectName: names + "outlineList"
+        width: parent.width
+        height: parent.height
+        y: (shown ? 1 - root.turned : -root.turned) * root.turnWay * root.height
+        visible: shown || root.turned < 1
         clip: true
         contentWidth: width
         contentHeight: column.height
@@ -118,27 +167,54 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         onMovementStarted: listSlide.stop()
         KineticScroll { animated: root.slideMs > 0; onStarted: listSlide.stop() }
+        function stopSlide() { listSlide.stop() }
+        // The entry last brought into view: a current entry that only flickered
+        // (the reader placing a chapter it loaded above) scrolls nothing.
+        property var revealed: null
+        function revealCurrent() { if (current !== revealed) reveal(false) }
+        // `instant`: placed, not glided to (an outline just shown).
+        function reveal(instant) {
+            revealed = current
+            // (Entries just made have their places once the column is laid out.)
+            column.forceLayout()
+            if (current === 0) { scrollList(0, instant); return }
+            for (let i = 0; i < entries.count; ++i) {
+                const entry = entries.itemAt(i)
+                if (!entry || !headings[i] || root.entryKey(headings[i]) !== current) continue
+                const top = listSlide.running ? listSlide.to : contentY
+                if (instant || entry.y < top || entry.y + entry.height > top + height)
+                    scrollList(Math.max(0, Math.min(contentHeight - height, entry.y - (height - entry.height) / 2)), instant)
+                return
+            }
+        }
+        function scrollList(y, instant) {
+            listSlide.stop()
+            if (instant || !root.slideMs || !root.visible || Math.abs(y - contentY) < 1) { contentY = y; return }
+            listSlide.to = y
+            listSlide.start()
+        }
+        NumberAnimation { id: listSlide; objectName: list.names + "outlineSlide"; target: list; property: "contentY"; duration: root.slideMs; easing.type: Easing.OutCubic }
         Column {
             id: column
             width: list.width
             Item {
                 id: titleEntry
-                readonly property bool isCurrent: root.current === 0
-                objectName: "outlineTitle"
+                readonly property bool isCurrent: list.current === 0
+                objectName: list.names + "outlineTitle"
                 width: column.width
                 height: titleLabel.implicitHeight + 14 * root.uiScale
                 Accessible.role: Accessible.Button
-                Accessible.name: root.title + (isCurrent ? ", current" : "")
+                Accessible.name: list.title + (isCurrent ? ", current" : "")
                 Accessible.onPressAction: root.activatedTop()
                 Rectangle {
-                    objectName: "outlineTitleKey"
+                    objectName: list.names + "outlineTitleKey"
                     anchors.fill: parent
-                    visible: root.activeFocus && root.keyIndex === 0
+                    visible: list.shown && root.activeFocus && root.keyIndex === 0
                     color: Qt.rgba(root.theme.accent.r, root.theme.accent.g, root.theme.accent.b, 0.11)
                     radius: Math.min(root.theme.cornerRadius || 0, height / 2)
                 }
                 Rectangle {
-                    objectName: "outlineTitleMark"
+                    objectName: list.names + "outlineTitleMark"
                     visible: titleEntry.isCurrent
                     x: 0
                     y: 5 * root.uiScale
@@ -148,11 +224,11 @@ Item {
                 }
                 Text {
                     id: titleLabel
-                    objectName: "outlineTitleText"
+                    objectName: list.names + "outlineTitleText"
                     x: 10 * root.uiScale
                     y: 5 * root.uiScale
                     width: parent.width - x
-                    text: root.title
+                    text: list.title
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
                     font.family: root.theme.fontFamily
@@ -176,30 +252,30 @@ Item {
             }
             Repeater {
                 id: entries
-                model: root.headings
+                model: list.headings
                 delegate: Item {
                     id: entry
                     required property var modelData
                     required property int index
                     readonly property var key: root.entryKey(modelData)
-                    readonly property bool isCurrent: root.current === key
+                    readonly property bool isCurrent: list.current === key
                     // A chapter in the whole book's outline (its headings under it).
                     readonly property bool chapter: modelData.level === 0
-                    objectName: "outlineEntry:" + key
+                    objectName: list.names + "outlineEntry:" + key
                     width: column.width
                     height: label.implicitHeight + 10 * root.uiScale
                     Accessible.role: Accessible.Button
                     Accessible.name: (chapter ? "" : "Section ") + modelData.text + (isCurrent ? ", current" : "")
                     Accessible.onPressAction: root.activated(entry.modelData)
                     Rectangle {
-                        objectName: "outlineEntryKey:" + entry.key
+                        objectName: list.names + "outlineEntryKey:" + entry.key
                         anchors.fill: parent
-                        visible: root.activeFocus && root.keyIndex === entry.index + 1
+                        visible: list.shown && root.activeFocus && root.keyIndex === entry.index + 1
                         color: Qt.rgba(root.theme.accent.r, root.theme.accent.g, root.theme.accent.b, 0.11)
                         radius: Math.min(root.theme.cornerRadius || 0, height / 2)
                     }
                     Rectangle {
-                        objectName: "outlineCurrentMark"
+                        objectName: list.names + "outlineCurrentMark"
                         visible: entry.isCurrent
                         x: 0
                         y: 5 * root.uiScale
@@ -209,7 +285,7 @@ Item {
                     }
                     Text {
                         id: label
-                        objectName: "outlineEntryText:" + entry.key
+                        objectName: list.names + "outlineEntryText:" + entry.key
                         x: (entry.modelData.level === 1 ? 22 : 10) * root.uiScale
                         y: 5 * root.uiScale
                         width: parent.width - x
@@ -246,5 +322,12 @@ Item {
                 }
             }
         }
+    }
+    // Pages slide within the outline's own room.
+    Item {
+        anchors.fill: parent
+        clip: true
+        OutlinePage { id: pageA }
+        OutlinePage { id: pageB }
     }
 }

@@ -307,8 +307,8 @@ user's real data for development or tests.
   most a book's). The window always reaches the chapter read, so that must
   follow the view: `followReading`, once a scroll rests (`restTimer`) in
   another chapter, makes it the one read through the same view move as a step,
-  the screen held still. A lone cursor verse goes with it; a range, or an open
-  note, pins its chapter, the range until the view is over ten chapters away.
+  the screen held still (`readShown`). A range, or an open note, pins its
+  chapter, the range until the view is over ten chapters away.
   Never make the chapter read follow during a scroll: the crossing is cheap,
   not free. The whole Bible's scrollbar (`bibleScrollbar`) is its own: the
   place among all verses (`biblePosition`), not the Flickable's.
@@ -323,9 +323,20 @@ user's real data for development or tests.
   (Loaders) only where and while they show. A restore places the chapter
   before the next frame (`runRestore`), never after one showing it at the old
   scroll.
+- The cursor's verse follows the view, in every span: left out of view by a
+  scroll, once it rests (`followReading`) the cursor is on the nearest verse
+  whole in view (`verseInView`), so a step goes on from what is on screen. Only
+  a lone cursor: a range, Visual or character selection, and a note being
+  written stay. It moves at rest, never during a scroll (a selection is saved
+  as it changes), and moves nothing on screen.
 - The outline's current section is the cursor's while a step places itself
   (`viewAnchor`) or while the cursor shows at `readerTargetY()`, never a section
-  a slide only passes. Its own scrolling glides (`slideMs`).
+  a slide only passes. Its own scrolling glides (`slideMs`). `ChapterOutline`
+  is two pages: another book's outline (`page`) is made on the one not shown,
+  placed at its current section, and slides in as the other slides out the way
+  the reading went. What Main gives it is shown a turn later (`sync`), all of
+  it settled, so the page leaving keeps what it had; its items are named apart
+  (`leaving:`). A list given again with the same sections makes no entry again.
 - `readerSlide` owns programmatic scrolling; `readerTargetY()` is its logical
   destination. User scrolling stops it. Focus layout keeps the cursor 40% down.
 - `KineticScroll` takes the wheel events of the Flickable it is declared in

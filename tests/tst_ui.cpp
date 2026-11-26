@@ -2763,8 +2763,9 @@ private slots:
     // The whole Bible (the Span after Book): the chapters go on across books,
     // loaded as the view comes near them, those far behind let go; scrolled
     // to another chapter and at rest there, it becomes the one read, what is
-    // on screen staying put. A range selected keeps its chapter the one read
-    // until the view is more than ten chapters from it.
+    // on screen staying put, the cursor on a verse in view there. A range
+    // selected keeps its chapter the one read until the view is more than ten
+    // chapters from it.
     void wholeBibleReadsOnAcrossBooks_data() { wholeBookShowsTheChaptersAround_data(); }
     void wholeBibleReadsOnAcrossBooks() {
         QFETCH(QString, mode);
@@ -2783,17 +2784,18 @@ private slots:
         QTRY_VERIFY(item("contextTitle:Acts 1Name") && item("contextTitle:Acts 1Name")->isVisible());
         QCOMPARE(bible->passage(), QString("John 21"));
         // At rest in Acts 1, it is the one read: nothing on screen moves, the
-        // verse the cursor alone was on is let go, and the place is saved.
+        // cursor is on a verse in view there, and the place is saved.
         reading->setProperty("contentY", item("contextChapter:Acts 1")->y() + 40);
         const double before = place("contextTitle:Acts 1");
         QTRY_COMPARE(bible->passage(), QString("Acts 1"));
         QTRY_VERIFY(!window->property("restoringPosition").toBool() && !object("columnSettle")->property("running").toBool());
         QVERIFY2(qAbs(place("chapterTitle") - before) < 1.5, qPrintable(QString("%1 → %2").arg(before).arg(place("chapterTitle"))));
-        QCOMPARE(bible->selectedStart(), 0); QVERIFY(item("contextChapter:John 21"));
+        const int verse = bible->selectedStart(); QVERIFY2(verse > 0 && verse < 6, qPrintable(bible->selectionReference()));
+        QCOMPARE(bible->selectedEnd(), verse); QVERIFY(item("contextChapter:John 21"));
         { BibleBackend reopened; QCOMPARE(reopened.passage(), QString("Acts 1")); }
-        // A step selects there, and one back from its first verse crosses into John.
-        key(Qt::Key_J); QTRY_COMPARE(bible->selectionReference(), QString("Acts 1:1"));
-        key(Qt::Key_K); QTRY_COMPARE(bible->selectionReference(), QString("John 21:25"));
+        // Steps go on from there, back across its first verse into John.
+        for (int i = 0; i < verse; ++i) { key(Qt::Key_K); QTRY_VERIFY(!window->property("restoringPosition").toBool()); }
+        QTRY_COMPARE(bible->selectionReference(), QString("John 21:25"));
         QTRY_VERIFY(!window->property("restoringPosition").toBool());
         QVERIFY(item("contextChapter:Acts 1"));
         // A range keeps its chapter the one read while the view is near it…
@@ -2837,6 +2839,88 @@ private slots:
         for (int i = 0; i < 40 && !item("contextChapter:John 20"); ++i) { reading->setProperty("contentY", 0); QTest::qWait(30); }
         QVERIFY(item("contextChapter:John 20"));
         bible->setReadingSpan("chapter");
+    }
+    // The verse the cursor is on follows the view: scrolled out of it, once
+    // the scroll rests the cursor is on the nearest verse still in view, and
+    // a step goes on from there. A range selected stays where it is.
+    void cursorFollowsTheView_data() { wholeBookShowsTheChaptersAround_data(); }
+    void cursorFollowsTheView() {
+        QFETCH(QString, mode);
+        bible->setReadingMode(mode);
+        reference("Psalm 119:5"); QVERIFY(QMetaObject::invokeMethod(window, "readerFocus"));
+        auto reading = item("reading");
+        const auto y = [&] { return reading->property("contentY").toDouble(); };
+        // (A long chapter's rows come over a few turns, the reader kept in place as those above do.)
+        const auto settled = [&] {
+            QVariant making; QMetaObject::invokeMethod(window, "preparing", Q_RETURN_ARG(QVariant, making));
+            return !making.toBool() && !window->property("restoringPosition").toBool() && !object("readerSlide")->property("running").toBool();
+        };
+        QTRY_VERIFY(settled());
+        QVERIFY(QMetaObject::invokeMethod(window, "scrollBy", Q_ARG(QVariant, 1500)));
+        const double down = y();
+        QTRY_VERIFY(bible->selectedStart() > 5);
+        const int below = bible->selectedStart(); QCOMPARE(bible->selectedEnd(), below); QCOMPARE(bible->passage(), QString("Psalms 119"));
+        // Left above the view, it is on the first verse whole in it, and the view has not moved.
+        QCOMPARE(y(), down);
+        const auto top = [&](int verse) {
+            QVariant spans; QMetaObject::invokeMethod(window, "shownVerseSpans", Q_RETURN_ARG(QVariant, spans), Q_ARG(QVariant, QVariant()));
+            for (const auto &span : (spans.metaType() == QMetaType::fromType<QJSValue>() ? spans.value<QJSValue>().toVariant() : spans).toList())
+                if (span.toMap()["key"].toString() == QString("19:119:%1").arg(verse)) return span.toMap()["top"].toDouble();
+            return -1.0;
+        };
+        QVERIFY2(top(below) >= down && top(below - 1) < down, qPrintable(QString("%1: %2, %3 at %4").arg(below).arg(top(below - 1)).arg(top(below)).arg(down)));
+        key(Qt::Key_J); QTRY_COMPARE(bible->selectedStart(), below + 1); QTRY_VERIFY(settled());
+        QVERIFY2(y() >= down - 1, qPrintable(QString("%1 → %2").arg(down).arg(y())));
+        // Left below it, on the last one whole in view.
+        QVERIFY(QMetaObject::invokeMethod(window, "scrollBy", Q_ARG(QVariant, -1200)));
+        const double up = y();
+        QTRY_VERIFY(bible->selectedStart() < below);
+        const int above = bible->selectedStart();
+        QVERIFY2(top(above) > up && top(above + 1) > up + reading->height() / 2, qPrintable(QString("%1: %2 at %3").arg(above).arg(top(above)).arg(up)));
+        QCOMPARE(y(), up);
+        // A range stays, wherever the view goes.
+        key(Qt::Key_J, Qt::ShiftModifier); QTRY_COMPARE(bible->selectedEnd(), above + 1); QTRY_VERIFY(settled());
+        QVERIFY(QMetaObject::invokeMethod(window, "scrollBy", Q_ARG(QVariant, 2500)));
+        QTest::qWait(400); QCOMPARE(bible->selectedStart(), above); QCOMPARE(bible->selectedEnd(), above + 1);
+    }
+    // The whole Bible's outline is its book's: another book's comes already at
+    // the section read, sliding in as the one before slides out the way read.
+    void wholeBibleOutlineTurnsItsPage() {
+        window->resize(1600, 900); QTRY_COMPARE(window->contentItem()->width(), 1600.0);
+        bible->setReadingMode("verse"); bible->setChapterOutline(true); bible->setReadingSpan("bible");
+        reference("Proverbs 1:1"); QVERIFY(QMetaObject::invokeMethod(window, "readerFocus"));
+        QTRY_VERIFY(window->property("outlineShown").toBool());
+        QTRY_COMPARE(item("outlineTitleText")->property("text").toString(), QString("Proverbs"));
+        auto outline = object("chapterOutline"); auto turn = object("outlineTurn");
+        const auto current = [&] { return item(qPrintable("outlineEntry:" + window->property("outlineCurrent").toString())); };
+        // h, back into the Psalms' last chapter: their outline comes from above, at that chapter.
+        key(Qt::Key_H); QTRY_COMPARE(bible->passage(), QString("Psalms 150"));
+        QTRY_COMPARE(item("outlineTitleText")->property("text").toString(), QString("Psalms"));
+        QVERIFY(turn->property("running").toBool()); QCOMPARE(outline->property("turnWay").toInt(), -1);
+        QCOMPARE(item("leaving:outlineTitleText")->property("text").toString(), QString("Proverbs"));
+        auto list = item("outlineList");
+        QVERIFY(list->property("contentY").toDouble() > 0); QVERIFY(!object("outlineSlide")->property("running").toBool());
+        QVERIFY(current());
+        const double at = current()->mapToItem(list, QPointF()).y();
+        QVERIFY2(at >= 0 && at + current()->height() <= list->height() + 0.5, qPrintable(QString::number(at)));
+        QVERIFY(list->y() < 0); QVERIFY(item("leaving:outlineList")->y() >= 0);
+        QTRY_VERIFY(!turn->property("running").toBool());
+        QCOMPARE(list->y(), 0.0); QVERIFY(!item("leaving:outlineList")->isVisible()); QVERIFY(!item("leaving:outlineEntry:1:0"));
+        // l, on into Proverbs: its outline comes from below.
+        key(Qt::Key_L); QTRY_COMPARE(bible->passage(), QString("Proverbs 1"));
+        QTRY_COMPARE(item("outlineTitleText")->property("text").toString(), QString("Proverbs"));
+        QCOMPARE(outline->property("turnWay").toInt(), 1); QVERIFY(turn->property("running").toBool());
+        QVERIFY(item("outlineList")->y() > 0);
+        QTRY_VERIFY(!turn->property("running").toBool());
+        // Scrolled up out of Proverbs, the same.
+        QTRY_VERIFY(!window->property("restoringPosition").toBool());
+        QTRY_VERIFY(item("contextChapter:Psalms 150"));
+        item("reading")->setProperty("contentY", item("contextChapter:Psalms 150")->y() + 200);
+        QTRY_COMPARE(item("outlineTitleText")->property("text").toString(), QString("Psalms"));
+        QVERIFY(item("outlineList")->property("contentY").toDouble() > 0); QVERIFY(!object("outlineSlide")->property("running").toBool());
+        QCOMPARE(outline->property("turnWay").toInt(), -1);
+        QTRY_VERIFY(!turn->property("running").toBool());
+        bible->setReadingSpan("chapter"); bible->setChapterOutline(false);
     }
     void visualActionsCompleteFullRange() {
         QFETCH(QString,mode); QFETCH(Qt::Key,action);
@@ -5025,9 +5109,11 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(window,"scrollBy",Q_ARG(QVariant,900)));
         // (Saved once the chapter's rows are all made: a long one's come over a few turns.)
         QTRY_VERIFY(bible->readingPosition() > 0);
-        const double position = bible->readingPosition();
+        // (The cursor, scrolled out of view, is on a verse in view once the scroll rests.)
+        QTRY_VERIFY(bible->selectedStart() > 16);
+        const double position = bible->readingPosition(); const int selected = bible->selectedStart();
         unloadUi(); loadUi();
-        QCOMPARE(bible->selectedStart(),16);
+        QCOMPARE(bible->selectedStart(),selected);
         const double travel = prop("reading","contentHeight").toDouble() - item("reading")->height();
         QVERIFY(travel > 0);
         QVERIFY(qAbs(prop("reading","contentY").toDouble() / travel - position) < 0.01);

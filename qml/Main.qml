@@ -4861,42 +4861,81 @@ ApplicationWindow {
         syncNote()
         readerFocus()
     }
-    // The chapter read follows the view: scrolled to another chapter and at
-    // rest there, that one becomes the one read (its title, the place saved,
-    // History's), where a step or a click would have made it so. A verse the
-    // cursor alone was on is let go with it; a range selected, or a note
-    // being written, keeps the chapter read its own, the range until the
-    // view is more than ten chapters from it (the span's window reaches from
-    // one to the other), when it is let go, and says so.
+    // What is read follows the view, once a scroll rests (restTimer). The
+    // verse the cursor alone is on, left out of view, gives way to the
+    // nearest one in view (verseInView): a step goes on from what is on
+    // screen, never back to where the scroll began. In a span, that verse's
+    // chapter becomes the one read (its title, the place saved, History's),
+    // as does, with nothing selected, the chapter scrolled to. A range
+    // selected, or a note being written, stays, its chapter the one read,
+    // the range until the view is more than ten chapters from it (the span's
+    // window reaches from one to the other), when it is let go, and says so.
     Timer { id: restTimer; interval: 150; onTriggered: { if (readerScroll.moving || readerSlide.running) restart(); else app.followReading() } }
     // `now`: what is on screen is put back at once (the window closing saves its place next).
     function followReading(now) {
         restTimer.stop()
-        if (!bookWindow || !bible.ready || bible.busy || restoringPosition || viewAnchor !== null || followApplying || closingWindow) return
+        if (!bible.ready || bible.busy || restoringPosition || viewAnchor !== null || followApplying || closingWindow) return
+        if (hasSelection && (notesOpen || modalOpen)) return
+        const range = hasSelection && (bible.crossChapterSelection || bible.selectedStart !== bible.selectedEnd || verseMode || charMode)
+        if (!bookWindow && (range || !hasSelection)) return
         if (!marginsMeasured) { layOutReader(); verseExtents = measureVerses() }
         updateBiblePlace()
+        if (hasSelection && !range) {
+            const verse = verseInView()
+            if (!verse || !flushNote()) return
+            if (verse.book === bible.book && verse.chapter === bible.chapter) {
+                selectionAnchor = verse.verse
+                bible.selectVerses(verse.verse, verse.verse)
+                syncNote()
+            } else readShown(function() { bible.selectThrough(verse.book, verse.chapter, verse.verse, false) }, now)
+            return
+        }
         const place = bookReadingPlace(), order = readingOrder().index
         const away = Math.abs(order[place.book + ":" + place.chapter] - order[bible.book + ":" + bible.chapter])
-        if (!(away > 0) || (hasSelection && (notesOpen || modalOpen))) return
-        const range = hasSelection && (bible.crossChapterSelection || bible.selectedStart !== bible.selectedEnd || verseMode || charMode)
-        if (range && away <= 10) return
-        if (!flushNote()) return
+        if (!(away > 0) || (range && away <= 10) || !flushNote()) return
         const left = range ? bible.selectionReference : ""
+        readShown(function() { bible.openChapter(place.book, place.chapter) }, now)
+        if (left) notify("Let go of " + left + " · " + keyText("reselect") + " selects it again", true)
+    }
+    // Another chapter shown becomes the one read (`change`), what is on screen staying where it is.
+    function readShown(change, now) {
         clearTextSelection()
         positionTimer.stop()
         restoringPosition = true
         movingSelection = true
         captureViewAnchor()
-        bible.openChapter(place.book, place.chapter)
+        change()
         movingSelection = false
         verseMode = false
-        selectionAnchor = 0
+        selectionAnchor = bible.selectedStart
         syncNote()
-        if (left) notify("Let go of " + left + " · " + keyText("reselect") + " selects it again", true)
-        // What is on screen stays where it is.
         const settle = function() { app.restoreViewAnchor(); app.restoringPosition = false; app.savePosition() }
         if (now) settle()
         else Qt.callLater(settle)
+    }
+    // Where the cursor goes when a scroll has left its verse out of view
+    // ({book, chapter, verse}; null while it shows): the nearest verse whole
+    // in view, the first from the top if the cursor was left above, the last
+    // if below; in focus mode's layout, the one at the line it keeps the
+    // cursor on.
+    function verseInView() {
+        const top = reading.contentY + topSafety, bottom = reading.contentY + Math.max(1, reading.height - floatingSafety)
+        const spans = shownVerseSpans(verseExtents)
+        const cursor = spans.find(function(span) { return span.key === bible.book + ":" + bible.chapter + ":" + bible.cursorVerse })
+        if (cursor && cursor.bottom > top && cursor.top < bottom) return null
+        const whole = spans.filter(function(span) { return span.top >= top && span.bottom <= bottom })
+        const showing = whole.length ? whole : spans.filter(function(span) { return span.bottom > top && span.top < bottom })
+        if (!showing.length) return null
+        const verse = function(span) { const parts = span.key.split(":"); return { book: Number(parts[0]), chapter: Number(parts[1]), verse: Number(parts[2]) } }
+        if (focusLayout) {
+            const line = reading.contentY + 0.4 * reading.height
+            return verse(showing.find(function(span) { return span.bottom > line }) || showing[showing.length - 1])
+        }
+        // (A verse not laid out, in a chapter parked or still being made, is before or after by its place.)
+        const first = verse(showing[0]), order = readingOrder().index
+        const before = order[bible.book + ":" + bible.chapter] - order[first.book + ":" + first.chapter]
+        const above = cursor ? cursor.bottom <= top : before < 0 || (before === 0 && bible.cursorVerse < first.verse)
+        return above ? first : verse(showing[showing.length - 1])
     }
     // Chapters coming to show (the whole book's, beside the one read; without
     // it, the one read's neighbours) get their views made ahead on the shelf,
@@ -7708,10 +7747,8 @@ ApplicationWindow {
                         if (app.hasSelection) Qt.callLater(app.keepSelectionInView)
                     }
                     onContentYChanged: {
-                        positionSaveTimer.restart(); app.queueFollow()
-                        if (!app.bookWindow) return
-                        restTimer.restart()
-                        if (!(Math.abs(contentY - app.extendedAt) < height / 4)) Qt.callLater(app.extendBook)
+                        positionSaveTimer.restart(); app.queueFollow(); restTimer.restart()
+                        if (app.bookWindow && !(Math.abs(contentY - app.extendedAt) < height / 4)) Qt.callLater(app.extendBook)
                     }
                     onMovementStarted: readerSlide.stop()
                     // The wheel and the touchpad scroll it here, rather than as a Flickable does.
@@ -8054,6 +8091,7 @@ ApplicationWindow {
                     height: Math.max(0, reading.height - app.floatingSafety - y - 12 * app.readerScale)
                     headings: app.outlineHeadings
                     title: app.bookWindow ? app.bookName(app.outlineBook) : bible.passage
+                    page: app.bookWindow ? (app.bookOrder[app.outlineBook] || 0) + 1 : 0
                     current: app.outlineCurrent
                     theme: desktop
                     uiScale: app.readerScale
