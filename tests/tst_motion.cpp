@@ -3,6 +3,7 @@
 #include <QAbstractAnimation>
 #include <QElapsedTimer>
 #include <QThread>
+#include <QWheelEvent>
 #include <QApplication>
 #include <QClipboard>
 #include <QFile>
@@ -23,6 +24,7 @@
 #include "aofixture.h"
 #include "biblebackend.h"
 #include "blockdocument.h"
+#include "brand.h"
 #include "desktop.h"
 #include "soundeffects.h"
 #include <cmath>
@@ -184,6 +186,47 @@ class MotionTest : public QObject
         QCOMPARE(prop("flashFirst").toInt(), first); QCOMPARE(prop("flashLast").toInt(), last);
         QTRY_VERIFY_WITH_TIMEOUT(!prop("flashActive").toBool(), 3000);
         QCOMPARE(prop("flashLevel").toDouble(), 0.0);
+    }
+    // A Flickable of its own, 20000 px of text in a 300 px view, scrolled by a
+    // KineticScroll (gain 2, a notch 90 px): `view` and `scroll`.
+    struct Scrolled {
+        std::unique_ptr<QQuickWindow> window;
+        QQuickItem *view = nullptr;
+        QObject *scroll = nullptr;
+        quint64 time = 1000;
+        double y() const { return view->property("contentY").toDouble(); }
+        bool moving() const { return scroll->property("moving").toBool(); }
+        // A wheel event at `time`, then `ms` later; whether it was taken.
+        bool send(Qt::ScrollPhase phase, int pixels, int angle, int ms = 10) {
+            const QPointF at(200, 150);
+            QWheelEvent event(at, window->mapToGlobal(at), QPoint(0, pixels), QPoint(0, angle), Qt::NoButton, Qt::NoModifier, phase, false,
+                phase == Qt::NoScrollPhase ? Qt::MouseEventNotSynthesized : Qt::MouseEventSynthesizedBySystem);
+            event.setTimestamp(time); time += ms;
+            QCoreApplication::sendEvent(window.get(), &event);
+            // (What it set going joins the animations, and those their timer, a pass of the event loop each.)
+            QCoreApplication::processEvents(); QCoreApplication::processEvents();
+            return event.isAccepted();
+        }
+        // Fingers down the touchpad `pixels` px every 10 ms, `count` times, then lifted.
+        void flick(int pixels, int count) {
+            send(Qt::ScrollBegin, 0, 0, 0);
+            for (int i = 0; i < count; ++i) send(Qt::ScrollUpdate, pixels, 12 * pixels);
+            send(Qt::ScrollEnd, 0, 0);
+        }
+    };
+    Scrolled scrolled() {
+        Scrolled made;
+        QQmlComponent component(engine.get());
+        component.setData(QStringLiteral("import QtQuick\nimport %1.Reader 1.0\n"
+            "Window { width: 400; height: 300; visible: true\n"
+            "    Flickable { id: view; objectName: \"view\"; anchors.fill: parent; contentWidth: width; contentHeight: 20000\n"
+            "        boundsBehavior: Flickable.StopAtBounds\n"
+            "        Rectangle { width: 400; height: 20000 }\n"
+            "        KineticScroll { objectName: \"scroll\"; target: view; gain: 2; notch: 90 } } }\n").arg(Brand::name()).toUtf8(), QUrl());
+        made.window.reset(qobject_cast<QQuickWindow *>(component.create()));
+        if (!made.window) { qWarning() << component.errorString(); return made; }
+        made.view = made.window->findChild<QQuickItem *>("view"); made.scroll = made.window->findChild<QObject *>("scroll");
+        return made;
     }
 private slots:
     void initTestCase() {
@@ -692,6 +735,82 @@ private slots:
         auto highlight = item("contextMenuHighlight" + QString::number(menu()->property("currentIndex").toInt()));
         QVERIFY(highlight->isVisible()); QCOMPARE(highlight->opacity(), 1.0);
         key(Qt::Key_Escape);
+    }
+    // The touchpad: the text follows the fingers, by parts of a pixel too, and
+    // goes on when they lift, slowing to a stop on a whole pixel.
+    void touchpadScrollGlidesOnAfterTheFingersLift() {
+        auto s = scrolled(); QVERIFY(s.view && s.scroll); QVERIFY(QTest::qWaitForWindowExposed(s.window.get()));
+        StepDriver driver; driver.install();
+        QSignalSpy started(s.scroll, SIGNAL(started()));
+        s.send(Qt::ScrollBegin, 0, 0, 0);
+        // Half a pixel, which Qt rounds to none: the text moves by its part.
+        QVERIFY(s.send(Qt::ScrollUpdate, 0, -6)); QCOMPARE(s.y(), 1.0);
+        QCOMPARE(started.count(), 1); QVERIFY(s.moving());
+        for (int i = 0; i < 10; ++i) QVERIFY(s.send(Qt::ScrollUpdate, -10, -120));
+        QCOMPARE(s.y(), 201.0);
+        // Lifted at 2000 px/s: it goes on, about 0.4 s of that speed in all.
+        s.send(Qt::ScrollEnd, 0, 0); QVERIFY(s.moving()); QCOMPARE(s.y(), 201.0);
+        driver.step(16); const double first = s.y() - 201; QVERIFY2(first > 25 && first < 35, qPrintable(QString::number(first)));
+        driver.step(16); QVERIFY(s.y() - 201 - first < first);
+        // Text coming above the view, held in place: the glide goes on from there.
+        s.view->setProperty("contentY", s.y() + 1000);
+        for (int i = 0; i < 300 && s.moving(); ++i) driver.step(16);
+        QVERIFY(!s.moving());
+        QVERIFY2(s.y() > 201 + 1000 + 760 && s.y() < 201 + 1000 + 800, qPrintable(QString::number(s.y())));
+        QCOMPARE(s.y(), std::round(s.y()));
+        QCOMPARE(started.count(), 1);
+        // Fingers still before they lift leave no momentum.
+        const double rested = s.y();
+        s.send(Qt::ScrollBegin, 0, 0, 0);
+        for (int i = 0; i < 5; ++i) s.send(Qt::ScrollUpdate, -10, -120);
+        s.time += 200; s.send(Qt::ScrollEnd, 0, 0);
+        QVERIFY(!s.moving()); QCOMPARE(s.y(), rested + 100);
+        // A key ends momentum where it is, as fingers back on the touchpad do.
+        s.flick(-10, 10); QVERIFY(s.moving()); driver.step(16);
+        QTest::keyClick(s.window.get(), Qt::Key_J); QVERIFY(!s.moving());
+        const double keyed = s.y(); driver.step(16); QCOMPARE(s.y(), keyed);
+        s.flick(-10, 10); driver.step(16); QVERIFY(s.moving());
+        s.send(Qt::ScrollBegin, 0, 0, 0); const double touched = s.y(); driver.step(16); QCOMPARE(s.y(), touched);
+        s.send(Qt::ScrollEnd, 0, 0); QVERIFY(!s.moving());
+        // A second flick the same way adds to the first's momentum.
+        s.flick(-10, 10); driver.step(16); s.flick(-10, 10);
+        const double from = s.y(); driver.step(16); QVERIFY2(s.y() - from > 1.5 * first, qPrintable(QString::number(s.y() - from)));
+        QTest::keyClick(s.window.get(), Qt::Key_J);
+        // The text's end: momentum ends there, unless more is being made, which it goes on into.
+        s.view->setProperty("contentHeight", s.y() + 300 + 200);
+        s.scroll->setProperty("moreAfter", true);
+        s.flick(-10, 10); for (int i = 0; i < 5; ++i) driver.step(16);
+        const double end = s.y(); QVERIFY(s.moving()); QCOMPARE(end, s.view->property("contentHeight").toDouble() - 300);
+        s.view->setProperty("contentHeight", 30000); driver.step(16); QVERIFY(s.y() > end);
+        QTest::keyClick(s.window.get(), Qt::Key_J);
+        s.view->setProperty("contentHeight", s.y() + 300 + 200); s.scroll->setProperty("moreAfter", false);
+        s.flick(-10, 10); for (int i = 0; i < 5; ++i) driver.step(16);
+        QVERIFY(!s.moving()); QCOMPARE(s.y(), s.view->property("contentHeight").toDouble() - 300);
+        // At the end already, a scroll on is not taken (whatever is behind may scroll).
+        s.send(Qt::ScrollBegin, 0, 0, 0); QVERIFY(!s.send(Qt::ScrollUpdate, -10, -120)); s.send(Qt::ScrollEnd, 0, 0);
+        QVERIFY(!s.moving());
+        driver.uninstall();
+    }
+    // The wheel: a notch eases over its distance, notches add up, and with
+    // animations off each jumps.
+    void wheelNotchesEase() {
+        auto s = scrolled(); QVERIFY(s.view && s.scroll); QVERIFY(QTest::qWaitForWindowExposed(s.window.get()));
+        StepDriver driver; driver.install();
+        QVERIFY(!s.send(Qt::NoScrollPhase, 0, 120)); QCOMPARE(s.y(), 0.0); QVERIFY(!s.moving());
+        QVERIFY(s.send(Qt::NoScrollPhase, 0, -120)); QVERIFY(s.moving()); QCOMPARE(s.y(), 0.0);
+        driver.step(16); QVERIFY(s.y() > 10 && s.y() < 45);
+        QVERIFY(s.send(Qt::NoScrollPhase, 0, -120));
+        for (int i = 0; i < 100 && s.moving(); ++i) driver.step(16);
+        QVERIFY(!s.moving()); QCOMPARE(s.y(), 180.0);
+        // Back the other way: what was left of the notch down is dropped.
+        s.send(Qt::NoScrollPhase, 0, -120); driver.step(16); const double turned = s.y();
+        s.send(Qt::NoScrollPhase, 0, 120);
+        for (int i = 0; i < 100 && s.moving(); ++i) driver.step(16);
+        QCOMPARE(s.y(), std::round(turned - 90));
+        s.scroll->setProperty("animated", false);
+        const double before = s.y();
+        QVERIFY(s.send(Qt::NoScrollPhase, 0, -240)); QVERIFY(!s.moving()); QCOMPARE(s.y(), before + 180);
+        driver.uninstall();
     }
     // Motion is snappy (about 30% under the original timings) and exits stay
     // subtler and faster than entrances.
