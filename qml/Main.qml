@@ -4104,7 +4104,9 @@ ApplicationWindow {
         return key
     }
     // Where the span is being read: {book, chapter, verse}, as readingVerse().
-    function bookReadingPlace() {
+    // `extents`: the chapter read's, measured now (else as the margins have them).
+    function bookReadingPlace(extents) {
+        const verseExtents = extents || app.verseExtents
         const available = Math.max(1, reading.height - floatingSafety)
         const top = readerTargetY(), line = top + 0.25 * available
         if (cursorRead(verseExtents, top, available)) return { book: bible.book, chapter: bible.chapter, verse: bible.cursorVerse }
@@ -4878,10 +4880,12 @@ ApplicationWindow {
         if (hasSelection && (notesOpen || modalOpen)) return
         const range = hasSelection && (bible.crossChapterSelection || bible.selectedStart !== bible.selectedEnd || verseMode || charMode)
         if (!bookWindow && (range || !hasSelection)) return
-        if (!marginsMeasured) { layOutReader(); verseExtents = measureVerses() }
+        // (Measured for this alone: the margins' own extents are theirs to keep.)
+        if (!marginsMeasured) layOutReader()
+        const extents = marginsMeasured ? verseExtents : measureVerses()
         updateBiblePlace()
         if (hasSelection && !range) {
-            const verse = verseInView()
+            const verse = verseInView(extents)
             if (!verse || !flushNote()) return
             if (verse.book === bible.book && verse.chapter === bible.chapter) {
                 selectionAnchor = verse.verse
@@ -4890,7 +4894,7 @@ ApplicationWindow {
             } else readShown(function() { bible.selectThrough(verse.book, verse.chapter, verse.verse, false) }, now)
             return
         }
-        const place = bookReadingPlace(), order = readingOrder().index
+        const place = bookReadingPlace(extents), order = readingOrder().index
         const away = Math.abs(order[place.book + ":" + place.chapter] - order[bible.book + ":" + bible.chapter])
         if (!(away > 0) || (range && away <= 10) || !flushNote()) return
         const left = range ? bible.selectionReference : ""
@@ -4918,9 +4922,9 @@ ApplicationWindow {
     // in view, the first from the top if the cursor was left above, the last
     // if below; in focus mode's layout, the one at the line it keeps the
     // cursor on.
-    function verseInView() {
+    function verseInView(extents) {
         const top = reading.contentY + topSafety, bottom = reading.contentY + Math.max(1, reading.height - floatingSafety)
-        const spans = shownVerseSpans(verseExtents)
+        const spans = shownVerseSpans(extents)
         const cursor = spans.find(function(span) { return span.key === bible.book + ":" + bible.chapter + ":" + bible.cursorVerse })
         if (cursor && cursor.bottom > top && cursor.top < bottom) return null
         const whole = spans.filter(function(span) { return span.top >= top && span.bottom <= bottom })
