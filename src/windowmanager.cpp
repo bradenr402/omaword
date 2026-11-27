@@ -5,6 +5,10 @@
 #include "soundeffects.h"
 #include "versioncatalog.h"
 #include <QCoreApplication>
+#include <QJSValue>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QNetworkRequest>
 #include <QPointer>
@@ -15,6 +19,7 @@
 #include <QTextStream>
 #include <QTimer>
 #include <QWindow>
+#include <algorithm>
 #include <memory>
 
 // A requested passage as the passage palette reads it: an exact reference,
@@ -296,8 +301,56 @@ void WindowManager::newWindow()
     });
 }
 
+bool WindowManager::handOver(QString *restore)
+{
+    for (const auto &reader : m_readers) if (reader.bible->busy() || !flush(reader.window)) return false;
+    // Each reader's version and place (Main's followLocation, as a window
+    // opened beside is given), the one used last after the others, so it is
+    // opened last, on top.
+    QJsonArray places;
+    QList<QPointer<QWindow>> open;
+    auto readers = m_readers;
+    std::stable_partition(readers.begin(), readers.end(), [this](const Reader &reader) { return reader.window != m_lastActive; });
+    for (const auto &reader : readers) {
+        open << reader.window;
+        if (!reader.bible->ready()) continue;
+        QVariant location;
+        QMetaObject::invokeMethod(reader.window, "followLocation", Q_RETURN_ARG(QVariant, location));
+        if (location.metaType() == QMetaType::fromType<QJSValue>()) location = location.value<QJSValue>().toVariant();
+        auto kept = places;
+        kept.append(QJsonObject{{"version", reader.bible->versionId()}, {"location", QJsonObject::fromVariantMap(location.toMap())}});
+        if (QJsonDocument(kept).toJson(QJsonDocument::Compact).size() <= SingleInstance::MaxRestore) places = kept;
+    }
+    // Each closes as its own close would have it: its place saved (Main's onClosing).
+    for (const auto &window : open) if (window) window->close();
+    if (m_lookup) m_lookup->close();
+    *restore = places.isEmpty() ? QString() : QString::fromUtf8(QJsonDocument(places).toJson(QJsonDocument::Compact));
+    return true;
+}
+
+// Opens the readers a process handing over had open, where they were; how many.
+int WindowManager::restoreReaders(const QString &restore)
+{
+    int opened = 0;
+    const auto places = QJsonDocument::fromJson(restore.toUtf8()).array();
+    for (const auto &value : places) {
+        if (opened == 16) break;
+        const auto place = value.toObject();
+        auto *reader = createWindow();
+        if (!reader) break;
+        ++opened;
+        if (!reader->bible->ready()) continue;
+        // (A version removed since: the reader stays where it opened.)
+        const QString id = reader->bible->versionIdFor(place.value("version").toString());
+        if (id.isEmpty() || !reader->bible->readVersion(id)) { reader->bible->clearError(); continue; }
+        QMetaObject::invokeMethod(reader->window, "followTo", Q_ARG(QVariant, place.value("location").toObject().toVariantMap()));
+    }
+    return opened;
+}
+
 void WindowManager::openRequest(const SingleInstance::Request &request, SingleInstance::Reply reply, bool activate)
 {
+    const int restored = request.restore.isEmpty() ? 0 : restoreReaders(request.restore);
     if (request.lookup) {
         QPointer<QWindow> window(openLookup(request.reference, request.translation));
         if (!window) { reply({false, request.translation.isEmpty() ? QStringLiteral("Add a Bible version first.")
@@ -307,7 +360,9 @@ void WindowManager::openRequest(const SingleInstance::Request &request, SingleIn
         return;
     }
     Reader *reader = nullptr;
-    if (!request.newWindow && !m_readers.isEmpty()) {
+    // (A launch asking for nothing else has its window in the readers opened again.)
+    const bool bare = request.importPath.isEmpty() && request.reference.isEmpty() && request.translation.isEmpty();
+    if ((!request.newWindow || (restored && bare)) && !m_readers.isEmpty()) {
         // The active reader, else the one you used last, else the newest.
         reader = &m_readers.last();
         for (auto &candidate : m_readers) if (candidate.window == m_lastActive) reader = &candidate;

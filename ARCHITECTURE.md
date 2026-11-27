@@ -491,8 +491,21 @@ user's real data for development or tests.
   values with escapes (Qt alone leaves DEL/C1 raw).
 - Single-instance IPC is bounded and keyed by data directory. A process may stay
   windowless while owning the Wayland clipboard. `ExecutableWatch` detects an
-  installed replacement and quits when its final window closes, so a new launch
-  doesn't reopen an obsolete build.
+  installed replacement: a process without windows quits, and one with windows
+  hands over to the next launch that reaches it (`main.cpp`'s handler), so a
+  launch never opens an obsolete build. Handing over, in this order: every
+  draft saved, else nothing happens (`WindowManager::handOver`); each reader's
+  version and place taken (`followLocation`); every window closed, its place
+  saved; the socket closed, then the lock let go (`SingleInstance::release`);
+  only then the answer, `handover` with the places (`Result::restore`), to the
+  launch and to any waiting behind it; quit. The launch starts again from the
+  top: first to the lock, it is the primary, and opens the places with what it
+  was asked for (`Request::restore`, `restoreReaders`, as a window opened
+  beside is placed: `followTo`); if another launch took the lock between, the
+  places go to it with the request. Windows open again on the workspace of the
+  launch, and Follow links and the Look up window are not carried. A process
+  from before this (1.0 builds to November 2026) has no handover: its windows
+  must all be closed.
 
 ## Desktop integration traps
 

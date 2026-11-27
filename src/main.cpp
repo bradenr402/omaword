@@ -57,20 +57,29 @@ int main(int argc, char *argv[]) {
         return 1;
     }
     SingleInstance instance(data, Brand::storageId(), QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation));
-    const auto role = instance.start();
-    if (role == SingleInstance::Role::Error) {
-        QMessageBox::critical(nullptr, Brand::name(), instance.errorString());
-        return 1;
-    }
-    if (role == SingleInstance::Role::Secondary) {
+    // A primary whose build an install has replaced hands over (below): it
+    // has let go of the lock before it answers, so this launch starts again,
+    // the primary now, with the readers that one had open to open again. (If
+    // another launch took the lock between, they go to it with the request.)
+    for (int handovers = 0; ; ++handovers) {
+        const auto role = instance.start();
+        if (role == SingleInstance::Role::Error) {
+            QMessageBox::critical(nullptr, Brand::name(), instance.errorString());
+            return 1;
+        }
+        if (role == SingleInstance::Role::Primary) break;
         // Do not construct a backend or replay the primary's original CLI import.
+        SingleInstance::Result forwarded{false, {}};
         QTimer::singleShot(0, &instance, [&] {
-            instance.forward(initialRequest, [&](SingleInstance::Result result) {
-                if (!result.ok) QTextStream(stderr) << Brand::name() << ": " << CommandLine::printable(result.error) << Qt::endl;
-                app.exit(result.ok ? 0 : 1);
-            });
+            instance.forward(initialRequest, [&](SingleInstance::Result result) { forwarded = result; app.exit(); });
         });
-        return app.exec();
+        app.exec();
+        if (forwarded.handover && handovers < 3) {
+            if (!forwarded.restore.isEmpty()) initialRequest.restore = forwarded.restore;
+            continue;
+        }
+        if (!forwarded.ok) QTextStream(stderr) << Brand::name() << ": " << CommandLine::printable(forwarded.error) << Qt::endl;
+        return forwarded.ok ? 0 : 1;
     }
     Desktop desktop;
     WindowManager windows(&desktop);
@@ -78,8 +87,8 @@ int main(int argc, char *argv[]) {
     // window closes, OmaWord stays (windowless) while what you copied is
     // still on the clipboard, so it can be pasted, and quits once something
     // else is copied (or a window opens and closes again without a copy).
-    // Once an install has replaced its executable it lingers no more: the
-    // next launch would reach it and open the old build's window.
+    // Once an install has replaced its executable it lingers no more, and
+    // with windows open hands over to the next launch (the handler below).
     app.setQuitOnLastWindowClosed(false);
     auto *clipboard = QGuiApplication::clipboard();
     ExecutableWatch executable(QCoreApplication::applicationFilePath());
@@ -95,6 +104,17 @@ int main(int argc, char *argv[]) {
             if (!windows.hasWindows()) app.exit(1);
         }, false);
         instance.setHandler([&](const SingleInstance::Request &request, SingleInstance::Reply reply) {
+            // An install has replaced this build: the launch asking gets the
+            // new one. This process closes its windows, their drafts and
+            // places saved, stops being the primary, and only then says so
+            // (the launch starts again and takes its place), and quits.
+            QString restore;
+            if (executable.replaced() && windows.handOver(&restore)) {
+                instance.release();
+                reply(SingleInstance::handedOver(restore));
+                QTimer::singleShot(0, &app, &QCoreApplication::quit);
+                return;
+            }
             windows.openRequest(request, std::move(reply));
         });
     });

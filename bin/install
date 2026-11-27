@@ -136,12 +136,14 @@ fi
 if [[ -d $data_home/$BRAND_ID/install-backups ]]; then
     printf 'Older installs kept backups in %s; nothing uses them now, so you can delete it.\n' "$data_home/$BRAND_ID/install-backups"
 fi
-# A running OmaWord keeps the build it started with, and every launch opens
-# its window in that process: say so, or the new build looks missing.
+# A running OmaWord keeps the build it started with until the next launch,
+# which takes its place (a build from before that handover: until every
+# window is closed); one running from elsewhere takes every launch. Say so,
+# or the new build looks missing.
 for pid in $(pgrep -x -- "$BRAND_ID" 2>/dev/null); do
     running=$(readlink -- "/proc/$pid/exe" 2>/dev/null) || continue
     if [[ $running == "${destinations[0]} (deleted)" ]]; then
-        printf '%s is still running the previous build (PID %s): close every %s window to run this one.\n' "$BRAND_NAME" "$pid" "$BRAND_NAME"
+        printf '%s is still running the previous build (PID %s): launch it again and this one takes its place, its readers opened again. If the previous build opens instead, close every %s window.\n' "$BRAND_NAME" "$pid" "$BRAND_NAME"
     elif [[ $running != "${destinations[0]}" ]]; then
         printf '%s is running from %s (PID %s), and launches open in it: close every %s window to run this install.\n' "$BRAND_NAME" "$running" "$pid" "$BRAND_NAME"
     fi

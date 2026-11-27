@@ -21,6 +21,7 @@ QJsonObject encode(const SingleInstance::Request &request)
     if (request.lookup) object.insert("lookup", true);
     if (!request.reference.isEmpty()) object.insert("reference", request.reference);
     if (!request.translation.isEmpty()) object.insert("translation", request.translation);
+    if (!request.restore.isEmpty()) object.insert("restore", request.restore);
     if (!request.importPath.isEmpty()) object.insert("import", request.importPath);
     if (!request.activationToken.isEmpty()) object.insert("token", request.activationToken);
     if (!request.startupId.isEmpty()) object.insert("startupId", request.startupId);
@@ -34,18 +35,19 @@ bool decode(const QByteArray &frame, SingleInstance::Request *request)
     if (error.error != QJsonParseError::NoError || !document.isObject()) return false;
     const auto object = document.object();
     if (object.value("version") != QJsonValue(1) || object.value("activate") != QJsonValue(true)) return false;
-    const QStringList keys{"version", "activate", "reference", "translation", "import", "token", "startupId", "newWindow", "lookup"};
+    const QStringList keys{"version", "activate", "reference", "translation", "import", "token", "startupId", "newWindow", "lookup", "restore"};
     for (auto it = object.begin(); it != object.end(); ++it) {
         if (!keys.contains(it.key())) return false;
         if (it.key() == "version" || it.key() == "activate") continue;
         if (it.key() == "newWindow" || it.key() == "lookup") { if (!it.value().isBool()) return false; else continue; }
         if (!it.value().isString()) return false;
         const auto text = it.value().toString();
-        const int limit = it.key() == "reference" ? 1024 : it.key() == "translation" ? 128 : 4096;
+        const int limit = it.key() == "reference" ? 1024 : it.key() == "translation" ? 128 : it.key() == "restore" ? SingleInstance::MaxRestore : 4096;
         if (text.isEmpty() || text.size() > limit || text.contains(QChar::Null)) return false;
     }
     request->reference = object.value("reference").toString();
     request->translation = object.value("translation").toString();
+    request->restore = object.value("restore").toString();
     request->importPath = object.value("import").toString();
     request->activationToken = object.value("token").toString();
     request->startupId = object.value("startupId").toString();
@@ -180,9 +182,27 @@ void SingleInstance::setHandler(Handler handler)
 void SingleInstance::respond(QLocalSocket *socket, Result result)
 {
     if (!socket || socket->state() != QLocalSocket::ConnectedState) return;
-    const QJsonObject ack{{"version", 1}, {"ok", result.ok}, {"error", result.error.left(2048)}};
+    QJsonObject ack{{"version", 1}, {"ok", result.ok}, {"error", result.error.left(2048)}};
+    if (result.handover) { ack.insert("handover", true); ack.insert("restore", result.restore.left(MaxRestore)); }
     socket->write(QJsonDocument(ack).toJson(QJsonDocument::Compact) + '\n');
+    // (A primary handing over quits next: its answer is on its way first.)
+    socket->flush();
     socket->disconnectFromServer();
+}
+
+SingleInstance::Result SingleInstance::handedOver(const QString &restore)
+{
+    return {false, QStringLiteral("An update replaced the running %1, which has closed. Start it again.").arg(QCoreApplication::applicationName()), true, restore};
+}
+
+// The socket first, the lock after: whoever takes the lock next removes and
+// makes the socket anew, which must not be this one's still.
+void SingleInstance::release()
+{
+    m_released = true;
+    m_server.close();
+    m_lock.unlock();
+    QTimer::singleShot(0, this, &SingleInstance::dispatch);
 }
 
 void SingleInstance::acceptConnections()
@@ -234,6 +254,7 @@ void SingleInstance::dispatch()
     while (!m_pending.isEmpty()) {
         const auto pending = m_pending.dequeue();
         if (!pending.socket || pending.socket->state() != QLocalSocket::ConnectedState) continue;
+        if (m_released) { respond(pending.socket, handedOver()); continue; }
         m_dispatching = true;
         auto replied = std::make_shared<bool>(false);
         QPointer<SingleInstance> self(this);
@@ -291,13 +312,16 @@ void SingleInstance::forward(const Request &request, Reply reply, int timeoutMs)
         QJsonParseError error;
         const auto document = QJsonDocument::fromJson(buffer->left(newline), &error);
         const auto ack = document.object();
+        // A handover has two more: that it is one, and the readers to open again.
+        const bool handover = ack.size() == 5 && ack.value("handover") == QJsonValue(true) && ack.value("restore").isString()
+            && !ack.value("ok").toBool(true) && ack.value("restore").toString().size() <= MaxRestore;
         if (newline != buffer->size() - 1 || error.error != QJsonParseError::NoError || !document.isObject()
-            || ack.size() != 3 || ack.value("version") != QJsonValue(1) || !ack.value("ok").isBool()
+            || (ack.size() != 3 && !handover) || ack.value("version") != QJsonValue(1) || !ack.value("ok").isBool()
             || !ack.value("error").isString() || (ack.value("ok").toBool() && !ack.value("error").toString().isEmpty())
             || (!ack.value("ok").toBool() && ack.value("error").toString().isEmpty())) {
             finish({false, "Malformed activation acknowledgement."}); return;
         }
-        finish({ack.value("ok").toBool(), ack.value("error").toString()});
+        finish({ack.value("ok").toBool(), ack.value("error").toString(), handover, ack.value("restore").toString()});
     };
     connect(socket, &QLocalSocket::readyRead, job, read);
     connect(socket, &QLocalSocket::disconnected, job, [read, finish, sent, done] {

@@ -488,6 +488,50 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(child.state(),QProcess::NotRunning,5000);
         QCOMPARE(child.exitCode(),0);
     }
+    // An install replaced this build and a launch came (main.cpp): every
+    // window closes, and the readers' places go with the launch's request to
+    // the process taking over, which opens them again where they were. A
+    // draft that cannot be saved keeps everything open.
+    void handOverClosesEveryWindowAndTheirPlacesOpenAgain() {
+        auto *a = windows->backendAt(0), *b = windows->backendAt(1);
+        QVERIFY(a->navigate("John 3:16")); QVERIFY(b->navigate("Romans 8:5"));
+        auto *editor = windowObject(windows->windowAt(1),"noteEditor"); QVERIFY(editor);
+        QVERIFY(editor->setProperty("text","A note kept"));
+        QString restore;
+        {
+            const auto removeConnection = qScopeGuard([] { QSqlDatabase::removeDatabase("windows-handover"); });
+            auto db = QSqlDatabase::addDatabase("QSQLITE","windows-handover");
+            db.setDatabaseName(a->dataDirectory()+"/personal.sqlite"); QVERIFY(db.open());
+            QSqlQuery q(db);
+            QVERIFY(q.exec("CREATE TRIGGER reject_handover BEFORE UPDATE ON annotations BEGIN SELECT RAISE(ABORT,'no save'); END"));
+            QVERIFY(editor->setProperty("text","A draft that cannot be saved"));
+            QVERIFY(!windows->handOver(&restore));
+            QCOMPARE(windows->count(),2); QVERIFY(windows->windowAt(0)->isVisible()); QVERIFY(windows->windowAt(1)->isVisible());
+            QVERIFY(q.exec("DROP TRIGGER reject_handover"));
+        }
+        QVERIFY(windows->openLookup("John 3"));
+        QVERIFY(windows->handOver(&restore));
+        QTRY_COMPARE(windows->count(),0); QTRY_VERIFY(!windows->lookupWindow());
+        QVERIFY(!restore.isEmpty()); QVERIFY(restore.size() <= SingleInstance::MaxRestore);
+        { BibleBackend saved; QVERIFY(saved.navigate("Romans 8:5")); QCOMPARE(saved.noteText(),QString("A draft that cannot be saved")); }
+        // The launch that asked for nothing else has its window in those opened again.
+        SingleInstance::Request request; request.restore = restore;
+        bool done = false;
+        windows->openRequest(request,[&](SingleInstance::Result result) { QVERIFY2(result.ok,qPrintable(result.error)); done = true; },false);
+        QTRY_VERIFY(done); QCOMPARE(windows->count(),2);
+        const auto places = [&] {
+            QStringList list;
+            for (int i = 0; i < windows->count(); ++i) list << windows->backendAt(i)->selectionReference();
+            list.sort(); return list;
+        };
+        QTRY_COMPARE(places(),(QStringList{"John 3:16","Romans 8:5"}));
+        // One that asked for a passage has it in a window of its own.
+        QString again; QVERIFY(windows->handOver(&again)); QTRY_COMPARE(windows->count(),0);
+        request.restore = again; request.reference = "Genesis 1:3"; done = false;
+        windows->openRequest(request,[&](SingleInstance::Result result) { QVERIFY2(result.ok,qPrintable(result.error)); done = true; },false);
+        QTRY_VERIFY(done); QCOMPARE(windows->count(),3);
+        QTRY_COMPARE(places(),(QStringList{"Genesis 1:3","John 3:16","Romans 8:5"}));
+    }
     // open --here navigates the window you read, switching it to a
     // translation asked for.
     void hereStaysInTheWindowYouRead() {

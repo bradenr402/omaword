@@ -1,5 +1,6 @@
 #include "testenvironment.h"
 #include <QtTest/QTest>
+#include "brand.h"
 #include "singleinstance.h"
 #include "executablewatch.h"
 #include <QSignalSpy>
@@ -12,6 +13,7 @@
 #include <QJsonObject>
 #include <QLocalSocket>
 #include <QProcess>
+#include <cstdio>
 #include <QTemporaryDir>
 #include <QTextStream>
 #include <QTimer>
@@ -388,6 +390,79 @@ private slots:
         QTRY_VERIFY(done);
     }
 
+    // A primary whose build an install replaced hands over: it lets go of
+    // the lock and the socket, then says so. The launch that asked starts
+    // again, the primary now, with the readers to open again; one waiting
+    // behind it is told the same, and reaches the new primary.
+    void handoverMakesTheLaunchThePrimary()
+    {
+        QTemporaryDir dir;
+        SingleInstance old(dir.path(), "test", dir.path()), launch(dir.path(), "test", dir.path()), behind(dir.path(), "test", dir.path());
+        QCOMPARE(old.start(), SingleInstance::Role::Primary);
+        QCOMPARE(launch.start(), SingleInstance::Role::Secondary); QCOMPARE(behind.start(), SingleInstance::Role::Secondary);
+        SingleInstance::Result first{true, {}}, second{true, {}};
+        int answered = 0, handled = 0;
+        launch.forward({}, [&](auto result) { first = result; ++answered; });
+        QTest::qWait(100);
+        behind.forward({}, [&](auto result) { second = result; ++answered; });
+        QTest::qWait(100);
+        QCOMPARE(answered, 0);
+        const QString readers = QStringLiteral("[{\"version\":\"engnet\",\"location\":{\"book\":43,\"chapter\":3}}]");
+        old.setHandler([&](const auto &, auto reply) { ++handled; old.release(); reply(SingleInstance::handedOver(readers)); });
+        QTRY_COMPARE(answered, 2);
+        QCOMPARE(handled, 1);
+        QVERIFY(first.handover); QVERIFY(!first.ok); QVERIFY(!first.error.isEmpty()); QCOMPARE(first.restore, readers);
+        QVERIFY(second.handover); QVERIFY(!second.ok); QVERIFY(second.restore.isEmpty());
+        // The lock is free already: the launch is the primary, with its own socket.
+        QCOMPARE(launch.start(), SingleInstance::Role::Primary);
+        QCOMPARE(behind.start(), SingleInstance::Role::Secondary);
+        QList<SingleInstance::Request> received;
+        launch.setHandler([&](const auto &request, auto reply) { received << request; reply({true, {}}); });
+        // The readers go with a request, to whichever launch took the lock.
+        SingleInstance::Request carried; carried.reference = "John 3:16"; carried.restore = readers;
+        bool done = false;
+        behind.forward(carried, [&](auto result) { QVERIFY2(result.ok, qPrintable(result.error)); QVERIFY(!result.handover); done = true; });
+        QTRY_VERIFY(done);
+        QCOMPARE(received.size(), 1); QCOMPARE(received.first().restore, readers); QCOMPARE(received.first().reference, QString("John 3:16"));
+        QCOMPARE(handled, 1);
+    }
+
+    // The application itself: an install renames a new build over the one
+    // running, and the next launch takes its place, the old process gone.
+    void actualApplicationHandsOverToANewBuild()
+    {
+        const auto executable = qEnvironmentVariable("OMAWORD_TEST_APP");
+        if (executable.isEmpty()) QSKIP("Set OMAWORD_TEST_APP to test the freshly built application.");
+        QTemporaryDir dir, bin;
+        const QString installed = bin.filePath("omaword");
+        QVERIFY(QFile::copy(executable, installed));
+        Child old, launch, later;
+        for (Child *child : {&old, &launch, &later}) child->setProcessEnvironment(isolatedEnvironment(dir.path()));
+        // Which process holds the data lock: a launch started before it does would take it itself.
+        const auto primary = [&] {
+            qint64 pid = 0;
+            QLockFile lock(dir.path() + '/' + Brand::storageId() + '/' + Brand::storageId() + ".lock");
+            return lock.getLockInfo(&pid, nullptr, nullptr) ? pid : 0;
+        };
+        old.start(installed, QStringList{});
+        QVERIFY(old.waitForStarted());
+        QTRY_COMPARE_WITH_TIMEOUT(primary(), old.processId(), 10000);
+        // The same build: a launch opens its window in the process running.
+        launch.start(installed, QStringList{});
+        QVERIFY(launch.waitForFinished(10000)); QCOMPARE(launch.exitCode(), 0);
+        QCOMPARE(old.state(), QProcess::Running);
+        QVERIFY(QFile::copy(executable, installed + ".new"));
+        QCOMPARE(::rename(QFile::encodeName(installed + ".new").constData(), QFile::encodeName(installed).constData()), 0);
+        launch.start(installed, QStringList{});
+        QVERIFY(launch.waitForStarted());
+        QVERIFY(old.waitForFinished(10000)); QCOMPARE(old.exitStatus(), QProcess::NormalExit); QCOMPARE(old.exitCode(), 0);
+        QTRY_COMPARE_WITH_TIMEOUT(primary(), launch.processId(), 10000);
+        // The launch stays, the primary: one after it opens its window there.
+        later.start(installed, QStringList{});
+        QVERIFY2(later.waitForFinished(10000), later.readAllStandardError().constData()); QCOMPARE(later.exitCode(), 0);
+        QCOMPARE(launch.state(), QProcess::Running);
+    }
+
     void actualApplicationHandoff()
     {
         const auto executable = qEnvironmentVariable("OMAWORD_TEST_APP");
@@ -436,7 +511,7 @@ private slots:
         secondary.start(executable, {"quote", "jn316"});
         QVERIFY(secondary.waitForFinished(5000));
         QCOMPARE(secondary.exitCode(), 1);
-        QVERIFY(secondary.readAllStandardError().contains("no translation is installed yet"));
+        QVERIFY(secondary.readAllStandardError().contains("no version is installed yet"));
         secondary.start(executable, {"search", "light"});
         QVERIFY(secondary.waitForFinished(5000));
         QCOMPARE(secondary.exitCode(), 1);

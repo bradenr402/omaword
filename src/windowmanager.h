@@ -44,6 +44,12 @@ public:
     // or abbreviation) or the version you read. Null when it cannot open.
     QWindow *openLookup(const QString &text, const QString &translation = {});
     QWindow *lookupWindow() const { return m_lookup; }
+    // An install replaced this build and a launch has come (main.cpp): every
+    // window closes, drafts and reading places saved, for that launch to take
+    // over. *restore is the readers' places, which a request carries
+    // (Request::restore) to the process that opens them again. False, with
+    // nothing closed, while a draft cannot be saved or an import runs.
+    bool handOver(QString *restore);
 public slots:
     void newWindow();
 private slots:
@@ -65,6 +71,7 @@ private:
     struct Reader { QQmlContext *context = nullptr; BibleBackend *bible = nullptr; QWindow *window = nullptr; VersionCatalog *catalog = nullptr; };
     void ensureEngine();
     Reader *createWindow();
+    int restoreReaders(const QString &restore);
     void retire(QWindow *window);
     BibleBackend *backendOf(QWindow *window) const;
     struct Link { QPointer<QWindow> a, b; QList<QMetaObject::Connection> connections; };
