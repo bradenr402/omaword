@@ -33,7 +33,7 @@ bin/install
 
 Launch **OmaWord** from the application launcher, or run `omaword`. Choose one of the versions it suggests (NET, KJV, ASV, BSB, WEB), or browse the rest of AO Lab's English Bibles in **Add version**, where you can also import AO standard complete JSON; after that, everything works offline. The searchable catalog is bundled; manual refreshes persist across restarts and updates. Other languages are discoverable but not yet supported.
 
-To update, `git pull`, run `bin/build` and `bin/install` again, and close every OmaWord window.
+To update, `git pull`, run `bin/build` and `bin/install` again, and launch OmaWord: the new build takes the running one's place and opens its readers again (if the previous build opens instead, close every OmaWord window).
 
 ## Shortcuts
 
