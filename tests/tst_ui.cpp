@@ -1233,6 +1233,7 @@ private slots:
         QTRY_VERIFY(prop("paletteChapters","visible").toBool()); QVERIFY(!prop("paletteResults","visible").toBool());
         QCOMPARE(prop("paletteChapters","count").toInt(),28);
         QCOMPARE(prop("referenceInput","placeholderText").toString(),QString::fromUtf8("Matthew — chapter, or chapter:verse"));
+        QTRY_VERIFY(item("paletteChapter1") && item("paletteChapter6")); // (The grid's cells are made as it is laid out.)
         QCOMPARE(item("paletteChapter2")->y(),item("paletteChapter1")->y());
         QVERIFY(item("paletteChapter6")->y() > item("paletteChapter5")->y()); // Five to a row.
         QCOMPARE(item("paletteChapter6")->x(),item("paletteChapter1")->x());
