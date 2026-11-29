@@ -308,6 +308,13 @@ class MarginsUiTest : public QObject
         void start() override { now = 0; QAnimationDriver::start(); }
         void step(int ms) { now += ms; advance(); }
     };
+    // An animation that only runs: while it does, the driver does, so the
+    // animation clock is the driver's. With nothing animating the clock is the
+    // wall's, and an animation started then begins that much into its first step.
+    struct Running : QAbstractAnimation {
+        int duration() const override { return -1; }
+        void updateCurrentTime(int) override {}
+    };
     // The frame before `actions[0]`, every frame presented while each action
     // runs, and one per `ms` animation step: actions[i] runs after
     // steps[i - 1] steps (rapid toggles), then steps.last() steps. With
@@ -319,6 +326,7 @@ class MarginsUiTest : public QObject
         // Views made a few rows a frame render frames as they are made: none is, first.
         if (!QTest::qWaitFor([&] { return !js("preparing").toBool(); }, 5000)) qWarning("views still being made");
         StepDriver driver; driver.install();
+        Running running; running.start(); QCoreApplication::processEvents();
         // Whatever still animates (a scrollbar fading, a toast) ends first, so
         // the transition's first step is exactly `ms`, not `ms` plus the time
         // since that animation's last tick.
@@ -336,7 +344,7 @@ class MarginsUiTest : public QObject
             actions[a](); present();
             for (int i = 0; i < steps[a]; ++i) { now += ms; ++step; driver.step(ms); present(); }
         }
-        disconnect(connection); driver.uninstall();
+        disconnect(connection); running.stop(); driver.uninstall();
         return frames;
     }
     QList<Frame> stepped(const QString &name, const std::function<void()> &trigger, int steps = 30) {
