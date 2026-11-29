@@ -74,6 +74,12 @@ class HistoryUiTest : public QObject
         auto body = item("verseBody" + QString::number(verse));
         return body->mapRectToItem(item("reading"), body->boundingRect());
     }
+    // Whether a verse of the chapter read shows whole in the reader.
+    bool verseShows(int verse) const {
+        if (!prop("continuousReader").toBool() && !item("verseBody" + QString::number(verse))) return false;
+        const auto rect = verseViewportRect(verse);
+        return rect.top() >= 0 && rect.bottom() <= item("reading")->height();
+    }
     void call(const char *method) { QVERIFY(QMetaObject::invokeMethod(window, method)); QCoreApplication::processEvents(); }
     void key(Qt::Key key, Qt::KeyboardModifiers mods = Qt::NoModifier) { QTest::keyClick(window, key, mods); QCoreApplication::processEvents(); }
     void type(const QString &text) { for (const auto c : text) QTest::keyClick(window, c.toLatin1()); QCoreApplication::processEvents(); }
@@ -212,9 +218,11 @@ private slots:
         QCOMPARE(stack(), QStringList({"1:1:engnet", "1:10:engnet", "1:20:engnet", "2:5:engnet"}));
         QCOMPARE(stackIndex(), 3);
         key(Qt::Key_BracketLeft); QCOMPARE(here(), QString("John 1:20")); QCOMPARE(stackIndex(), 2);
+        // Back shows the verse, though it was left while its chapter's rows were still being made.
+        QTRY_VERIFY(verseShows(20));
         type("2"); key(Qt::Key_BracketLeft); QCOMPARE(here(), QString("John 1:1")); QCOMPARE(stackIndex(), 0);
         key(Qt::Key_BracketLeft); QCOMPARE(here(), QString("John 1:1")); QVERIFY(toast().contains("No earlier jump"));
-        key(Qt::Key_BracketRight); QCOMPARE(here(), QString("John 1:10"));
+        key(Qt::Key_BracketRight); QCOMPARE(here(), QString("John 1:10")); QTRY_VERIFY(verseShows(10));
         type("2"); key(Qt::Key_BracketRight); QCOMPARE(here(), QString("John 2:5")); QCOMPARE(stackIndex(), 3);
         // A new jump after going back drops the forward entries.
         key(Qt::Key_BracketLeft); key(Qt::Key_BracketLeft); QCOMPARE(here(), QString("John 1:10"));

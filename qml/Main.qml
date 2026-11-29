@@ -5712,6 +5712,9 @@ ApplicationWindow {
     }
     function locationNow() {
         if (!bible.ready) return null
+        // A long chapter's rows still coming are made now: savePosition saves
+        // nothing over them, and the place left would be the chapter's top.
+        if (!restoringPosition && verseHost.item && verseHost.item.building) { verseHost.item.finish(); layOutReader() }
         savePosition()
         const location = bible.currentLocation()
         return location && location.versionId ? location : null

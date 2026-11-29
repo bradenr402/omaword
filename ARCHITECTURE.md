@@ -288,7 +288,8 @@ user's real data for development or tests.
   stays put (`growingRows`: no Follow is sent for it). Rows are verse indexes
   [`rowsFirst`, `rowsEnd`); `rowItem(i)` is verse index i's, if made; `makeTo`
   makes those up to one now. A place as a share of the chapter's height, saved
-  or restored, waits for or makes all of its rows.
+  or restored, waits for or makes all of its rows: a jump away makes them
+  (`locationNow`), so the jump stack keeps the place left, not the chapter's top.
 - The Span (`bible.readingSpan`: `chapter`, `book`, `bible`) past Chapter
   reuses context chapters. `bookWindow` is the chapters loaded (`first` to
   `last`) within those the span reaches (`low` to `high`), all indexes into
