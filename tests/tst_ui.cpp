@@ -5458,8 +5458,9 @@ private slots:
         key(Qt::Key_K,Qt::ControlModifier);
         QCOMPARE(prop("referenceInput","text").toString(),QString());
         key(Qt::Key_Escape); QTRY_VERIFY(!prop("passagePalette","visible").toBool());
-        // Plain s no longer searches.
-        key(Qt::Key_S); QTest::qWait(50); QVERIFY(!prop("passagePalette","visible").toBool());
+        // Plain s no longer searches: it is the verse's words (their library, with none installed).
+        key(Qt::Key_S); QTRY_VERIFY(prop("studyDialog","opened").toBool()); QVERIFY(!prop("passagePalette","visible").toBool());
+        key(Qt::Key_Escape); QTRY_VERIFY(!prop("studyDialog","visible").toBool());
         key(Qt::Key_Slash,Qt::ControlModifier); QTRY_VERIFY(prop("passagePalette","opened").toBool());
         QCOMPARE(prop("referenceInput","text").toString(),QString("/ "));
         key(Qt::Key_Escape); QTRY_VERIFY(!prop("passagePalette","visible").toBool());
@@ -7342,6 +7343,12 @@ private slots:
             if (!is(object,"ModalCard")) continue;
             ++modals;
             QVERIFY2(hasHints(object->property("contentItem").value<QQuickItem *>()),qPrintable(object->objectName()));
+            // Open, it is one of Main's modals (dialogOpen): the reader's keys wait behind it.
+            QVERIFY2(!window->property("modalOpen").toBool(),qPrintable(object->objectName()));
+            QVERIFY(QMetaObject::invokeMethod(object,"open"));
+            QTRY_VERIFY2(window->property("modalOpen").toBool(),qPrintable(object->objectName()));
+            QVERIFY(QMetaObject::invokeMethod(object,"close"));
+            QTRY_VERIFY2(!object->property("visible").toBool() && !window->property("modalOpen").toBool(),qPrintable(object->objectName()));
         }
         QVERIFY(modals >= 12);
     }

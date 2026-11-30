@@ -588,6 +588,19 @@ private slots:
         // esc closes the panel, the reader taking the keyboard; its tab and footer button open it too.
         key(Qt::Key_Escape); QTRY_VERIFY(!object("notesDrawer")->property("visible").toBool());
         QTRY_VERIFY(item("readerSurface")->hasActiveFocus());
+        // Opened from the reader (Commands), the library has the keys: j, k,
+        // and the arrows move in it, never the text behind it.
+        {
+            const int verse = bible->cursorVerse();
+            QVERIFY(QMetaObject::invokeMethod(window, "runCommand", Q_ARG(QVariant, "studyLibrary"))); QTRY_VERIFY(dialog->property("opened").toBool());
+            QTRY_VERIFY(item("studyLibraryList")->hasActiveFocus());
+            const int row = list->property("currentIndex").toInt();
+            key(Qt::Key_J); QCOMPARE(list->property("currentIndex").toInt(), row + 1);
+            key(Qt::Key_Down); QCOMPARE(list->property("currentIndex").toInt(), row + 2);
+            key(Qt::Key_K); key(Qt::Key_Up); QCOMPARE(list->property("currentIndex").toInt(), row);
+            QCOMPARE(bible->cursorVerse(), verse); QVERIFY(prop("modalOpen").toBool());
+            key(Qt::Key_Escape); QTRY_VERIFY(!dialog->property("visible").toBool()); QTRY_VERIFY(item("readerSurface")->hasActiveFocus());
+        }
         auto button = item("commentaryControl"); QVERIFY(button && button->isVisible());
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
         QTRY_VERIFY(prop("commentaryOpen").toBool());
