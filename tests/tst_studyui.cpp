@@ -837,10 +837,23 @@ private slots:
         // A verse the interlinear has nothing for says so; nothing selected says to select.
         navigate("John 3:3"); key(Qt::Key_S); QVERIFY(!card->property("visible").toBool());
         QVERIFY2(toast().startsWith("No words for John 3:3"), qPrintable(toast()));
-        // Selecting characters, it begins at the word the cursor is in ("For", the second Greek word).
+        // In character selection it opens at the word that the cursor is on, where the text is the
+        // glosses word for word (John 3:36). "Original" is the third Greek word and "study" the first.
+        const auto current = [&] { return rows()[card->property("currentRow").toInt()].toMap()["title"].toString(); };
+        navigate("John 3:36"); key(Qt::Key_V); QTRY_VERIFY(prop("charMode").toBool());
+        key(Qt::Key_S); QTRY_VERIFY(card->property("opened").toBool());
+        QCOMPARE(card->property("currentRow").toInt(), 2); QVERIFY2(current().startsWith("Original"), qPrintable(current()));
+        key(Qt::Key_Escape); QTRY_VERIFY(!card->property("visible").toBool()); QVERIFY(prop("charMode").toBool());
+        key(Qt::Key_W); key(Qt::Key_S); QTRY_VERIFY(card->property("opened").toBool());
+        QCOMPARE(card->property("currentRow").toInt(), 0); QVERIFY2(current().startsWith("study text"), qPrintable(current()));
+        key(Qt::Key_Escape); QTRY_VERIFY(!card->property("visible").toBool()); QVERIFY(prop("charMode").toBool());
+        key(Qt::Key_Escape); QTRY_VERIFY(!prop("charMode").toBool());
+        // A text that is not the glosses word for word has no place for a word: John 3:16 has more
+        // words than its three glosses. The peek opens at the first word, although the cursor is on
+        // "For", which is the gloss of the second word.
         navigate("John 3:16"); key(Qt::Key_V); QTRY_VERIFY(prop("charMode").toBool());
         key(Qt::Key_S); QTRY_VERIFY(card->property("opened").toBool());
-        QCOMPARE(card->property("currentRow").toInt(), 1); QCOMPARE(rows()[1].toMap()["title"].toString(), QStringLiteral("For \u00b7 Conjunction"));
+        QCOMPARE(card->property("currentRow").toInt(), 0); QVERIFY2(current().startsWith("so"), qPrintable(current()));
         key(Qt::Key_Escape); QTRY_VERIFY(!card->property("visible").toBool()); QVERIFY(prop("charMode").toBool());
         key(Qt::Key_Escape);
     }

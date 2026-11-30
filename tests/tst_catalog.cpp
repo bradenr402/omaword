@@ -618,6 +618,7 @@ private slots:
         QTemporaryDir directory; StudyFixture::Network network; StudyFixture::words(network);
         StudyLibrary library(StudyFixture::dependencies(network, directory.path()));
         QVERIFY(!library.wordsInstalled()); QVERIFY(library.words(43, 3, 16).isEmpty()); QVERIFY(library.wordVerses("G0025").isEmpty());
+        QVERIFY(library.wordPlaces(43, 3, 16, "For so loved.").isEmpty());
         // The lexicon is bundled: there without the words.
         auto love = library.lexeme("g0025");
         QCOMPARE(love["strongs"].toString(), QString("G0025")); QCOMPARE(love["lemma"].toString(), QStringLiteral("ἀγαπάω")); QCOMPARE(love["meaning"].toString(), QString("to love"));
@@ -638,6 +639,30 @@ private slots:
         QCOMPARE(library.words(1, 1, 1)[0].toMap()["text"].toString(), QStringLiteral("בְּרֵאשִׁ֖ית")); QVERIFY(library.words(43, 3, 17).isEmpty());
         // A word without a gloss of its own has none.
         QCOMPARE(library.words(43, 3, 35)[1].toMap()["gloss"].toString(), QString());
+        // Where the words are in the text that their glosses are word for word: each word has
+        // one place, its gloss. Punctuation, and the marks in a gloss, are not words.
+        {
+            const auto places = [&](int book, int chapter, int verse, const QString &text) {
+                QStringList found;
+                for (const auto &place : library.wordPlaces(book, chapter, verse, text))
+                    found << QString("%1@%2+%3").arg(place.toMap()["position"].toInt()).arg(place.toMap()["start"].toInt()).arg(place.toMap()["length"].toInt());
+                return found.join(' ');
+            };
+            QCOMPARE(places(43, 3, 16, "For so loved."), QString("2@0+3 1@4+2 3@7+5"));
+            QCOMPARE(places(43, 3, 36, QStringLiteral("Original study text 3:36 with enough ordinary words to wrap across a reading line.")),
+                     QString("3@0+8 1@9+15 4@25+4 2@30+15 5@46+13 7@60+21"));
+            // One English word for two words: each is the gloss of its own word, by its place.
+            QCOMPARE(places(1, 1, 2, QStringLiteral("\u201cThe day\u2019s light was light.\u201d")), QString("2@1+15 1@17+3 3@21+5"));
+            // A closing quotation mark is the same character as an apostrophe: it does not join two words.
+            QCOMPARE(places(1, 1, 2, QStringLiteral("The day\u2019s light\u2019was light")), QString("2@0+15 1@16+3 3@20+5"));
+            QCOMPARE(places(43, 3, 35, "loves"), QString("1@0+5"));
+            // A text that is not the glosses word for word has no places: more words, fewer
+            // words, different words, or a different case. A verse without words has none.
+            for (const QString other : {"For God so loved the world.", "For so", "For so liked", "for so loved", "", "..."})
+                QVERIFY2(library.wordPlaces(43, 3, 16, other).isEmpty(), qPrintable(other));
+            QVERIFY(library.wordPlaces(1, 1, 2, QStringLiteral("The days light was light")).isEmpty());
+            QVERIFY(library.wordPlaces(43, 3, 17, "For so loved").isEmpty());
+        }
         // The verses with a word, in Bible order; counted in the lexicon's entry.
         const auto verses = library.wordVerses("G0025");
         QCOMPARE(verses.size(), 2); QCOMPARE(verses[0].toMap()["verse"].toInt(), 16); QCOMPARE(verses[1].toMap()["verse"].toInt(), 35); QCOMPARE(verses[0].toMap()["book"].toInt(), 43);

@@ -95,7 +95,10 @@ inline void commentary(Network &network, const QString &id = QStringLiteral("mat
     chapter("JHN", 3, "The fixture's John 3: a ruler by night.", {{1, {"On Nicodemus, from verse 1 to 15."}}, {16, {"On the love of God (see Rom 5:8)."}},
                                                                   {22, {"On John's witness, to the chapter's end."}}});
 }
-// The words: John 3:16's first three, and Genesis 1:1's first two.
+// The words: John 3:16's first three, and Genesis 1:1's first two. Two verses
+// have every word, so that their glosses are a text word for word: John 3:36
+// (the study fixture's text of it, with the marks a gloss can have) and
+// Genesis 1:2 ("The day’s light was light.": one English word for two words).
 inline void words(Network &network)
 {
     const QString base = "/api/d/" + StudyLibrary::wordsId() + '/';
@@ -112,14 +115,26 @@ inline void words(Network &network)
         {"books", QJsonArray{bookEntry("GEN", 1, 1, 1), bookEntry("JHN", 1, 3, 3)}}}));
     chapter("GEN", 1, {QJsonObject{{"verse", 1}, {"words", QJsonArray{
         word(1, 1, "hebrew", QStringLiteral("בְּרֵאשִׁ֖ית"), "bə·rê·šîṯ", "Prep-b | N-fs", "Preposition-b | Noun - feminine singular", "H7225", "In the beginning"),
-        word(2, 3, "hebrew", QStringLiteral("בָּרָ֣א"), "bā·rā", "V-Qal-Perf-3ms", "Verb - Qal - Perfect - third person masculine singular", "H1254", "created")}}}});
+        word(2, 3, "hebrew", QStringLiteral("בָּרָ֣א"), "bā·rā", "V-Qal-Perf-3ms", "Verb - Qal - Perfect - third person masculine singular", "H1254", "created")}}},
+        QJsonObject{{"verse", 2}, {"words", QJsonArray{
+        word(1, 2, "hebrew", QStringLiteral("הָיָה"), "hā·yāh", "V-Qal-Perf-3ms", "Verb - Qal - Perfect - third person masculine singular", "H1961", "was"),
+        word(2, 1, "hebrew", QStringLiteral("הָאוֹר"), "hā·'ō·wr", "Art | N-cs", "Article | Noun - common singular", "H0216", QStringLiteral("The day\u2019s light")),
+        word(3, 3, "hebrew", QStringLiteral("אוֹר"), "'ō·wr", "N-cs", "Noun - common singular", "H0216", "light")}}}});
     chapter("JHN", 3, {QJsonObject{{"verse", 16}, {"words", QJsonArray{
         word(1, 4, "greek", QStringLiteral("Οὕτως"), QStringLiteral("Houtōs"), "Adv", "Adverb", "G3779", "so"),
         word(2, 1, "greek", QStringLiteral("γὰρ"), "gar", "Conj", "Conjunction", "G1063", "For"),
         word(3, 5, "greek", QStringLiteral("ἠγάπησεν"), QStringLiteral("ēgapēsen"), "V-AIA-3S", "Verb - Aorist Indicative Active - 3rd Person Singular", "G0025", "loved")}}},
         QJsonObject{{"verse", 35}, {"words", QJsonArray{
         word(1, 2, "greek", QStringLiteral("ἀγαπᾷ"), "agapa", "V-PIA-3S", "Verb - Present Indicative Active - 3rd Person Singular", "G0025", "loves"),
-        word(2, 1, "greek", QStringLiteral("ὁ"), "ho", "Art-NMS", "Article - Nominative Masculine Singular", "G3588", QString())}}}});
+        word(2, 1, "greek", QStringLiteral("ὁ"), "ho", "Art-NMS", "Article - Nominative Masculine Singular", "G3588", QString())}}},
+        QJsonObject{{"verse", 36}, {"words", QJsonArray{
+        word(1, 2, "greek", QStringLiteral("λόγος"), "logos", "N-NMS", "Noun - Nominative Masculine Singular", "G3056", "study text 3:36"),
+        word(2, 4, "greek", QStringLiteral("ἱκανός"), "hikanos", "Adj-NMS", "Adjective - Nominative Masculine Singular", "G2425", "enough ordinary"),
+        word(3, 1, "greek", QStringLiteral("ἀρχή"), QStringLiteral("archē"), "N-NFS", "Noun - Nominative Feminine Singular", "G0746", "Original"),
+        word(4, 3, "greek", QStringLiteral("σύν"), "syn", "Prep", "Preposition", "G4862", "{with}"),
+        word(5, 5, "greek", QStringLiteral("ῥῆμα"), QStringLiteral("rhēma"), "N-ANP", "Noun - Accusative Neuter Plural", "G4487", "[words] to wrap"),
+        word(6, 6, "greek", QStringLiteral("δέ"), "de", "Conj", "Conjunction", "G1161", ". . ."),
+        word(7, 7, "greek", QStringLiteral("γραμμή"), QStringLiteral("grammē"), "N-AFS", "Noun - Accusative Feminine Singular", "", "across a reading line")}}}});
 }
 inline StudyLibrary::Dependencies dependencies(Network &network, const QString &directory)
 {

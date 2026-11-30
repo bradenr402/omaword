@@ -5847,15 +5847,15 @@ ApplicationWindow {
         if (!rows.length) { rejected("No words for " + reference + ": the Berean Standard Bible numbers its verses otherwise, or lacks it"); return }
         wordRows = rows
         wordStudy = null
-        // Selecting characters, it begins at the word the cursor is in, where the BSB has that word for one.
+        // In character selection, the peek opens at the word that the cursor
+        // is on. Only the Berean Standard Bible's text has a place for each
+        // word (wordPlaces): in all other text it opens at the first word.
         let at = 0
         if (charMode && charCursor) {
-            // (Words: runs without spaces or punctuation; QML's regular expressions know no Unicode classes.)
-            const breaks = "\\s.,;:!?()\\[\\]\"\u201c\u201d\u2018\u2014\u2013-"
-            const text = verseText(verse), offset = charCursor.offset
-            const before = text.slice(0, offset + 1).match(new RegExp("[^" + breaks + "]+$")), after = text.slice(offset + 1).match(new RegExp("^[^" + breaks + "]+"))
-            const word = ((before ? before[0] : "") + (after ? after[0] : "")).toLowerCase()
-            const found = word.length ? rows.findIndex(function(row) { return (row.gloss || "").toLowerCase().split(new RegExp("[" + breaks + "]+")).includes(word) }) : -1
+            const offset = charCursor.offset
+            const place = Array.from(study.wordPlaces(bible.book, bible.chapter, verse, verseText(verse)))
+                .find(function(word) { return offset >= word.start && offset < word.start + word.length })
+            const found = place ? rows.findIndex(function(row) { return row.position === place.position }) : -1
             if (found >= 0) at = found
         }
         showWordRows(reference, at)

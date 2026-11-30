@@ -581,8 +581,12 @@ user's real data for development or tests.
   so the page keys scroll its text, and one scrolled out of sight gives way to
   the entry at the top.
   The word peek is `PeekCard` kinds "words" and "wordVerses"; character
-  selection survives it (`onReaderBaseChanged`), and begins it at the word the
-  cursor is in where the BSB has that word for one.
+  selection survives it (`onReaderBaseChanged`), and opens it at the word that
+  the cursor is on. `wordPlaces` gives that word: the glosses, in the BSB's
+  order, are the BSB's text of the verse word for word, so each word of the
+  text belongs to one original word. A text that is not the glosses word for
+  word (another version, another revision) has no places, and the peek opens
+  at the first word. Nothing is matched by likeness.
 
 ## Desktop integration traps
 

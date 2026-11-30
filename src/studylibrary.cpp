@@ -332,6 +332,58 @@ QVariantList StudyLibrary::words(int book, int chapter, int verse) const
     return rows;
 }
 
+// The words of a text, for wordPlaces: runs of letters and digits. Each
+// {start, length}. An apostrophe is not part of a word: a closing quotation
+// mark is the same character, and a text can have one between two words.
+static QList<QPair<int, int>> textWords(QStringView text)
+{
+    QList<QPair<int, int>> found;
+    for (qsizetype at = 0; at < text.size(); ++at) {
+        if (!text.at(at).isLetterOrNumber()) continue;
+        qsizetype end = at + 1;
+        while (end < text.size() && text.at(end).isLetterOrNumber()) ++end;
+        found.append({int(at), int(end - at)});
+        at = end;
+    }
+    return found;
+}
+
+QVariantList StudyLibrary::wordPlaces(int book, int chapter, int verse, const QString &text) const
+{
+    if (!wordsInstalled() || text.isEmpty()) return {};
+    const QString name = connection(wordsId());
+    if (name.isEmpty()) return {};
+    QSqlQuery query(QSqlDatabase::database(name, false));
+    query.prepare(QStringLiteral("SELECT position,gloss FROM words WHERE book=? AND chapter=? AND verse=? ORDER BY place,position"));
+    query.addBindValue(book); query.addBindValue(chapter); query.addBindValue(verse);
+    if (!query.exec()) return {};
+    // Each word of the glosses in the Berean Standard Bible's order, and the
+    // position of the word that it is the gloss of.
+    QStringList glossed;
+    QList<int> owners;
+    while (query.next()) {
+        const QString gloss = query.value(1).toString();
+        for (const auto &[start, length] : textWords(gloss)) {
+            glossed.append(gloss.mid(start, length));
+            owners.append(query.value(0).toInt());
+        }
+    }
+    const auto found = textWords(text);
+    if (found.isEmpty() || found.size() != glossed.size()) return {};
+    for (int i = 0; i < found.size(); ++i)
+        if (QStringView(text).mid(found[i].first, found[i].second) != glossed[i]) return {};
+    // One place for each word: from the first word of its gloss to the last.
+    QVariantList places;
+    for (int i = 0; i < found.size();) {
+        int last = i;
+        while (last + 1 < found.size() && owners[last + 1] == owners[i]) ++last;
+        places.append(QVariantMap{{"position", owners[i]}, {"start", found[i].first},
+                                  {"length", found[last].first + found[last].second - found[i].first}});
+        i = last + 1;
+    }
+    return places;
+}
+
 QVariantList StudyLibrary::wordVerses(const QString &strongs, int limit) const
 {
     if (!wordsInstalled() || strongs.isEmpty()) return {};

@@ -91,6 +91,14 @@ public:
     // parsing, parsingFull, strongs, gloss (the BSB's words for it), and
     // from the lexicon lemma, lemmaTransliteration, meaning, definition}.
     Q_INVOKABLE QVariantList words(int book, int chapter, int verse) const;
+    // Where a verse's words are in the Berean Standard Bible's text of that
+    // verse. The glosses, in that Bible's order, are its text word for word,
+    // so each word of the text belongs to one of them. For each word that
+    // has a gloss, in the order of the text: {position (as words() has it),
+    // start, length (its gloss in `text`)}. Empty where `text` is not the
+    // glosses word for word (another version, or another revision): nothing
+    // is matched by likeness.
+    Q_INVOKABLE QVariantList wordPlaces(int book, int chapter, int verse, const QString &text) const;
     // Every verse with a word (by its Strong's number), in Bible order:
     // {book, chapter, verse, count}; at most `limit` of them (0: all).
     Q_INVOKABLE QVariantList wordVerses(const QString &strongs, int limit = 0) const;
