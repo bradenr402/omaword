@@ -757,6 +757,26 @@ private slots:
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, body->mapToScene(QPointF(60, rect.toRectF().y() + 6)).toPoint());
             QTRY_COMPARE(bible->cursorVerse(), 2); QCOMPARE(bible->versionId(), QString("study"));
         }
+        // A mouse selection's bar keeps to the text it acts on, left of the
+        // version beside; it is over the columns, whose text would show through it.
+        {
+            bible->selectVerses(20, 20); call("mouseSelected");
+            auto bar = item("selectionBar"); QTRY_VERIFY(bar && bar->isVisible());
+            const double edge = column->mapToScene(QPointF()).x();
+            const auto at = [&] { return bar->mapRectToScene(bar->boundingRect()); };
+            QVERIFY2(at().width() < edge, "the bar has no room in this window: the test needs a wider one");
+            QVERIFY2(at().right() <= edge + 0.5, qPrintable(QString("the bar ends at %1, the column begins at %2").arg(at().right()).arg(edge)));
+            const auto stack = item("readerSurface")->childItems();
+            QVERIFY(stack.indexOf(item("selectionBarViewport")) > stack.indexOf(column));
+            // Above the selection's first line, and there still as the text scrolls.
+            QVERIFY(object("verseBody20"));
+            const auto above = [&] { return verseScenePoint(20).y() - at().bottom(); };
+            QTRY_COMPARE(above(), bar->property("gap").toDouble());
+            reading->setProperty("contentY", reading->property("contentY").toDouble() + 30);
+            QTRY_COMPARE(above(), bar->property("gap").toDouble());
+            reading->setProperty("contentY", 0);
+            key(Qt::Key_Escape); QTRY_VERIFY(!bar->isVisible());
+        }
         // A second column, while there is room; the card says which are beside,
         // and starts on one that is not.
         choose("brief");

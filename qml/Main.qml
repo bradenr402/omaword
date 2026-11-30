@@ -8232,35 +8232,6 @@ ApplicationWindow {
                             app.openPassageMenuAt(p.x, p.y)
                         }
                     }
-                    // The mouse selection's bar, scrolling with the text above
-                    // the selection's first line (below it at the top).
-                    // Its actions are buttons the bar's full height, edge to edge.
-                    Rectangle {
-                        id: selectionBar
-                        objectName: "selectionBar"
-                        visible: app.selectionBarShown
-                        readonly property real gap: 6 * app.readerScale
-                        width: selectionBarHints.implicitWidth + 2 * border.width
-                        height: selectionBarHints.implicitHeight + 2 * border.width
-                        x: Math.max(0, Math.min(reading.width - width, app.selectionBarX))
-                        y: app.selectionBarY - height - gap < reading.contentY + app.topSafety ? app.selectionBarY + app.readerLineHeight + gap : app.selectionBarY - height - gap
-                        z: 5
-                        color: desktop.background
-                        border.color: desktop.border
-                        border.width: 1
-                        radius: Math.min(desktop.cornerRadius, width / 2, height / 2)
-                        HintRow {
-                            id: selectionBarHints
-                            objectName: "selectionBarHints"
-                            x: parent.border.width; y: parent.border.width
-                            theme: desktop
-                            // Only while shown: hidden, it would remake its buttons on every verse step.
-                            parts: app.selectionBarShown ? app.selectionBarParts() : []
-                            pixelSize: 12 * app.scale
-                            partHeight: 30 * app.scale
-                            partPadding: 10 * app.scale
-                        }
-                    }
                     Column {
                         id: readerColumn
                         objectName: "readerColumn"
@@ -8507,6 +8478,42 @@ ApplicationWindow {
                         textX: app.columnGutter / 2
                         textWidth: app.columnTextWidth
                         line: app.readingLine
+                    }
+                }
+                // The mouse selection's bar, scrolling with the text above the
+                // selection's first line (below it at the top). Its actions are
+                // buttons the bar's full height, edge to edge. Over the versions
+                // beside, which are over the reader: a column's text would show
+                // through a bar in the reader's own content.
+                Item {
+                    objectName: "selectionBarViewport"
+                    anchors.fill: reading
+                    clip: true
+                    Rectangle {
+                        id: selectionBar
+                        objectName: "selectionBar"
+                        visible: app.selectionBarShown
+                        readonly property real gap: 6 * app.readerScale
+                        width: selectionBarHints.implicitWidth + 2 * border.width
+                        height: selectionBarHints.implicitHeight + 2 * border.width
+                        // Within the text it acts on, where it fits: left of the versions beside.
+                        x: Math.max(0, Math.min((app.columnsActive ? app.columnsX + app.verseGutter + app.columnTextWidth + app.columnGutter / 2 : reading.width) - width, app.selectionBarX))
+                        y: (app.selectionBarY - height - gap < reading.contentY + app.topSafety ? app.selectionBarY + app.readerLineHeight + gap : app.selectionBarY - height - gap) - reading.contentY
+                        color: desktop.background
+                        border.color: desktop.border
+                        border.width: 1
+                        radius: Math.min(desktop.cornerRadius, width / 2, height / 2)
+                        HintRow {
+                            id: selectionBarHints
+                            objectName: "selectionBarHints"
+                            x: parent.border.width; y: parent.border.width
+                            theme: desktop
+                            // Only while shown: hidden, it would remake its buttons on every verse step.
+                            parts: app.selectionBarShown ? app.selectionBarParts() : []
+                            pixelSize: 12 * app.scale
+                            partHeight: 30 * app.scale
+                            partPadding: 10 * app.scale
+                        }
                     }
                 }
                 ChapterOutline {
