@@ -684,10 +684,21 @@ private slots:
         catalog->finish(QUrl::fromLocalFile(syntheticSource));
         QVERIFY(bible->busy());
         QVERIFY(!prop("toast","text").toString().contains("Installed"));
+        // Downloaded, it is read into the library with Add version left open and nothing over
+        // the window: its card's bar goes on, saying so.
+        QVERIFY(prop("importGuide","visible").toBool()); QVERIFY(!prop("busyPopup","visible").toBool());
+        QVERIFY(item("catalogProgress:engnet")->isVisible());
+        QVERIFY(prop("catalogStatus:engnet","text").toString().startsWith(QStringLiteral("Installing\u2026")));
+        QVERIFY(!item("catalogInstall:engnet")->isEnabled());
         QTRY_VERIFY_WITH_TIMEOUT(!bible->busy(),120000);
         QVERIFY2(bible->ready(),qPrintable(bible->error()));
         QCOMPARE(bible->versionId(),QString("engnet"));
         QCOMPARE(prop("toast","text").toString(),QString("Installed NET"));
+        // The version is read behind Add version, which stays, its card kept and marked.
+        QVERIFY(prop("importGuide","opened").toBool()); QVERIFY(!prop("busyPopup","visible").toBool());
+        QTRY_VERIFY(item("readerSurface")->isVisible());
+        QVERIFY(item("catalogRow:engnet")); QVERIFY(item("catalogInstalled:engnet")->isVisible());
+        QVERIFY(!item("catalogProgress:engnet")->isVisible()); QVERIFY(item("catalogSearch")->hasActiveFocus());
         const auto commitCount = commits.count();
         catalog->finish(QUrl::fromLocalFile(syntheticSource));
         QVERIFY(!bible->busy()); QCOMPARE(commits.count(),commitCount);
@@ -697,6 +708,18 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!bible->busy(),120000);
         QCOMPARE(bible->versions().size(),1);
         QCOMPARE(prop("toast","text").toString(),QString("Reimported NET"));
+        QVERIFY(prop("importGuide","opened").toBool()); QVERIFY(item("catalogInstalled:engnet")->isVisible());
+        // Closed and opened again, Add version offers only what is not installed.
+        key(Qt::Key_Escape); QTRY_VERIFY(!prop("importGuide","visible").toBool());
+        QTRY_VERIFY(item("readerSurface")->hasActiveFocus());
+        // With it closed, a version downloading comes in behind the reading: nothing covers the text.
+        QVERIFY(QMetaObject::invokeMethod(window,"installVersion",Q_ARG(QVariant,"engnet")));
+        catalog->finish(QUrl::fromLocalFile(syntheticSource));
+        QVERIFY(bible->busy()); QVERIFY(!prop("busyPopup","visible").toBool()); QVERIFY(item("readerSurface")->isVisible());
+        QTRY_VERIFY_WITH_TIMEOUT(!bible->busy(),120000);
+        QCOMPARE(prop("toast","text").toString(),QString("Reimported NET")); QVERIFY(!prop("importGuide","visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(window,"runCommand",Q_ARG(QVariant,"import"))); QTRY_VERIFY(prop("importGuide","opened").toBool());
+        QTRY_VERIFY(!item("catalogRow:engnet"));
         QVERIFY(QMetaObject::invokeMethod(window,"installVersion",Q_ARG(QVariant,"engojb")));
         const auto requestsBeforeClose = downloads.count();
         QVERIFY(window->close());

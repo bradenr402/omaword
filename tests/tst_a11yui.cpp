@@ -1128,7 +1128,7 @@ private slots:
     }
     void reimportFromVersionsByKeyAndButton() {
         const QString id = bible->versionId();
-        catalog->entries = {QVariantMap{{"id", id}, {"name", "Access fixture"}, {"abbreviation", "OAF"}, {"copyright", "Original"}, {"detailsUrl", "https://example.invalid"}, {"description", "A fixture edition."}, {"year", "2026"}, {"license", "Public domain"}, {"size", 1500000}, {"features", QVariantList{}}, {"sha256", "revision-2"}}};
+        catalog->entries = {QVariantMap{{"id", id}, {"name", "Access fixture"}, {"abbreviation", "OAF"}, {"language", "eng"}, {"languageEnglishName", "English"}, {"copyright", "Original"}, {"detailsUrl", "https://example.invalid"}, {"description", "A fixture edition."}, {"year", "2026"}, {"license", "Public domain"}, {"size", 1500000}, {"features", QVariantList{}}, {"sha256", "revision-2"}}};
         emit catalog->changed();
         // Keyboard: ctrl shift I re-imports the highlighted row; the hint names the key.
         run("switchVersion"); QTRY_VERIFY(opened("versionDialog"));

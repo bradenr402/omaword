@@ -229,7 +229,7 @@ private slots:
     // Re-import is offered only while AO's catalog lists another revision of
     // the installed text: re-importing it settles the offer.
     void reimportFromCatalog() {
-        catalog->entries = {QVariantMap{{"id","study"},{"name","Study fixture"},{"abbreviation","SF"},{"url","https://example.invalid/study.zip"},
+        catalog->entries = {QVariantMap{{"id","study"},{"name","Study fixture"},{"abbreviation","SF"},{"language","eng"},{"languageEnglishName","English"},{"url","https://example.invalid/study.zip"},
             {"detailsUrl","https://example.invalid"},{"copyright",""},{"description","A fixture edition."},{"year","2026"},
             {"license","Public domain"},{"size",1500000},{"features",QVariantList{}},{"sha256","revision-2"}}};
         emit catalog->changed();
@@ -245,6 +245,9 @@ private slots:
         QCOMPARE(bible->textSchema(), 7);
         QTRY_COMPARE(object("toast")->property("text").toString(), "Reimported " + bible->versionAbbreviation());
         QCOMPARE(bible->versions().first().toMap()["revision"].toString(), QString("revision-2"));
+        // Add version stays open, the version's card marked; esc closes it.
+        QVERIFY(object("importGuide")->property("opened").toBool()); QTRY_VERIFY(item("catalogInstalled:study") && item("catalogInstalled:study")->isVisible());
+        key(Qt::Key_Escape); QTRY_VERIFY(!object("importGuide")->property("visible").toBool());
         QVERIFY(bible->navigate("John 3:16")); bible->selectVerses(16, 16); QCOMPARE(bible->noteText(), QString("Kept note"));
         key(Qt::Key_V, Qt::ControlModifier); QTRY_VERIFY(object("versionDialog")->property("opened").toBool());
         QTRY_VERIFY(item("versionEntry0"));

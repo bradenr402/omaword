@@ -160,9 +160,10 @@ ApplicationWindow {
         bible.clearError()
         bible.importAo(file, downloadId)
         if (bible.busy) {
+            // Add version stays open, as Commentaries and words does: the
+            // version's row shows the import, then that it is installed.
             pendingDownload = ""
             downloadId = ""
-            importGuide.close()
         } else {
             importingCatalogId = ""
             replacingCatalogVersion = false
@@ -11761,6 +11762,8 @@ ApplicationWindow {
         property int catalogIndex: 0
         // Where the catalog comes from, what installs, and Refresh: shown for the asking.
         property bool aboutShown: false
+        // The versions installed since it opened: they stay in its list, marked so.
+        property var kept: []
         readonly property var catalogEntry: catalogResults.model[catalogIndex] || null
         function moveCatalog(delta) {
             if (!catalogResults.count) { sounds.play("boundary"); return }
@@ -11805,7 +11808,7 @@ ApplicationWindow {
         readonly property real uiScale: Math.min(app.scale, Math.max(1, (app.height - 48) / 360))
         height: Math.min(650 * app.scale, app.height - 48)
         // Focus at once, while the modal is still fading in.
-        onVisibleChanged: if (visible) { catalogSearch.text = ""; catalogIndex = 0; aboutShown = false; catalogSearch.forceActiveFocus() }
+        onVisibleChanged: if (visible) { catalogSearch.text = ""; catalogIndex = 0; aboutShown = false; kept = []; catalogSearch.forceActiveFocus() }
         onClosed: {
             // Closing ends an attempt, alert and all; a download still running
             // goes on, its outcome shown when the guide opens again.
@@ -11894,16 +11897,19 @@ ApplicationWindow {
                         spacing: 12 * importGuide.uiScale
                         reuseItems: true
                         // Versions already installed are not offered (Versions re-imports
-                        // them), save one downloading again, which shows its progress.
+                        // them), save one downloading again, which shows its progress,
+                        // and those installed since the guide opened.
                         // The versions to begin with come first, under their own heading;
                         // where none is left to offer, the list has no headings.
                         model: {
                             const query = catalogSearch.text.trim().toLowerCase()
                             const installed = Array.from(bible.versions).map(function(version) { return version.id })
                             const offered = Array.from(catalog.entries).filter(function(entry) {
-                                 return (!installed.includes(entry.id) || entry.id === app.downloadId)
-                                    && (!catalogLanguage.currentValue || entry.language === catalogLanguage.currentValue)
-                                    && (!catalogCoverage.currentValue || (catalogCoverage.currentValue === "apocrypha" ? entry.numberOfApocryphalBooks > 0 : entry.coverage === catalogCoverage.currentValue))
+                                // (One it is at work on, or has installed, shows whatever the language and coverage chosen.)
+                                const own = entry.id === app.downloadId || entry.id === app.importingCatalogId || importGuide.kept.includes(entry.id)
+                                return (own || (!installed.includes(entry.id)
+                                        && (!catalogLanguage.currentValue || entry.language === catalogLanguage.currentValue)
+                                        && (!catalogCoverage.currentValue || (catalogCoverage.currentValue === "apocrypha" ? entry.numberOfApocryphalBooks > 0 : entry.coverage === catalogCoverage.currentValue))))
                                     && (!query || (entry.name + " " + entry.englishName + " " + entry.id + " " + entry.abbreviation).toLowerCase().includes(query))
                             })
                             const suggested = offered.filter(function(entry) { return entry.suggested > 0 })
@@ -11956,6 +11962,9 @@ ApplicationWindow {
                             width: parent.width - 2 * catalogRow.padding
                             spacing: 6 * importGuide.uiScale
                             readonly property bool downloading: catalog.busy && app.downloadId === catalogRow.modelData.id
+                            // Downloaded, it is read into the library: the same bar goes on.
+                            readonly property bool importing: bible.busy && app.importingCatalogId === catalogRow.modelData.id
+                            readonly property real progress: Math.max(0, Math.min(1, importing ? bible.importProgress : catalog.progress))
                             Label { text: catalogRow.modelData.abbreviation + " · " + catalogRow.modelData.name; textFormat: Text.PlainText; color: desktop.foreground; font.pixelSize: 14 * importGuide.uiScale; wrapMode: Text.Wrap; Layout.fillWidth: true }
                             // What it is, when, how big, under what terms, and what it carries.
                             Label { objectName: "catalogDescription:" + catalogRow.modelData.id; text: catalogRow.modelData.blurb || catalogRow.modelData.description; textFormat: Text.PlainText; color: desktop.foreground; font.pixelSize: 13 * importGuide.uiScale; wrapMode: Text.Wrap; Layout.fillWidth: true }
@@ -11964,9 +11973,14 @@ ApplicationWindow {
                                 text: catalogRow.modelData.compatibilityReason || (catalogRow.modelData.languageEnglishName || catalogRow.modelData.language)
                                 textFormat: Text.PlainText; color: desktop.muted; font.pixelSize: 12 * app.scale; wrapMode: Text.Wrap; Layout.fillWidth: true
                             }
-                            // The download's progress, in its own card.
-                            ProgressBar { objectName: "catalogProgress:" + catalogRow.modelData.id; visible: catalogRowContent.downloading; Layout.fillWidth: true; from: 0; to: 1; value: Math.max(0, Math.min(1, catalog.progress)); indeterminate: catalog.progress <= 0 }
-                            Label { objectName: "catalogStatus:" + catalogRow.modelData.id; visible: catalogRowContent.downloading; text: "Downloading… " + (catalog.progress > 0 ? Math.round(catalog.progress * 100) + "%" : ""); color: desktop.foreground; font.pixelSize: 12 * app.scale; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                            // The download's progress, then the import's, in its own card.
+                            ProgressBar { objectName: "catalogProgress:" + catalogRow.modelData.id; visible: catalogRowContent.downloading || catalogRowContent.importing; Layout.fillWidth: true; from: 0; to: 1; value: catalogRowContent.progress; indeterminate: catalogRowContent.progress <= 0 }
+                            Label {
+                                objectName: "catalogStatus:" + catalogRow.modelData.id
+                                visible: catalogRowContent.downloading || catalogRowContent.importing
+                                text: (catalogRowContent.importing ? "Installing… " : "Downloading… ") + (catalogRowContent.progress > 0 ? Math.round(catalogRowContent.progress * 100) + "%" : "")
+                                color: desktop.foreground; font.pixelSize: 12 * app.scale; Layout.fillWidth: true; wrapMode: Text.Wrap
+                            }
                             RowLayout {
                                 Layout.fillWidth: true
                                 Label { objectName: "catalogInstalled:" + catalogRow.modelData.id; visible: app.installedVersion(catalogRow.modelData.id); text: "Installed"; color: desktop.accent; font.pixelSize: 12 * app.scale }
@@ -12365,7 +12379,11 @@ ApplicationWindow {
         padding: 28
         modal: true
         closePolicy: Popup.NoAutoClose
-        visible: bible.busy
+        // A version installing from the catalog covers nothing: Add version's
+        // row shows it, and with that closed the version read stays readable
+        // until the new one takes its place. (With neither, as on a first
+        // run, this is all there is to see.)
+        visible: bible.busy && !(app.importingCatalogId.length > 0 && (importGuide.visible || bible.ready))
         background: Rectangle { radius: Math.min(desktop.cornerRadius, width / 2, height / 2); color: desktop.background; border.color: desktop.border }
         Overlay.modal: Rectangle { color: app.tint(desktop.background, 0.78) }
         contentItem: ColumnLayout {
@@ -12613,8 +12631,10 @@ ApplicationWindow {
         }
         function onBusyChanged() {
             if (!bible.busy) {
-                if (app.importingCatalogId.length && bible.ready && !bible.error.length && bible.versionId === app.importingCatalogId)
+                if (app.importingCatalogId.length && bible.ready && !bible.error.length && bible.versionId === app.importingCatalogId) {
                     app.notify((app.replacingCatalogVersion ? "Reimported " : "Installed ") + bible.versionAbbreviation, true)
+                    if (importGuide.visible) importGuide.kept = importGuide.kept.concat([app.importingCatalogId])
+                }
                 app.importingCatalogId = ""
                 Qt.callLater(app.forgetAttempt)
                 Qt.callLater(app.showFocusedError)
