@@ -11,13 +11,14 @@ _omaword_subcommands()
         desk | ribbon) echo "show" ;;
         translations | versions) echo "list show install remove import" ;;
         catalog) echo "list show refresh" ;;
+        skill) echo "show install remove" ;;
     esac
 }
 
 _omaword()
 {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[COMP_CWORD-1]}
-    local commands="open lookup read quote refs search link books marks tags desk history ribbon versions catalog completion help"
+    local commands="open lookup read quote refs search link books marks tags desk history ribbon versions catalog completion skill help"
     case $prev in
         -t | --translation)
             COMPREPLY=($(compgen -W "$(omaword versions --names 2>/dev/null)" -- "$cur"))
@@ -33,6 +34,10 @@ _omaword()
         --import | -o | --output)
             compopt -o filenames 2>/dev/null
             COMPREPLY=($(compgen -f -- "$cur"))
+            return ;;
+        --dir)
+            compopt -o filenames 2>/dev/null
+            COMPREPLY=($(compgen -d -- "$cur"))
             return ;;
     esac
     if ((COMP_CWORD == 1)); then
@@ -70,6 +75,8 @@ _omaword()
         "translations show" | "versions show") options="--json --help" words=$(omaword versions --names 2>/dev/null) ;;
         "translations remove" | "versions remove") options="--delete-marks --help" words=$(omaword versions --names 2>/dev/null) ;;
         completion) ((COMP_CWORD == 2)) && words="bash zsh fish" ;;
+        "skill show") options="--help" ;;
+        "skill install" | "skill remove") options="--dir --help" ;;
         help) ((COMP_CWORD == 2)) && words="$commands"
               ((COMP_CWORD == 3)) && words=$(_omaword_subcommands "${COMP_WORDS[2]}") ;;
     esac

@@ -140,6 +140,17 @@ omaword \- a quiet, offline Bible reader for Omarchy
 .B omaword completion
 .BR bash | zsh | fish
 .br
+.B omaword skill
+.RB [ show ]
+.br
+.B omaword skill install
+.RB [ \-\-dir
+.IR directory ]...
+.br
+.B omaword skill remove
+.RB [ \-\-dir
+.IR directory ]...
+.br
 .B omaword help
 .RI [ command ]
 .SH DESCRIPTION
@@ -407,6 +418,28 @@ Prints the completion script for
 .BR zsh ,
 or
 .BR fish .
+.TP
+.B skill \fR[\fPshow\fR]\fP
+Prints the agent skill: a Markdown page that tells a coding agent (Claude
+Code, OpenCode, and others that read skills) how to read, quote, and search
+with this command line, and how to read your marks.
+.TP
+.B skill install
+Writes the skill where your agents look for skills:
+.IR ~/.agents/skills/omaword/SKILL.md ,
+and Claude Code's
+.I ~/.claude/skills/omaword/SKILL.md
+when
+.I ~/.claude
+is there. Run again after an update, it replaces the page it wrote; it never
+writes over a skill that is not its own.
+.BI \-\-dir " directory"
+writes it in another skills directory instead, and may be repeated.
+.TP
+.B skill remove
+Removes the page
+.B skill install
+wrote, and its directory when nothing else is in it.
 .SH OPTIONS
 .TP
 .BR \-t ", " \-\-translation " \fIname\fP"
@@ -445,6 +478,11 @@ Versions, marks, the Desk, History, and the ribbon.
 .TP
 .I ~/.cache/omaword/search-index.sqlite
 The search index, rebuilt whenever it is missing.
+.TP
+.IR ~/.agents/skills/omaword/ ", " ~/.claude/skills/omaword/
+The agent skill, once
+.B omaword skill install
+has written it.
 .SH EXIT STATUS
 0 on success; 1 when it fails (an unknown passage or version, no match,
 nothing installed); 2 for a usage error.

@@ -3,6 +3,9 @@
 #include "brand.h"
 #include "commandline.h"
 #include <QtTest/QTest>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -693,6 +696,63 @@ private slots:
         QVERIFY(run({"completion", "bash"}).out.contains("${cur:+ translations import}"));
         QVERIFY(run({"completion", "zsh"}).out.contains("commands+=('translations:"));
         QVERIFY(run({"completion", "fish"}).out.contains("-a translations"));
+    }
+    // The agent skill: printed, written where agents read skills, written
+    // again by a later build, and removed; never over a skill not its own.
+    void agentSkill() {
+        const QString page = run({"skill", "show"}).out;
+        QVERIFY(page.startsWith("---\nname: omaword\ndescription: "));
+        QCOMPARE(run({"skill"}).out, page);
+        QVERIFY(CommandLine::headless({"skill", "install"}));
+        // Every command the page shows exists, with the options it shows.
+        int shown = 0;
+        for (const auto &line : page.split('\n')) {
+            if (!line.startsWith("omaword ")) continue;
+            const QStringList words = line.section('#', 0, 0).split(' ', Qt::SkipEmptyParts);
+            QVERIFY2(words.size() > 1, qPrintable(line));
+            auto help = run({"help", words[1], words.value(2)});
+            if (help.status) help = run({"help", words[1]});
+            QVERIFY2(help.status == 0, qPrintable(line));
+            for (const auto &word : words) if (word.startsWith("--")) QVERIFY2(help.out.contains(word), qPrintable(line));
+            ++shown;
+        }
+        QVERIFY(shown > 15);
+        static const QRegularExpression named(QStringLiteral("`omaword ([a-z]+)( [a-z]+)?"));
+        for (auto match = named.globalMatch(page); match.hasNext();) {
+            const auto found = match.next();
+            QVERIFY2(run({"help", found.captured(1)}).status == 0, qPrintable(found.captured(0)));
+        }
+        // ~/.agents/skills always; Claude Code's only when its directory is there.
+        const QString home = QDir::homePath(), agents = home + "/.agents/skills/omaword/SKILL.md", claude = home + "/.claude/skills/omaword/SKILL.md";
+        const auto read = [](const QString &path) { QFile file(path); return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString(); };
+        auto installed = run({"skill", "install"});
+        QCOMPARE(installed.status, 0); QCOMPARE(installed.out, QString("Installed the skill in ~/.agents/skills/omaword.\n"));
+        QCOMPARE(read(agents), page); QVERIFY(!QFileInfo::exists(claude));
+        QVERIFY(QDir().mkpath(home + "/.claude"));
+        installed = run({"skill", "install"});
+        QCOMPARE(installed.out, QStringLiteral("The skill in ~/.agents/skills/omaword is this build\u2019s already.\nInstalled the skill in ~/.claude/skills/omaword.\n"));
+        QCOMPARE(read(claude), page);
+        // An older build's page is replaced; another skill's is not.
+        { QFile file(agents); QVERIFY(file.open(QIODevice::WriteOnly)); file.write("---\nname: omaword\ndescription: older\n---\n"); }
+        { QFile file(claude); QVERIFY(file.open(QIODevice::WriteOnly)); file.write("---\nname: another\n---\n"); }
+        installed = run({"skill", "install"});
+        QCOMPARE(installed.status, 1); QCOMPARE(installed.out, QString("Updated the skill in ~/.agents/skills/omaword.\n"));
+        QVERIFY2(installed.err.contains("~/.claude/skills/omaword holds a skill that is not this one"), qPrintable(installed.err));
+        QCOMPARE(read(agents), page); QCOMPARE(read(claude), QString("---\nname: another\n---\n"));
+        QVERIFY(QFile::remove(claude));
+        // --dir names other skills directories; one reached by two names is written once.
+        QTemporaryDir other;
+        QVERIFY(QFile::link(other.path(), other.path() + "-link"));
+        const auto removeLink = qScopeGuard([&] { QFile::remove(other.path() + "-link"); });
+        installed = run({"skill", "install", "--dir", other.path(), "--dir", other.path() + "-link"});
+        QCOMPARE(installed.status, 0); QCOMPARE(installed.out.count('\n'), 1); QCOMPARE(read(other.filePath("omaword/SKILL.md")), page);
+        QCOMPARE(run({"skill", "install", "extra"}).status, 2);
+        QCOMPARE(run({"skill", "remove", "--dir", other.path()}).status, 0); QVERIFY(!QFileInfo::exists(other.filePath("omaword")));
+        const auto removed = run({"skill", "remove"});
+        QCOMPARE(removed.status, 0); QCOMPARE(removed.out, QString("Removed the skill from ~/.agents/skills/omaword.\n"));
+        QVERIFY(!QFileInfo::exists(home + "/.agents/skills/omaword"));
+        QCOMPARE(run({"skill", "remove"}).status, 1);
+        QVERIFY(QDir(home + "/.claude").removeRecursively());
     }
     void requestsForTheRunningApp() {
         QVERIFY(!CommandLine::headless({})); QVERIFY(!CommandLine::headless({"jn316"})); QVERIFY(!CommandLine::headless({"open", "jn316"}));

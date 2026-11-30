@@ -127,6 +127,13 @@ if [[ -f $data_home/icons/hicolor/index.theme ]] && command -v gtk-update-icon-c
     gtk-update-icon-cache -f "$data_home/icons/hicolor"
 fi
 printf 'Installed %s to %s\n' "$BRAND_NAME" "${destinations[0]}"
+# An agent skill this command line wrote (skill install) becomes this build's.
+for skills in "$HOME/.agents/skills" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills"; do
+    page=$skills/$BRAND_ID/SKILL.md
+    if [[ -f $page ]] && ! "${destinations[0]}" skill show | cmp -s -- - "$page"; then
+        "${destinations[0]}" skill install --dir "$skills" || true
+    fi
+done
 on_path=$(command -v -- "$BRAND_ID" || true)
 if [[ -z $on_path ]]; then
     printf 'Add %s to PATH to run %s in a terminal; the launcher runs it by path.\n' "${destinations[0]%/*}" "$BRAND_ID"

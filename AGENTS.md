@@ -42,7 +42,8 @@ Notes for coding agents working on OmaWord, a keyboard-first Bible reader for Om
 
 - Commands are the `commands()` table in `src/commandline.cpp`; a group (`marks`) names the command its name alone runs. `tst_cli` checks that every help page fits 80 columns.
 - Nothing generates the man page or completions: a command change updates `assets/omaword.1` and all three scripts in `assets/completions/` by hand.
-- The command line only reads, except the library (`versions install`, `remove`, `import`): keep it so, or settle with the user how a running app would learn of the change (`ARCHITECTURE.md`).
+- The command line only reads the user's data, except the library (`versions install`, `remove`, `import`): keep it so, or settle with the user how a running app would learn of the change (`ARCHITECTURE.md`). `skill install` and `remove` write only the agent skill, outside the data.
+- The agent skill is `assets/skill/SKILL.md`, in the binary: a command or option a coding agent should know of goes there too (`tst_cli`'s `agentSkill` checks that what it shows exists).
 
 ## Keybindings
 

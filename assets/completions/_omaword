@@ -23,6 +23,7 @@ _omaword_subcommands() {
                                       'import:install a version from AO complete JSON') ;;
         catalog) reply=('list:list the versions AO Lab offers' "show:show a version in AO Lab's catalog"
                         "refresh:download AO Lab's current catalog") ;;
+        skill) reply=('show:print the agent skill' 'install:install the agent skill' 'remove:remove the agent skill') ;;
         *) reply=() ;;
     esac
 }
@@ -46,6 +47,7 @@ _omaword() {
         'versions:list, show, install, and remove versions'
         "catalog:browse AO Lab's catalog of versions"
         'completion:print a shell completion script'
+        'skill:print, install, and remove the agent skill'
         'help:show help for OmaWord or a command'
     )
     local -a translation
@@ -105,6 +107,8 @@ _omaword() {
         link) _arguments $translation '(- *)'{-h,--help}'[show help]' '*:passage:' ;;
         import) _arguments '(- *)'{-h,--help}'[show help]' ':file:_files' ;;
         completion) _arguments ':shell:(bash zsh fish)' ;;
+        'skill show') _arguments '(- *)'{-h,--help}'[show help]' ;;
+        'skill install'|'skill remove') _arguments '*--dir=[this skills directory instead]:directory:_files -/' '(- *)'{-h,--help}'[show help]' ;;
         help) if (( CURRENT == 2 )); then
                   _describe -t commands 'command' commands
               else

@@ -490,6 +490,13 @@ user's real data for development or tests.
   without a passage. Lookup uses a separate backend and opens into the last reader.
   Terminal output replaces C0/DEL/C1 controls except tabs/newlines; JSON preserves
   values with escapes (Qt alone leaves DEL/C1 raw).
+- The agent skill (`assets/skill/SKILL.md`, a core resource) is written by
+  `skill install` as `<skills>/<app ID>/SKILL.md` in `~/.agents/skills`, and in
+  Claude Code's (`CLAUDE_CONFIG_DIR`, else `~/.claude`) when that is there.
+  A page is its own while its front matter names the app's ID: it replaces only
+  those, and never writes through a linked skill directory. `bin/install`
+  writes an installed one again; a package update leaves it until the command
+  is run again, so the page points to `omaword help` for exact options.
 - Single-instance IPC is bounded and keyed by data directory. A process may stay
   windowless while owning the Wayland clipboard. `ExecutableWatch` detects an
   installed replacement: a process without windows quits, and one with windows

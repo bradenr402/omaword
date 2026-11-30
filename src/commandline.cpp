@@ -6,6 +6,7 @@
 
 #include <QCommandLineParser>
 #include <QDateTime>
+#include <QDir>
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
@@ -13,6 +14,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QSet>
 #include <QUrl>
 #include <QUrlQuery>
@@ -218,6 +220,25 @@ const QList<Command> &commands()
          "  omaword completion zsh > ~/.zfunc/_omaword\nFor fish:\n"
          "  omaword completion fish > ~/.config/fish/completions/omaword.fish",
          {helpOption}, {"omaword completion bash"}, true},
+        {"skill", "", "Print, install, and remove the agent skill",
+         "The skill is a page that tells a coding agent (Claude Code, OpenCode, and others that read skills) how to "
+         "read, quote, and search with this command line, and how to read your marks. Installed, your agents reach "
+         "for OmaWord when you ask them about a passage.", {}, {}, true, "show"},
+        {"skill show", "", "Print the agent skill",
+         "Prints the skill, a Markdown page (SKILL.md), as skill install writes it.",
+         {helpOption}, {"omaword skill show"}, true},
+        {"skill install", "[--dir <directory>]...", "Install the agent skill",
+         "Writes the skill where your agents look for skills: ~/.agents/skills/omaword/SKILL.md, and Claude Code's "
+         "~/.claude/skills/omaword/SKILL.md when ~/.claude is there. Run again after an update, it replaces the page "
+         "it wrote; it never writes over a skill that is not its own. The exit status is 1 when one fails.",
+         {{"    --dir <directory>", "Write it in this skills directory instead, as <directory>/omaword/SKILL.md. "
+                                    "Repeat it for more."}, helpOption},
+         {"omaword skill install", "omaword skill install --dir ~/.config/agent/skills"}, true},
+        {"skill remove", "[--dir <directory>]...", "Remove the agent skill",
+         "Removes the page skill install wrote, and its directory when nothing else is in it. The exit status is 1 "
+         "when there is none to remove.",
+         {{"    --dir <directory>", "Remove it from this skills directory instead. Repeat it for more."}, helpOption},
+         {"omaword skill remove"}, true},
         {"help", "[<command>]", "Show help for OmaWord or a command", "", {}, {"omaword help quote"}, true},
     };
     return list;
@@ -1497,6 +1518,92 @@ int completion(const QStringList &arguments, QTextStream &out, QTextStream &err)
     out.flush();
     return Success;
 }
+
+// The agent skill (assets/skill/SKILL.md, in the binary): the page a coding
+// agent reads to use this command line.
+QString skillPage()
+{
+    initCoreResources();
+    QFile file(QStringLiteral(":/skill/SKILL.md"));
+    return file.open(QIODevice::ReadOnly) ? branded(QString::fromUtf8(file.readAll())) : QString();
+}
+// A page this command wrote: one that names this skill, in any build's words.
+bool ownSkill(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) && file.read(256).startsWith("---\nname: " + Brand::appId().toUtf8() + '\n');
+}
+// The skills directories named with --dir, else the ones agents read: the
+// shared ~/.agents/skills, and Claude Code's when its directory is there (or
+// wherever one of ours already is, for remove).
+QStringList skillHomes(const QStringList &named, bool installed)
+{
+    QStringList homes;
+    for (const auto &name : named) homes << QDir::cleanPath(QFileInfo(name).absoluteFilePath());
+    if (!homes.isEmpty()) return homes;
+    const QString claude = qEnvironmentVariableIsSet("CLAUDE_CONFIG_DIR") ? QDir::cleanPath(qEnvironmentVariable("CLAUDE_CONFIG_DIR"))
+                                                                          : QDir::homePath() + QStringLiteral("/.claude");
+    homes << QDir::homePath() + QStringLiteral("/.agents/skills");
+    if (installed || QFileInfo(claude).isDir()) homes << claude + QStringLiteral("/skills");
+    return homes;
+}
+QString homeRelative(const QString &path)
+{
+    return path.startsWith(QDir::homePath() + '/') ? '~' + path.mid(QDir::homePath().size()) : path;
+}
+
+int skill(const QString &name, const QStringList &arguments, QTextStream &out, QTextStream &err)
+{
+    const QString command = "skill " + name;
+    const QCommandLineOption dir(QStringLiteral("dir"), {}, QStringLiteral("directory"));
+    Parser p(name == QStringLiteral("show") ? QList<QCommandLineOption>() : QList<QCommandLineOption>{dir});
+    if (!p.parse(arguments)) return usage(err, command, p.parser.errorText());
+    if (p.parser.isSet(p.help)) { printHelp(out, *find(command)); return Success; }
+    if (!p.parser.positionalArguments().isEmpty() || p.parser.isSet(p.translation))
+        return usage(err, command, name == QStringLiteral("show") ? QStringLiteral("takes no arguments.")
+                                                                  : QStringLiteral("takes no arguments; --dir names a skills directory."));
+    const QString page = skillPage();
+    if (page.isEmpty()) return failure(err, command, "the skill is missing from this build.");
+    if (name == QStringLiteral("show")) { out << page; out.flush(); return Success; }
+    const bool removing = name == QStringLiteral("remove");
+    int status = Success, done = 0;
+    QStringList seen;
+    for (const auto &home : skillHomes(p.parser.values(dir), removing)) {
+        const QString directory = home + '/' + Brand::appId(), path = directory + QStringLiteral("/SKILL.md"), shown = homeRelative(directory);
+        // One directory reached by two names (~/.claude/skills linked to ~/.agents/skills) is written once.
+        const QString real = QFileInfo(home).exists() ? QFileInfo(home).canonicalFilePath() : home;
+        if (seen.contains(real)) continue;
+        seen << real;
+        const bool had = QFileInfo::exists(path);
+        if (QFileInfo(directory).isSymLink() || (had && !ownSkill(path))) {
+            failure(err, command, shown + " holds a skill that is not this one\u2019s; it stays as it is.");
+            status = Failure;
+            continue;
+        }
+        if (removing) {
+            if (!had) continue;
+            if (!QFile::remove(path)) { failure(err, command, "cannot remove " + homeRelative(path) + '.'); status = Failure; continue; }
+            QDir().rmdir(directory);
+            out << "Removed the skill from " << printable(shown) << '.' << Qt::endl;
+            ++done;
+            continue;
+        }
+        QFile current(path);
+        if (current.open(QIODevice::ReadOnly) && current.readAll() == page.toUtf8()) {
+            out << "The skill in " << printable(shown) << " is this build\u2019s already." << Qt::endl;
+            continue;
+        }
+        QSaveFile file(path);
+        if (!QDir().mkpath(directory) || !file.open(QIODevice::WriteOnly) || file.write(page.toUtf8()) < 0 || !file.commit()) {
+            failure(err, command, "cannot write " + homeRelative(path) + '.');
+            status = Failure;
+            continue;
+        }
+        out << (had ? "Updated the skill in " : "Installed the skill in ") << printable(shown) << '.' << Qt::endl;
+    }
+    if (removing && !done && status == Success) return failure(err, command, "no skill is installed.");
+    return status;
+}
 }
 
 // Imported text (a book or translation name, a verse) or an argument could
@@ -1570,6 +1677,7 @@ int run(const QStringList &arguments, QTextStream &out, QTextStream &err, QTextS
     if (name == QStringLiteral("ribbon show")) return ribbon(rest, out, err);
     if (name == QStringLiteral("link")) return links(rest, out, err, in, terminal);
     if (name == QStringLiteral("completion")) return completion(rest, out, err);
+    if (name.startsWith(QStringLiteral("skill "))) return skill(name.mid(6), rest, out, err);
     // open or lookup with --help.
     printHelp(out, *command);
     return Success;

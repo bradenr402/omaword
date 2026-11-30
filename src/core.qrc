@@ -8,4 +8,7 @@
     <file alias="_omaword">../assets/completions/_omaword</file>
     <file alias="omaword.fish">../assets/completions/omaword.fish</file>
   </qresource>
+  <qresource prefix="/skill">
+    <file alias="SKILL.md">../assets/skill/SKILL.md</file>
+  </qresource>
 </RCC>
