@@ -3825,7 +3825,7 @@ ApplicationWindow {
             return
         }
         const scope = entry.scope
-        if (!scope || !openLocation(Object.assign({}, scope, { versionId: column.versionId, position: -1 }))) return
+        if (!scope || !openLocation(Object.assign({}, scope, { versionId: column.versionId, position: 0 }))) return
         if (entry.kind === "tag") openPassageTags(bible.tagScope())
         else openNotes(true)
     }

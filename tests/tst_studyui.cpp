@@ -577,6 +577,26 @@ private slots:
             key(Qt::Key_Y); QTRY_VERIFY(!card->property("visible").toBool());
             QCOMPARE(QGuiApplication::clipboard()->text(), QString("3:3 Or from above"));
         }
+        // A note there is that version's too: its marker opens the note, that version read here.
+        {
+            auto scope = bible->tagScope(); scope["versionId"] = "study";
+            QVERIFY2(bible->setScopeNote(scope, "The study's note", QString()), qPrintable(bible->error()));
+            const std::function<QQuickItem *(QQuickItem *)> marker = [&](QQuickItem *root) -> QQuickItem * {
+                if (root->objectName().startsWith("column:study:blockInlineHit:note:")) return root;
+                for (auto child : root->childItems()) if (auto found = marker(child)) return found;
+                return nullptr;
+            };
+            QTRY_VERIFY(marker(window->contentItem()));
+            auto mark = marker(window->contentItem());
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, mark->mapToScene(QPointF(mark->width() / 2, mark->height() / 2)).toPoint());
+            QTRY_COMPARE(bible->versionId(), QString("study")); QTRY_VERIFY(prop("notesOpen").toBool());
+            // (The two changed places; the Margin, open, leaves a column no room until it closes.)
+            QCOMPARE(bible->noteText(), QString("The study's note")); QCOMPARE(prop("columnIds").toStringList(), QStringList{"brief"});
+            key(Qt::Key_Escape); QTRY_VERIFY(!prop("notesOpen").toBool()); QTRY_COMPARE(shown(), QStringList{"brief"});
+            QVERIFY(bible->deleteNoteScope(scope));
+            read("brief"); QCOMPARE(shown(), QStringList{"study"});
+            QTRY_VERIFY(object("columnReader:study") && !object("columnReader:study")->property("building").toBool());
+        }
         // A window without room folds the columns away, keeping what is
         // wanted; a version opened beside then opens in a window.
         window->resize(820, 800);
