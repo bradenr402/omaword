@@ -509,9 +509,25 @@ ApplicationWindow {
     function cyclePaletteMode(direction) {
         if (!bible.ready) return
         const current = paletteTextMode ? 1 : referenceInput.text.trim().startsWith(">") ? 2 : 0
-        const next = (current + direction + 3) % 3
-        if (next === 1) openTextSearch()
-        else openPalette(next === 2)
+        setPaletteMode(["passage", "search", "commands"][(current + direction + 3) % 3])
+    }
+    // The text in the palette without the mark of its mode ("/" or ">").
+    function paletteTyped() {
+        const text = referenceInput.text.trim()
+        return text.startsWith("/") || text.startsWith(">") ? text.substring(1).trim() : text
+    }
+    // The open palette keeps the typed text when its mode changes: only the
+    // mark changes. A closed palette, or the same mode again, opens empty.
+    function setPaletteMode(mode) {
+        const from = paletteMode() === "history" ? "passage" : paletteMode()
+        let typed = passagePalette.visible && from !== mode ? paletteTyped() : ""
+        // (Passage has no mark, so text that starts with one stays in its own mode.)
+        if (mode === "passage" && (typed.startsWith("/") || typed.startsWith(">"))) typed = ""
+        if (mode === "search") openTextSearch()
+        else openPalette(mode === "commands")
+        if (!typed.length || !passagePalette.visible || paletteMode() !== mode) return
+        referenceInput.text = (mode === "search" ? "/ " : mode === "commands" ? "> " : "") + typed
+        referenceInput.cursorPosition = referenceInput.text.length
     }
     // How many versions the shown results come from.
     readonly property int searchedVersions: {
@@ -5520,8 +5536,7 @@ ApplicationWindow {
     // A different mode's key switches the open palette; its own key does nothing.
     function showPaletteMode(mode) {
         if (passagePalette.visible && paletteMode() === mode) return
-        if (mode === "search") openTextSearch()
-        else openPalette(mode === "commands")
+        setPaletteMode(mode)
     }
     function openNotes(focusEditor) {
         if (!bible.ready || bible.busy) return
@@ -7599,6 +7614,8 @@ ApplicationWindow {
             if (!flushNote()) return
             rememberCommand(entry.action)
             if (["books", "history", "bibleSearch", "commands", "resume"].includes(entry.action)) {
+                // (The typed text found this command. It is not text for the mode that the command opens.)
+                referenceInput.text = "> "
                 runCommand(entry.action)
                 return
             }
@@ -10745,7 +10762,7 @@ ApplicationWindow {
                 uniform: true
                 enabledTabs: [bible.ready, bible.ready, true]
                 currentIndex: referenceInput.text.startsWith(">") ? 2 : app.paletteTextMode ? 1 : 0
-                onActivated: index => { if (index === 0) app.openPalette(false); else if (index === 1) app.openTextSearch(); else app.openPalette(true) }
+                onActivated: index => app.setPaletteMode(["passage", "search", "commands"][index])
             }
             Label {
                 objectName: "referencePreview"

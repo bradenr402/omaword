@@ -1319,7 +1319,7 @@ private slots:
         QTRY_VERIFY(!prop("passagePalette","visible").toBool());
         QCOMPARE(bible->passage(),QString("John 3"));
         reference("John 3:16-18"); QCOMPARE(bible->selectedEnd(),18);
-        // Explicit entry shortcuts reset mode and all browsing context.
+        // The key of a different mode resets the browsing context. It keeps the typed text.
         key(Qt::Key_Space,Qt::ControlModifier);
         QTRY_VERIFY(item("referenceInput")->hasActiveFocus());
         type("headings"); key(Qt::Key_Escape);
@@ -1327,7 +1327,7 @@ private slots:
         key(Qt::Key_Space); QTRY_VERIFY(prop("passagePalette","opened").toBool());
         QCOMPARE(prop("referenceInput","text").toString(),QString("> headings"));
         key(Qt::Key_K,Qt::ControlModifier);
-        QCOMPARE(prop("referenceInput","text").toString(),QString());
+        QCOMPARE(prop("referenceInput","text").toString(),QString("headings"));
         QCOMPARE(window->property("paletteBook").toInt(),0);
         key(Qt::Key_Escape); QTRY_VERIFY(!prop("passagePalette","visible").toBool());
         // The verse picker setting is gone from Commands.
@@ -1873,7 +1873,12 @@ private slots:
         QCOMPARE(prop("referenceInput","text").toString(),QString("2"));
         QCOMPARE(prop("paletteChapters","currentIndex").toInt(),row);
         QCOMPARE(window->property("paletteBook").toInt(),43);
+        // The typed chapter stays through the mode change, as all typed text does.
         key(Qt::Key_Space,Qt::ControlModifier);
+        QCOMPARE(prop("referenceInput","text").toString(),QString("> 2"));
+        QCOMPARE(window->property("paletteBook").toInt(),0);
+        // (Remove it, so that the list has all the commands. The palette adds the space after a typed mark.)
+        key(Qt::Key_A,Qt::ControlModifier); type(">");
         QCOMPARE(prop("referenceInput","text").toString(),QString("> "));
         QTRY_VERIFY(item("paletteChevron0"));
         QVERIFY(!item("paletteChevron0")->isVisible());
@@ -1888,7 +1893,10 @@ private slots:
         key(Qt::Key_Space); QTRY_VERIFY(prop("passagePalette","opened").toBool());
         QCOMPARE(prop("referenceInput","text").toString(),QString("> headings"));
         key(Qt::Key_K,Qt::ControlModifier);
+        QCOMPARE(prop("referenceInput","text").toString(),QString("headings"));
         QCOMPARE(window->property("paletteBook").toInt(),0);
+        // (Remove the typed text, so that the list has all the books.)
+        key(Qt::Key_A,Qt::ControlModifier); key(Qt::Key_Backspace);
         QTRY_VERIFY(item("paletteChevron0")->isVisible());
     }
     void keybindingEdgesAndOverlayScrollbar() {
@@ -5459,15 +5467,18 @@ private slots:
         // The current mode's key does nothing.
         key(Qt::Key_K,Qt::ControlModifier);
         QCOMPARE(prop("referenceInput","text").toString(),QString("John"));
+        // The key of a different mode changes the mode and keeps the typed text.
         key(Qt::Key_Slash,Qt::ControlModifier);
-        QCOMPARE(prop("referenceInput","text").toString(),QString("/ "));
+        QCOMPARE(prop("referenceInput","text").toString(),QString("/ John"));
         QVERIFY(window->property("paletteTextMode").toBool());
-        type("love");
+        QCOMPARE(prop("referenceInput","cursorPosition").toInt(),6);
+        type(" love");
         key(Qt::Key_Slash,Qt::ControlModifier);
-        QCOMPARE(prop("referenceInput","text").toString(),QString("/ love"));
+        QCOMPARE(prop("referenceInput","text").toString(),QString("/ John love"));
         key(Qt::Key_Space,Qt::ControlModifier);
-        QCOMPARE(prop("referenceInput","text").toString(),QString("> "));
-        type("headings");
+        QCOMPARE(prop("referenceInput","text").toString(),QString("> John love"));
+        // (The palette adds the space after a typed mark.)
+        key(Qt::Key_A,Qt::ControlModifier); type(">headings");
         key(Qt::Key_Space,Qt::ControlModifier);
         QCOMPARE(prop("referenceInput","text").toString(),QString("> headings"));
         key(Qt::Key_P,Qt::ControlModifier | Qt::ShiftModifier);
@@ -5479,7 +5490,19 @@ private slots:
         key(Qt::Key_Space); QTRY_VERIFY(prop("passagePalette","opened").toBool());
         QCOMPARE(prop("referenceInput","text").toString(),QString("> headings"));
         key(Qt::Key_K,Qt::ControlModifier);
-        QCOMPARE(prop("referenceInput","text").toString(),QString());
+        QCOMPARE(prop("referenceInput","text").toString(),QString("headings"));
+        // A tab click changes the mode with the typed text too. A click on the current tab clears the text.
+        click(item("paletteSearch")); QCOMPARE(prop("referenceInput","text").toString(),QString("/ headings"));
+        click(item("paletteCommands")); QCOMPARE(prop("referenceInput","text").toString(),QString("> headings"));
+        click(item("paletteCommands")); QCOMPARE(prop("referenceInput","text").toString(),QString("> "));
+        // Search text that starts with a mark of a mode does not go to Passage, which has no mark.
+        click(item("paletteSearch")); type("/lov.*/"); QCOMPARE(prop("referenceInput","text").toString(),QString("/ /lov.*/"));
+        key(Qt::Key_Space,Qt::ControlModifier); QCOMPARE(prop("referenceInput","text").toString(),QString("> /lov.*/"));
+        key(Qt::Key_K,Qt::ControlModifier); QCOMPARE(prop("referenceInput","text").toString(),QString());
+        // A closed palette opens empty.
+        type("John"); key(Qt::Key_Escape); QTRY_VERIFY(!prop("passagePalette","visible").toBool());
+        key(Qt::Key_Slash,Qt::ControlModifier); QTRY_VERIFY(prop("passagePalette","opened").toBool());
+        QCOMPARE(prop("referenceInput","text").toString(),QString("/ "));
         key(Qt::Key_Escape); QTRY_VERIFY(!prop("passagePalette","visible").toBool());
         // Plain s no longer searches: it is the verse's words (their library, with none installed).
         key(Qt::Key_S); QTRY_VERIFY(prop("studyDialog","opened").toBool()); QVERIFY(!prop("passagePalette","visible").toBool());

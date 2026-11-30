@@ -273,9 +273,18 @@ private slots:
                 ? object("paletteResults")->property("currentItem").value<QQuickItem *>() : item(focus);
             QVERIFY(target); target->forceActiveFocus(); QTRY_VERIFY(target->hasActiveFocus());
             key(Qt::Key_Tab, direction > 0 ? Qt::NoModifier : Qt::ShiftModifier);
+            // The mode changes and keeps the typed text (only Search has typed text here).
+            const QString typed = mode == 1 ? QString("alpha") : QString();
             mode = (mode + direction + 3) % 3;
-            QCOMPARE(object("referenceInput")->property("text").toString(), modes[mode]);
+            QCOMPARE(object("referenceInput")->property("text").toString(), modes[mode] + typed);
             QTRY_VERIFY(item("referenceInput")->hasActiveFocus());
+            // (Remove the typed text, so that the list of the next mode has all its rows.
+            // The palette adds the space after a typed mark.)
+            if (!typed.isEmpty()) {
+                key(Qt::Key_A, Qt::ControlModifier);
+                if (modes[mode].isEmpty()) key(Qt::Key_Backspace); else type(modes[mode].trimmed());
+                QCOMPARE(object("referenceInput")->property("text").toString(), modes[mode]);
+            }
             QVERIFY(popup->property("opened").toBool());
             for (int index = 0; index < tabs.size(); ++index)
                 QCOMPARE(object(tabs[index])->property("emphasized").toBool(), index == mode);
@@ -539,7 +548,8 @@ private slots:
         key(Qt::Key_Space); QTRY_VERIFY(prop("paletteSearchCurrent").toBool()); QTRY_VERIFY(!bible->searchBusy());
         QTRY_COMPARE(object("paletteResults")->property("currentIndex").toInt(), 115);
         QTRY_VERIFY(object("paletteResults")->property("contentY").toDouble() > 0);
-        key(Qt::Key_K, Qt::ControlModifier); QCOMPARE(object("referenceInput")->property("text").toString(), QString());
+        // The Passage key changes the mode and keeps the typed text.
+        key(Qt::Key_K, Qt::ControlModifier); QCOMPARE(object("referenceInput")->property("text").toString(), QString("common"));
         QVERIFY(!prop("paletteTextMode").toBool());
     }
     void resultsInBibleOrderUnderBooks() {
