@@ -112,6 +112,7 @@ class StudyUiTest : public QObject
     BlockDocument *blockMapping() const { auto reader = window->findChild<QObject *>("blockReader"); return reader ? reader->findChild<BlockDocument *>() : nullptr; }
     void call(const char *method) { QVERIFY(QMetaObject::invokeMethod(window, method)); QCoreApplication::processEvents(); }
     void key(Qt::Key key, Qt::KeyboardModifiers mods = Qt::NoModifier) { QTest::keyClick(window, key, mods); QCoreApplication::processEvents(); }
+    void type(const QString &text) { for (const auto c : text) QTest::keyClick(window, c.toLatin1()); QCoreApplication::processEvents(); }
     void install(const QString &file) {
         bible->importAo(QUrl::fromLocalFile(file)); QTRY_VERIFY_WITH_TIMEOUT(!bible->busy(), 30000);
         QVERIFY2(bible->ready() && bible->error().isEmpty(), qPrintable(bible->error()));
@@ -468,23 +469,49 @@ private slots:
         QVERIFY(object("commentaryEmptyText")->property("text").toString().startsWith("No commentary yet"));
         QVERIFY(sections().isEmpty()); QCOMPARE(subtitle(), QString("John 3"));
         QTRY_VERIFY(item("commentaryEmptyAdd")->hasActiveFocus());
-        // ctrl i (or the button): the library, the words first, then the commentaries to begin with.
+        // ctrl i (or the button): the library, the words first, then the commentaries to begin with;
+        // its search has the keyboard, and the arrows choose a row.
         key(Qt::Key_I, Qt::ControlModifier);
-        auto dialog = object("studyDialog"); auto list = object("studyLibraryList");
-        QTRY_VERIFY(dialog->property("opened").toBool()); QTRY_VERIFY(item("studyLibraryList")->hasActiveFocus());
-        QVERIFY(list->property("count").toInt() > 15); QCOMPARE(list->property("currentIndex").toInt(), 0);
+        auto dialog = object("studyDialog"); auto list = object("studyLibraryList"); auto search = item("studyLibrarySearch");
+        QTRY_VERIFY(dialog->property("opened").toBool()); QTRY_VERIFY(search->hasActiveFocus());
+        const int all = list->property("count").toInt();
+        QVERIFY(all > 15); QCOMPARE(list->property("currentIndex").toInt(), 0);
         QTRY_VERIFY(item("studyRow:" + StudyLibrary::wordsId())); QTRY_VERIFY(item("studyRow:matthew-henry"));
         QCOMPARE(object("studyRowState:matthew-henry")->property("text").toString(), QString());
-        key(Qt::Key_K); QCOMPARE(list->property("currentIndex").toInt(), 0);
-        key(Qt::Key_J); QCOMPARE(list->property("currentIndex").toInt(), 1);
-        QCOMPARE(object("studyDialogHints")->property("plainText").toString(), QString("enter install    ? more"));
-        // delete on one not installed says so; enter installs it.
-        key(Qt::Key_Delete); QCOMPARE(toast(), QString("Matthew Henry is not installed"));
+        key(Qt::Key_Up); QCOMPARE(list->property("currentIndex").toInt(), 0);
+        key(Qt::Key_Down); QCOMPARE(list->property("currentIndex").toInt(), 1);
+        QCOMPARE(object("studyDialogHints")->property("plainText").toString(), QString("enter install    F1 more"));
+        // A click chooses a row too, the search keeping the keyboard.
+        {
+            auto row = item("studyRow:" + StudyLibrary::wordsId());
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, row->mapToScene(QPointF(40, row->height() / 2)).toPoint());
+            QTRY_COMPARE(list->property("currentIndex").toInt(), 0); QVERIFY(search->hasActiveFocus());
+        }
+        // Typing searches them, as Add version does: by name, ID, or what one says of itself, from the first found.
+        const auto found = [&] {
+            QStringList ids;
+            for (const auto &entry : value(window->property("studyShown")).toList()) ids << entry.toMap()["id"].toString();
+            return ids;
+        };
+        type("jk"); QCOMPARE(search->property("text").toString(), QString("jk"));
+        QTRY_COMPARE(list->property("count").toInt(), 0); QVERIFY(item("studyLibraryEmpty")->isVisible());
+        QCOMPARE(object("studyLibraryEmpty")->property("text").toString(), QString("No matching commentaries"));
+        key(Qt::Key_A, Qt::ControlModifier); type("gill");
+        QTRY_COMPARE(found(), QStringList{"john-gill"}); QVERIFY(!item("studyLibraryEmpty")->isVisible());
+        key(Qt::Key_A, Qt::ControlModifier); type("interlinear");
+        QTRY_COMPARE(found(), QStringList{StudyLibrary::wordsId()});
+        key(Qt::Key_A, Qt::ControlModifier); type("HENRY");
+        QTRY_COMPARE(found(), QStringList{"matthew-henry"}); QCOMPARE(list->property("currentIndex").toInt(), 0);
+        // delete is the text's while it has some after the caret; at its end, on one not installed, it says so. enter installs it.
+        key(Qt::Key_Home); key(Qt::Key_Delete); QCOMPARE(search->property("text").toString(), QString("ENRY"));
+        QTRY_COMPARE(found(), QStringList{"matthew-henry"});
+        key(Qt::Key_End);
+        key(Qt::Key_Delete); QCOMPARE(toast(), QString("Matthew Henry is not installed")); QCOMPARE(search->property("text").toString(), QString("ENRY"));
         key(Qt::Key_Return);
         QTRY_VERIFY(!study()->busy()); QVERIFY2(study()->error().isEmpty(), qPrintable(study()->error()));
         QTRY_COMPARE(toast(), QString("Installed Matthew Henry"));
         QTRY_COMPARE(object("studyRowState:matthew-henry")->property("text").toString(), QString("Installed"));
-        QCOMPARE(object("studyDialogHints")->property("plainText").toString(), QString("enter download again    ? more"));
+        QCOMPARE(object("studyDialogHints")->property("plainText").toString(), QString("enter download again    F1 more"));
         // A row's menu: Download again, Remove.
         {
             auto more = item("studyRowMore:matthew-henry"); auto menu = object("contextMenu"); QVERIFY(more);
@@ -546,11 +573,9 @@ private slots:
             auto add = item("commentaryAdd"); QVERIFY(add);
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, add->mapToScene(QPointF(add->width() / 2, add->height() / 2)).toPoint());
             QTRY_VERIFY(dialog->property("opened").toBool());
-            const auto entries = value(window->property("studyEntries")).toList();
-            int at = -1;
-            for (int i = 0; i < entries.size(); ++i) if (entries[i].toMap()["id"].toString() == "tyndale") at = i;
-            QVERIFY(at > 0);
-            while (list->property("currentIndex").toInt() < at) key(Qt::Key_J);
+            // (Its search begins empty each time.)
+            QTRY_VERIFY(search->hasActiveFocus()); QCOMPARE(search->property("text").toString(), QString()); QCOMPARE(list->property("count").toInt(), all);
+            type("tyndale"); QTRY_COMPARE(found(), QStringList{"tyndale"});
             key(Qt::Key_Return); QTRY_VERIFY(!study()->busy()); QTRY_COMPARE(toast(), QString("Installed Tyndale Notes"));
             key(Qt::Key_Escape); QTRY_VERIFY(!dialog->property("visible").toBool());
         }
@@ -588,16 +613,17 @@ private slots:
         // esc closes the panel, the reader taking the keyboard; its tab and footer button open it too.
         key(Qt::Key_Escape); QTRY_VERIFY(!object("notesDrawer")->property("visible").toBool());
         QTRY_VERIFY(item("readerSurface")->hasActiveFocus());
-        // Opened from the reader (Commands), the library has the keys: j, k,
-        // and the arrows move in it, never the text behind it.
+        // Opened from the reader (Commands), the library has the keys: the
+        // arrows choose in it and letters search it, never moving the text behind it.
         {
             const int verse = bible->cursorVerse();
             QVERIFY(QMetaObject::invokeMethod(window, "runCommand", Q_ARG(QVariant, "studyLibrary"))); QTRY_VERIFY(dialog->property("opened").toBool());
-            QTRY_VERIFY(item("studyLibraryList")->hasActiveFocus());
+            QTRY_VERIFY(search->hasActiveFocus()); QCOMPARE(search->property("text").toString(), QString());
             const int row = list->property("currentIndex").toInt();
-            key(Qt::Key_J); QCOMPARE(list->property("currentIndex").toInt(), row + 1);
+            key(Qt::Key_Down); QCOMPARE(list->property("currentIndex").toInt(), row + 1);
             key(Qt::Key_Down); QCOMPARE(list->property("currentIndex").toInt(), row + 2);
-            key(Qt::Key_K); key(Qt::Key_Up); QCOMPARE(list->property("currentIndex").toInt(), row);
+            key(Qt::Key_Up); key(Qt::Key_Up); QCOMPARE(list->property("currentIndex").toInt(), row);
+            type("jk"); QCOMPARE(search->property("text").toString(), QString("jk"));
             QCOMPARE(bible->cursorVerse(), verse); QVERIFY(prop("modalOpen").toBool());
             key(Qt::Key_Escape); QTRY_VERIFY(!dialog->property("visible").toBool()); QTRY_VERIFY(item("readerSurface")->hasActiveFocus());
         }

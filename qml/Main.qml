@@ -5711,6 +5711,14 @@ ApplicationWindow {
     // Commentaries and the words: what AO Lab offers, installed and removed
     // (the Commentary panel's Add…, Commands, and the word peek without them).
     readonly property var studyEntries: Array.from(study.catalog)
+    // Those its search finds: by name, ID, and what each says of itself.
+    readonly property var studyShown: {
+        const query = studyFilter.text.trim().toLowerCase()
+        if (!query.length) return studyEntries
+        return studyEntries.filter(function(entry) {
+            return (entry.name + " " + entry.shortName + " " + entry.id + " " + (entry.blurb || "")).toLowerCase().includes(query)
+        })
+    }
     function studyName(id) {
         const entry = studyEntries.find(function(row) { return row.id === id })
         return entry ? entry.shortName : id
@@ -5718,6 +5726,7 @@ ApplicationWindow {
     function openStudyLibrary(id) {
         if (bible.busy) { rejected(unavailableReason("studyLibrary")); return }
         clearCount()
+        studyFilter.text = ""
         const at = typeof id === "string" ? studyEntries.findIndex(function(row) { return row.id === id }) : -1
         studyList.currentIndex = at >= 0 ? at : study.busy ? Math.max(0, studyEntries.findIndex(function(row) { return row.id === app.study.installing })) : 0
         studyList.positionViewAtIndex(studyList.currentIndex, ListView.Contain)
@@ -5742,20 +5751,20 @@ ApplicationWindow {
     }
     // enter: installs it (again, to have AO Lab's copy as it is now), or stops its download.
     function actOnStudyRow(index) {
-        const entry = studyEntries[index]
-        if (!entry) return
+        const entry = studyShown[index]
+        if (!entry) { rejected(); return }
         if (study.installing === entry.id) { study.cancel(); notify("Stopped downloading " + entry.shortName, true); return }
         if (study.busy) { rejected("Wait for " + studyName(study.installing) + " to finish downloading"); return }
         study.install(entry.id)
     }
     function removeStudyRow(index) {
-        const entry = studyEntries[index]
+        const entry = studyShown[index]
         if (!entry || !entry.installed) { rejected(entry ? entry.shortName + " is not installed" : ""); return }
         if (!study.remove(entry.id)) { rejected(study.error); return }
         notify("Removed " + entry.shortName, true)
     }
     function openStudyRowMenu(index, sceneX, sceneY) {
-        const entry = studyEntries[index]
+        const entry = studyShown[index]
         if (!entry) return
         studyList.currentIndex = index
         const downloading = study.installing === entry.id
@@ -5766,9 +5775,26 @@ ApplicationWindow {
             { id: "remove", text: "Remove", shortcut: KeyNotation.format("Delete"), enabled: !!entry.installed, run: function() { app.removeStudyRow(index) } }
         ], sceneX, sceneY)
     }
+    // The library's keys, from its search field or anywhere in it: ↑ ↓
+    // choose, enter installs, and delete removes where it deletes no text
+    // (as in History); paging keys scroll the list.
+    function studyKey(event) {
+        const mods = event.modifiers & ~Qt.KeypadModifier
+        const enter = event.key === Qt.Key_Return || event.key === Qt.Key_Enter
+        if (mods === Qt.NoModifier && event.key === Qt.Key_Down) moveStudyRow(1)
+        else if (mods === Qt.NoModifier && event.key === Qt.Key_Up) moveStudyRow(-1)
+        else if (mods === Qt.NoModifier && enter) actOnStudyRow(studyList.currentIndex)
+        else if (mods === Qt.NoModifier && event.key === Qt.Key_Delete
+                && studyFilter.cursorPosition === studyFilter.text.length && !studyFilter.selectedText.length) removeStudyRow(studyList.currentIndex)
+        else {
+            if ([Qt.Key_PageUp, Qt.Key_PageDown].includes(event.key) || (mods === Qt.ControlModifier && [Qt.Key_D, Qt.Key_U].includes(event.key))) scrollKey(studyList, event)
+            return
+        }
+        event.accepted = true
+    }
     function studyHintParts() {
-        const entry = studyEntries[studyList.currentIndex]
-        if (!entry) return []
+        const entry = studyShown[studyList.currentIndex]
+        if (!entry) return [moreHint]
         const downloading = study.installing === entry.id
         return [["Return", downloading ? "stop" : entry.installed ? "download again" : "install", function() { app.actOnStudyRow(studyList.currentIndex) },
             downloading || !study.busy], moreHint]
@@ -10970,46 +10996,59 @@ ApplicationWindow {
     }
 
     // Commentaries and the original languages' words: what AO Lab offers,
-    // each installed (enter) and removed (delete) here.
+    // searched as Add version is, each installed (enter) and removed
+    // (delete) here.
     ModalCard {
         id: studyDialog
         objectName: "studyDialog"
-        onVisibleChanged: if (visible) studyList.forceActiveFocus()
+        // (A height of its own: the card stays put as the search narrows its list.)
+        height: Math.min(650 * app.scale, app.height - 48)
+        // Focus at once, while the modal is still fading in.
+        onVisibleChanged: if (visible) studyFilter.forceActiveFocus()
         onClosed: { app.study.clearError(); app.restorePanelFocus() }
         contentItem: ColumnLayout {
             spacing: 14 * app.scale
+            // Its keys work from anywhere in it, not just the search field.
+            Keys.onPressed: function(event) { app.studyKey(event) }
             Label { objectName: "studyDialogTitle"; text: "Commentaries and words"; color: desktop.foreground; font.pixelSize: 22 * app.scale; Layout.fillWidth: true; wrapMode: Text.Wrap }
             Label {
                 text: "From AO Lab, which serves a chapter a file: one takes a minute or so to download, and then stays on this device."
                 color: desktop.muted; font.pixelSize: 13 * app.scale; Layout.fillWidth: true; wrapMode: Text.Wrap
+            }
+            TextField {
+                id: studyFilter
+                ContextMenu.menu: null
+                ContextMenu.onRequested: function(position) { app.openTextMenu(studyFilter, position) }
+                objectName: "studyLibrarySearch"
+                Layout.fillWidth: true
+                implicitHeight: 42 * app.scale
+                font.pixelSize: 15 * app.scale
+                selectByMouse: true
+                padding: 10 * app.scale
+                background: Rectangle { radius: Math.min(desktop.cornerRadius, width / 2, height / 2); color: desktop.surface; border.color: studyFilter.activeFocus ? desktop.accent : desktop.border }
+                placeholderText: "Search commentaries and words…"
+                Accessible.name: "Search commentaries and words"
+                onTextChanged: { studyList.currentIndex = 0; studyList.positionViewAtBeginning() }
+                Keys.onPressed: function(event) { app.studyKey(event) }
             }
             ListView {
                 id: studyList
                 objectName: "studyLibraryList"
                 KineticScroll { animated: !app.reduceMotion }
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(contentHeight, Math.max(140 * app.scale, app.height - 330 * app.scale))
+                Layout.fillHeight: true
+                visible: count > 0
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
-                // A row for each, by its place: the entries change as one is
-                // installed, and the row chosen stays the one chosen.
-                model: app.studyEntries.length
+                // A row for each one shown, by its place: the entries change
+                // as one is installed, and the row chosen stays the one chosen.
+                model: app.studyShown.length
                 keyNavigationEnabled: false
-                activeFocusOnTab: true
                 ScrollBar.vertical: OverlayScrollbar {}
-                Keys.onPressed: function(event) {
-                    const plain = (event.modifiers & ~Qt.KeypadModifier) === Qt.NoModifier
-                    if (plain && (event.key === Qt.Key_J || event.key === Qt.Key_Down)) app.moveStudyRow(1)
-                    else if (plain && (event.key === Qt.Key_K || event.key === Qt.Key_Up)) app.moveStudyRow(-1)
-                    else if (plain && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) app.actOnStudyRow(studyList.currentIndex)
-                    else if (plain && event.key === Qt.Key_Delete) app.removeStudyRow(studyList.currentIndex)
-                    else return
-                    event.accepted = true
-                }
                 delegate: Rectangle {
                     id: studyRow
                     required property int index
-                    readonly property var modelData: app.studyEntries[index] || ({ id: "", name: "" })
+                    readonly property var modelData: app.studyShown[index] || ({ id: "", name: "" })
                     readonly property bool chosen: index === studyList.currentIndex
                     objectName: "studyRow:" + modelData.id
                     width: studyList.width
@@ -11023,7 +11062,7 @@ ApplicationWindow {
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         onClicked: function(mouse) {
                             studyList.currentIndex = studyRow.index
-                            studyList.forceActiveFocus()
+                            studyFilter.forceActiveFocus()
                             if (mouse.button === Qt.RightButton) { const at = mapToItem(null, mouse.x, mouse.y); app.openStudyRowMenu(studyRow.index, at.x, at.y) }
                         }
                         onDoubleClicked: function(mouse) { if (mouse.button === Qt.LeftButton) app.actOnStudyRow(studyRow.index) }
@@ -11077,6 +11116,14 @@ ApplicationWindow {
                     }
                 }
             }
+            // With nothing found, it says so under the search, the card's height kept.
+            Label {
+                objectName: "studyLibraryEmpty"
+                visible: studyList.count === 0
+                text: "No matching commentaries"
+                color: desktop.muted; Layout.fillWidth: true; wrapMode: Text.Wrap
+            }
+            Item { visible: studyList.count === 0; Layout.fillHeight: true }
             Label {
                 objectName: "studyDialogError"
                 text: app.study.error; visible: text.length > 0
