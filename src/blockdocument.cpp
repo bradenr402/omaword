@@ -234,8 +234,12 @@ void BlockDocument::buildVerse(int verseIndex)
         cursor.insertText(heading, title);
         cursor.insertBlock(lineFormat(0), normal);
     } else if (cursor.position()) {
-        if (mode == QStringLiteral("verse")
-                || (mode == QStringLiteral("paragraph") && (verse.value("paragraphStart").toBool() || poemStart || b.poemEnd)))
+        if (mode == QStringLiteral("verse")) {
+            // A verse a line, as far below the one before as the Verse layout's rows stand apart.
+            QTextBlockFormat first = lineFormat(0);
+            first.setTopMargin(spacing.value("verseGap").toDouble());
+            cursor.insertBlock(first, normal);
+        } else if (mode == QStringLiteral("paragraph") && (verse.value("paragraphStart").toBool() || poemStart || b.poemEnd))
             cursor.insertBlock(lineFormat(0), normal);
         else cursor.insertText(" ", separator);
     } else cursor.setBlockFormat(lineFormat(0));

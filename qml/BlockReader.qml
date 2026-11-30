@@ -207,7 +207,7 @@ Item {
         textSize = em
         textWidth = width
         const spacing = { headingAbove: TypeScale.size(em, TypeScale.headingAbove),
-            headingBelow: TypeScale.size(em, TypeScale.headingBelow), poetryIndent: em * TypeScale.poetryIndent }
+            headingBelow: TypeScale.size(em, TypeScale.headingBelow), poetryIndent: em * TypeScale.poetryIndent, verseGap: 7 * root.readerScale }
         building = incremental
         if (incremental) {
             document.beginBuild(body.textDocument, displayVerses(), numbers, headings, backend.lineHeight, mode, !focusLayout, em, noteMarks, spacing)
