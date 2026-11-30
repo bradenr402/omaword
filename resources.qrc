@@ -18,6 +18,7 @@
     <file>qml/ContextChapter.qml</file>
     <file>qml/ChapterHeader.qml</file>
     <file>qml/ReaderColumn.qml</file>
+    <file>qml/CommentaryPanel.qml</file>
     <file>qml/PanelTabs.qml</file>
     <file>qml/HintRow.qml</file>
     <file>qml/PeekCard.qml</file>

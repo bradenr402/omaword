@@ -40,7 +40,8 @@ To update, `git pull`, run `bin/build` and `bin/install` again, and launch OmaWo
 - `j` `k` step through verses, `h` `l` through chapters, and `ctrl k` goes to any passage (`jn316` works).
 - `shift V` selects verses and `v` characters (so does a drag), Vim style; `x` highlights, `w` writes a note, `t` tags, `y` copies, and `u` undoes.
 - `/` finds in the chapter, `ctrl /` searches the Bible, and `ctrl space` runs any command.
-- `shift M` lists your marks, `shift S` shows cross-references, and `d` adds the passage to the Desk, a study page (`shift D`); `tab` steps through the side panel's tabs.
+- `shift M` lists your marks, `shift S` shows cross-references, `shift I` a commentary, and `d` adds the passage to the Desk, a study page (`shift D`); `tab` steps through the side panel's tabs.
+- `s` shows the verse's Greek or Hebrew words, and `enter` there studies one: its meaning, and every verse with it.
 - `shift R` places your ribbon and `r` returns to it; `[` and `]` step back and forward through the passages you jumped to.
 - `f` dims all but the current verse, `alt b` shows the whole book, then the whole Bible, and `ctrl ,` opens Settings.
 - `?` lists every key, searchable, the keys of the panel or dialog you opened it from first (`F1` while typing); `enter` there performs it.
@@ -169,6 +170,16 @@ Generated from the action catalog by `bin/shortcuts`; alternatives are separated
 - `ctrl w`: Keyboard to the open side panel, or back to the text
 - `tab` · `shift tab`: Next tab, previous tab
 - `i`: Peek at the verse's footnotes
+- `shift I`: Commentary panel
+- `h` · `l`: Commentary: previous, next commentary
+- `enter`: Commentary: select the top entry's verse
+- `y`: Commentary: copy the top entry
+- `d`: Commentary: add the top entry to the Desk
+- `ctrl i`: Commentary: add or remove commentaries
+- `s`: Peek at the verse's Greek or Hebrew words
+- `enter`: Words: the highlighted word's definition and verses
+- `backspace`: Words: back from a word to the verse's words
+- `y`: Words: copy the highlighted word or verse
 - `c`: Compare the selection across versions
 - `o`: Compare: open the highlighted version beside
 - `shift enter`: Open beside: the highlighted version in a window, following this one
@@ -176,6 +187,8 @@ Generated from the action catalog by `bin/shortcuts`; alternatives are separated
 
 ### Palettes and windows
 
+- `enter`: Commentaries and words: install the highlighted one, or stop its download
+- `delete`: Commentaries and words: remove the highlighted one
 - `ctrl k`: Navigate to a passage
 - `ctrl h`: History
 - `ctrl space`: Open commands
@@ -240,6 +253,7 @@ Generated from the action catalog by `bin/shortcuts`; alternatives are separated
 ### Commands only
 
 - Close the versions beside
+- Add or remove commentaries and the original languages
 - Add version
 - Remove version
 - Export your marks as Markdown
@@ -270,9 +284,11 @@ Bible search (`ctrl /`) finds the verses holding all your words, and "an exact p
 
 Notes are Markdown with passage links: `[[` suggests a passage, and `alt v` previews the note (an image shows as a link to it, so nothing loads from the web). **Marks** gathers every highlight, note, and tag; **See also** follows your reading with cross-references, parallel passages, and the passages you tagged alike. `c` compares a passage across your versions, the words each says otherwise standing out (`enter` there switches to one), and `shift C` opens another version beside yours: in a column of the same window while it has room for one (as many as fit), else in a window of its own, the versions scrolling together.
 
+**Commentary** reads a commentary beside the text, following your reading, and `s` gives a verse's words in Greek or Hebrew with a brief lexicon. Neither comes with OmaWord: **Add…** there (or "Add or remove commentaries" in Commands) downloads Matthew Henry, Jamieson-Fausset-Brown, the Tyndale Open Study Notes, and others from AO Lab, and the Berean Standard Bible's interlinear, to keep on this device.
+
 The **Desk** is one Markdown page shared by every window: `d` quotes the passage you read on it, with a link back, and you write around the quotations.
 
-Bible versions, marks, the Desk, and History stay on this device, in `~/.local/share/omaword/`. Marks' **⋯** menu and Settings back up your marks, restore them, and export them as Markdown.
+Bible versions, commentaries, marks, the Desk, and History stay on this device, in `~/.local/share/omaword/`. Marks' **⋯** menu and Settings back up your marks, restore them, and export them as Markdown.
 
 ## From a terminal
 

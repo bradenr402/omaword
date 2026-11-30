@@ -78,6 +78,8 @@ Every action is in the `actions` catalog in `qml/Main.qml`, which feeds Keybindi
 
 - C++17 with Qt idioms: `QStringLiteral`, `auto` for obvious types, `m_` members, early returns, function braces on their own line. QML: 4-space indent, logic in small functions or `.js` libraries (pure JS stays testable). Match the file.
 - A C++ list or map property is a live reference in QML: rows kept from it read it again later, and each element read reads the property again (`Array.from` over a list its getter builds rebuilds it once per element). Copy the values you keep.
+- QML's regular expressions have no Unicode classes (`\p{L}` matches the letters p, L, and braces): spell the characters out.
+- A delegate QML releases is deleted a turn later, its context gone meanwhile: what its children read must outlive it (a column owns its backend).
 - Comments explain why, never what. Fail loudly at boundaries (import, catalog, backups); don't swallow errors.
 - Keep scratch scripts, notes, and screenshots out of the repo; `screenshots/` holds only README images.
 

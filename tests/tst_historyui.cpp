@@ -547,7 +547,7 @@ private slots:
     void commandsAndDisabledHistory() {
         // History has no panel or footer button: it is in the palette.
         QVERIFY(!object("historyControl")); QVERIFY(!object("historyDrawer"));
-        QCOMPARE(window->property("footerRightCount").toInt(), 4);
+        QCOMPARE(window->property("footerRightCount").toInt(), 5);
         QCOMPARE(commandTitle("history"), QString("History"));
         QCOMPARE(commandTitle("clear history"), QString("Clear History"));
         QCOMPARE(commandTitle("able history"), QString("Disable History"));
@@ -565,7 +565,7 @@ private slots:
         // The … menu never lists History.
         QVariant entries; QMetaObject::invokeMethod(window, "footerPanelEntries", Q_RETURN_ARG(QVariant, entries));
         QStringList ids; for (const auto &e : value(entries).toList()) ids << e.toMap()["id"].toString();
-        QCOMPARE(ids, QStringList({"notes", "annotations", "related", "desk"}));
+        QCOMPARE(ids, QStringList({"notes", "annotations", "related", "commentary", "desk"}));
         run("toggleHistory"); QVERIFY(bible->historyEnabled());
         key(Qt::Key_H, Qt::ControlModifier); QTRY_VERIFY(historyOpen());
         key(Qt::Key_Escape);

@@ -23,6 +23,7 @@
 #include <QTextDocument>
 #include <QUuid>
 #include "aofixture.h"
+#include "studyfixture.h"
 #include "biblebackend.h"
 #include "blockdocument.h"
 #include "desktop.h"
@@ -67,6 +68,9 @@ class StudyUiTest : public QObject
     QQuickWindow *window = nullptr;
     QStringList warnings;
     QString source, revised, other, third;
+    // AO Lab's commentaries and words, for the study library to download.
+    StudyFixture::Network ao;
+    StudyLibrary *study() const { return qobject_cast<StudyLibrary *>(bible->study()); }
     QString installedFile() const {
         QString path;
         {
@@ -159,6 +163,8 @@ private slots:
         QTest::failOnWarning(QRegularExpression("QTextCursor::setPosition"));
         session = std::make_unique<QTemporaryDir>(); qputenv("XDG_DATA_HOME", session->path().toUtf8());
         bible = std::make_unique<BibleBackend>(); install(source); bible->setReadingMode("verse");
+        ao.bodies.clear(); ao.paths.clear(); ao.hold = false;
+        bible->setStudyDependencies(StudyFixture::dependencies(ao, {}));
         if (QByteArray(QTest::currentTestFunction()).startsWith("reimport") || QByteArray(QTest::currentTestFunction()) == "wordsOfJesusUnsupported") {
             // An installed generation from before schema 4, with a note to keep.
             QVERIFY(bible->navigate("John 3:16")); bible->selectVerses(16, 16); bible->setNoteText("Kept note");
@@ -441,6 +447,213 @@ private slots:
         bible->clearSelection(); call("readerFocus"); key(Qt::Key_C);
         QVERIFY(!card->property("visible").toBool());
         QCOMPARE(object("toast")->property("text").toString(), QString("Select a verse first"));
+    }
+    // Commentary in the Margin: none yet, it offers the library, where enter
+    // installs one from AO Lab; then it shows the chapter read (its
+    // introduction, and each entry under its verses), the entry on the
+    // cursor's verse named in the accent; h l turn to another commentary.
+    void commentaryPanelAndItsLibrary() {
+        StudyFixture::commentary(ao); StudyFixture::commentary(ao, "tyndale");
+        for (auto it = ao.bodies.begin(); it != ao.bodies.end(); ++it)
+            if (it.key().startsWith("/api/c/tyndale/")) it.value().replace("On the love of God", "Notes on the love of God");
+        const auto toast = [&] { return object("toast")->property("text").toString(); };
+        const auto sections = [&] { return value(object("commentaryUi")->property("sections")).toList(); };
+        const auto subtitle = [&] { return object("commentarySubtitle")->property("text").toString(); };
+        navigate("John 3:16");
+        // shift I: the panel, with nothing to read yet and a way to add it.
+        key(Qt::Key_I, Qt::ShiftModifier);
+        QTRY_VERIFY(prop("commentaryOpen").toBool()); QTRY_VERIFY(object("notesDrawer")->property("opened").toBool());
+        QCOMPARE(object("commentaryTitle")->property("emphasized").toBool(), true);
+        QTRY_VERIFY(item("commentaryEmptyAdd") && item("commentaryEmptyAdd")->isVisible());
+        QVERIFY(object("commentaryEmptyText")->property("text").toString().startsWith("No commentary yet"));
+        QVERIFY(sections().isEmpty()); QCOMPARE(subtitle(), QString("John 3"));
+        QTRY_VERIFY(item("commentaryEmptyAdd")->hasActiveFocus());
+        // ctrl i (or the button): the library, the words first, then the commentaries to begin with.
+        key(Qt::Key_I, Qt::ControlModifier);
+        auto dialog = object("studyDialog"); auto list = object("studyLibraryList");
+        QTRY_VERIFY(dialog->property("opened").toBool()); QTRY_VERIFY(item("studyLibraryList")->hasActiveFocus());
+        QVERIFY(list->property("count").toInt() > 15); QCOMPARE(list->property("currentIndex").toInt(), 0);
+        QTRY_VERIFY(item("studyRow:" + StudyLibrary::wordsId())); QTRY_VERIFY(item("studyRow:matthew-henry"));
+        QCOMPARE(object("studyRowState:matthew-henry")->property("text").toString(), QString());
+        key(Qt::Key_K); QCOMPARE(list->property("currentIndex").toInt(), 0);
+        key(Qt::Key_J); QCOMPARE(list->property("currentIndex").toInt(), 1);
+        QCOMPARE(object("studyDialogHints")->property("plainText").toString(), QString("enter install    ? more"));
+        // delete on one not installed says so; enter installs it.
+        key(Qt::Key_Delete); QCOMPARE(toast(), QString("Matthew Henry is not installed"));
+        key(Qt::Key_Return);
+        QTRY_VERIFY(!study()->busy()); QVERIFY2(study()->error().isEmpty(), qPrintable(study()->error()));
+        QTRY_COMPARE(toast(), QString("Installed Matthew Henry"));
+        QTRY_COMPARE(object("studyRowState:matthew-henry")->property("text").toString(), QString("Installed"));
+        QCOMPARE(object("studyDialogHints")->property("plainText").toString(), QString("enter download again    ? more"));
+        // A row's menu: Download again, Remove.
+        {
+            auto more = item("studyRowMore:matthew-henry"); auto menu = object("contextMenu"); QVERIFY(more);
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, more->mapToScene(QPointF(more->width() / 2, more->height() / 2)).toPoint());
+            QTRY_VERIFY(menu->property("visible").toBool());
+            QStringList texts;
+            for (const auto &entry : value(menu->property("layout")).toList()) if (!entry.toMap()["separator"].toBool()) texts << entry.toMap()["text"].toString();
+            QCOMPARE(texts, QStringList({"Download again", "Remove"}));
+            key(Qt::Key_Escape); QTRY_VERIFY(!menu->property("visible").toBool());
+        }
+        // esc: back in the panel, which now reads the chapter, at the entry on the verse read.
+        key(Qt::Key_Escape); QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_COMPARE(sections().size(), 4); QTRY_VERIFY(item("commentaryList")->hasActiveFocus());
+        QCOMPARE(subtitle(), QStringLiteral("Matthew Henry \u00b7 John 3"));
+        QCOMPARE(sections()[0].toMap()["kind"].toString(), QString("chapter"));
+        QCOMPARE(object("commentarySectionTitle:0")->property("text").toString(), QStringLiteral("John 3 \u00b7 introduction"));
+        QStringList titles;
+        for (const auto &section : sections()) titles << section.toMap()["title"].toString();
+        QCOMPARE(titles, QStringList({"John 3", QStringLiteral("John 3:1\u201315"), QStringLiteral("John 3:16\u201321"), QStringLiteral("John 3:22\u201336")}));
+        QCOMPARE(object("commentaryUi")->property("cursorSection").toInt(), 2);
+        const QColor accent = desktop->property("accent").value<QColor>();
+        QCOMPARE(object("commentarySectionTitle:2")->property("color").value<QColor>(), accent);
+        QVERIFY(object("commentarySectionTitle:1")->property("color").value<QColor>() != accent);
+        QCOMPARE(object("commentarySectionText:2")->property("text").toString(), QString("On the love of God (see Rom 5:8)."));
+        QVERIFY(object("commentaryHints")->property("plainText").toString().startsWith("enter select    y copy    d desk"));
+        // y copies the entry at the top, naming where it is from; enter on an introduction selects nothing.
+        QGuiApplication::clipboard()->clear();
+        key(Qt::Key_Y);
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("John 3 \u00b7 Matthew Henry Bible Commentary\n\nThe fixture's John 3: a ruler by night."));
+        key(Qt::Key_Return); QCOMPARE(toast(), QString("No verse to select for this section")); QCOMPARE(bible->cursorVerse(), 16);
+        // d quotes it on the Desk under its source, an undo step as a passage's is.
+        key(Qt::Key_D); QCOMPARE(toast(), QString("Matthew Henry Bible Commentary on John 3 added to the Desk"));
+        QCOMPARE(bible->deskPage(), QStringLiteral("> The fixture's John 3: a ruler by night.\n>\n> \u2014 Matthew Henry Bible Commentary on John 3\n"));
+        QVERIFY(bible->canUndo()); QVERIFY(bible->undo()); QVERIFY(bible->deskPage().isEmpty());
+        // An entry's right click: Select its verses' first, Copy.
+        {
+            auto text = item("commentarySectionText:3"); auto menu = object("contextMenu"); QVERIFY(text);
+            QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, text->mapToScene(QPointF(20, 8)).toPoint());
+            QTRY_VERIFY(menu->property("visible").toBool());
+            QVERIFY(QMetaObject::invokeMethod(menu, "triggerId", Q_ARG(QVariant, QString("select"))));
+            QTRY_COMPARE(bible->cursorVerse(), 22); QTRY_COMPARE(object("commentaryUi")->property("cursorSection").toInt(), 3);
+        }
+        // Selecting gave the reader the keyboard; reading on, the panel follows, chapter by chapter.
+        QTRY_VERIFY(item("readerSurface")->hasActiveFocus());
+        QVERIFY(object("commentaryHints")->property("plainText").toString().contains("keys here"));
+        navigate("John 3:2"); QTRY_COMPARE(object("commentaryUi")->property("cursorSection").toInt(), 1);
+        // A book's first chapter opens with the book's introduction; a chapter it has nothing on says so.
+        navigate("John 1:1"); QTRY_COMPARE(sections().size(), 2);
+        QCOMPARE(sections()[0].toMap()["kind"].toString(), QString("book")); QCOMPARE(sections()[0].toMap()["text"].toString(), QString("An original introduction to John."));
+        QCOMPARE(sections()[1].toMap()["title"].toString(), QStringLiteral("John 1:1\u201336"));
+        navigate("John 2:1"); QTRY_VERIFY(sections().isEmpty());
+        QTRY_COMPARE(object("commentaryEmptyText")->property("text").toString(), QString("Matthew Henry has nothing on John 2."));
+        QVERIFY(!item("commentaryEmptyAdd")->isVisible());
+        // With one commentary there is none to turn to.
+        navigate("John 3:16"); key(Qt::Key_I, Qt::ShiftModifier); QTRY_VERIFY(item("commentaryList")->hasActiveFocus());
+        key(Qt::Key_L); QCOMPARE(toast(), QString("Only Matthew Henry is installed"));
+        // A second one (the header's Add…): l and h turn between them, and the one read is remembered.
+        {
+            auto add = item("commentaryAdd"); QVERIFY(add);
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, add->mapToScene(QPointF(add->width() / 2, add->height() / 2)).toPoint());
+            QTRY_VERIFY(dialog->property("opened").toBool());
+            const auto entries = value(window->property("studyEntries")).toList();
+            int at = -1;
+            for (int i = 0; i < entries.size(); ++i) if (entries[i].toMap()["id"].toString() == "tyndale") at = i;
+            QVERIFY(at > 0);
+            while (list->property("currentIndex").toInt() < at) key(Qt::Key_J);
+            key(Qt::Key_Return); QTRY_VERIFY(!study()->busy()); QTRY_COMPARE(toast(), QString("Installed Tyndale Notes"));
+            key(Qt::Key_Escape); QTRY_VERIFY(!dialog->property("visible").toBool());
+        }
+        QTRY_VERIFY(item("commentaryList")->hasActiveFocus());
+        QTRY_COMPARE(subtitle(), QStringLiteral("Matthew Henry \u00b7 John 3 \u00b7 1 of 2"));
+        QVERIFY(object("commentaryHints")->property("plainText").toString().startsWith("h l commentary    enter select    y copy"));
+        key(Qt::Key_L); QTRY_COMPARE(subtitle(), QStringLiteral("Tyndale Notes \u00b7 John 3 \u00b7 2 of 2"));
+        QTRY_COMPARE(object("commentarySectionText:2")->property("text").toString(), QString("Notes on the love of God (see Rom 5:8)."));
+        QCOMPARE(bible->savedCommentary(), QString("tyndale"));
+        key(Qt::Key_L); QTRY_COMPARE(subtitle(), QStringLiteral("Matthew Henry \u00b7 John 3 \u00b7 1 of 2"));
+        key(Qt::Key_H); QTRY_COMPARE(subtitle(), QStringLiteral("Tyndale Notes \u00b7 John 3 \u00b7 2 of 2"));
+        // Removed in the library (delete): the panel reads the one that is left.
+        key(Qt::Key_I, Qt::ControlModifier); QTRY_VERIFY(dialog->property("opened").toBool());
+        {
+            const auto entries = value(window->property("studyEntries")).toList();
+            int at = -1;
+            for (int i = 0; i < entries.size(); ++i) if (entries[i].toMap()["id"].toString() == "tyndale") at = i;
+            list->setProperty("currentIndex", at);
+        }
+        key(Qt::Key_Delete); QCOMPARE(toast(), QString("Removed Tyndale Notes"));
+        QCOMPARE(study()->commentaries().size(), 1);
+        key(Qt::Key_Escape); QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_COMPARE(subtitle(), QStringLiteral("Matthew Henry \u00b7 John 3"));
+        // A download that fails says why in the library, and leaves nothing.
+        ao.bodies.remove("/api/c/john-gill/books.json");
+        QVERIFY(QMetaObject::invokeMethod(window, "runCommand", Q_ARG(QVariant, "studyLibrary"))); QTRY_VERIFY(dialog->property("opened").toBool());
+        {
+            const auto entries = value(window->property("studyEntries")).toList();
+            for (int i = 0; i < entries.size(); ++i) if (entries[i].toMap()["id"].toString() == "john-gill") list->setProperty("currentIndex", i);
+        }
+        key(Qt::Key_Return); QTRY_VERIFY(!study()->busy());
+        QTRY_VERIFY(item("studyDialogError")->isVisible());
+        QCOMPARE(object("studyDialogError")->property("text").toString(), QString("Download failed (HTTP 404)."));
+        key(Qt::Key_Escape); QTRY_VERIFY(!dialog->property("visible").toBool()); QVERIFY(study()->error().isEmpty());
+        // esc closes the panel, the reader taking the keyboard; its tab and footer button open it too.
+        key(Qt::Key_Escape); QTRY_VERIFY(!object("notesDrawer")->property("visible").toBool());
+        QTRY_VERIFY(item("readerSurface")->hasActiveFocus());
+        auto button = item("commentaryControl"); QVERIFY(button && button->isVisible());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
+        QTRY_VERIFY(prop("commentaryOpen").toBool());
+        key(Qt::Key_Tab); QTRY_VERIFY(prop("deskOpen").toBool());
+        key(Qt::Key_Tab, Qt::ShiftModifier); QTRY_VERIFY(prop("commentaryOpen").toBool());
+    }
+    // s: the cursor verse's words in their own language, once the words are
+    // installed; enter studies the highlighted one (its lexicon entry, then
+    // the verses with it), enter there goes to a verse, backspace comes back.
+    void wordsOfAVerseAndAWordsVerses() {
+        StudyFixture::words(ao);
+        const auto toast = [&] { return object("toast")->property("text").toString(); };
+        auto card = object("peekCard"); auto dialog = object("studyDialog");
+        const auto rows = [&] { return value(card->property("rows")).toList(); };
+        navigate("John 3:16");
+        // Without the words: the library opens at them, saying why; enter installs them.
+        key(Qt::Key_S);
+        QTRY_VERIFY(dialog->property("opened").toBool()); QCOMPARE(object("studyLibraryList")->property("currentIndex").toInt(), 0);
+        QCOMPARE(toast(), QString("Install Original languages to see a verse's words")); QVERIFY(!card->property("visible").toBool());
+        key(Qt::Key_Return); QTRY_VERIFY(!study()->busy()); QVERIFY2(study()->error().isEmpty(), qPrintable(study()->error()));
+        QTRY_COMPARE(toast(), QStringLiteral("Installed Greek & Hebrew")); QVERIFY(study()->wordsInstalled());
+        key(Qt::Key_Escape); QTRY_VERIFY(!dialog->property("visible").toBool());
+        // s: a row a word, in the verse's own order.
+        call("readerFocus"); key(Qt::Key_S);
+        QTRY_VERIFY(card->property("opened").toBool());
+        QCOMPARE(object("peekTitle")->property("text").toString(), QStringLiteral("Words \u00b7 John 3:16 \u00b7 Greek \u00b7 3"));
+        QCOMPARE(rows().size(), 3); QCOMPARE(card->property("currentRow").toInt(), 0);
+        QCOMPARE(rows()[0].toMap()["title"].toString(), QStringLiteral("so \u00b7 Adverb"));
+        QVERIFY2(rows()[2].toMap()["text"].toString().startsWith(QStringLiteral("\u1f20\u03b3\u03ac\u03c0\u03b7\u03c3\u03b5\u03bd   \u0113gap\u0113sen\nG0025 \u1f00\u03b3\u03b1\u03c0\u03ac\u03c9 \u00b7 to love")),
+                 qPrintable(rows()[2].toMap()["text"].toString()));
+        QCOMPARE(object("peekHints")->property("plainText").toString(), QString("enter study    y copy    ? more"));
+        key(Qt::Key_K); QCOMPARE(card->property("currentRow").toInt(), 0);
+        key(Qt::Key_J); key(Qt::Key_J); key(Qt::Key_J); QCOMPARE(card->property("currentRow").toInt(), 2);
+        // enter: the word studied; its lexicon entry first, then the verses with it as the version read has them.
+        key(Qt::Key_Return);
+        QTRY_COMPARE(object("peekTitle")->property("text").toString(), QStringLiteral("\u1f00\u03b3\u03b1\u03c0\u03ac\u03c9 \u00b7 2 verses"));
+        QCOMPARE(rows().size(), 3); QCOMPARE(card->property("currentRow").toInt(), 0);
+        QVERIFY(rows()[0].toMap()["title"].toString().startsWith(QStringLiteral("G0025 \u00b7 \u1f00\u03b3\u03b1\u03c0\u03ac\u03c9 (agapa\u014d) \u00b7 to love")));
+        QVERIFY(rows()[0].toMap()["text"].toString().contains("to love"));
+        QCOMPARE(rows()[1].toMap()["title"].toString(), QString("John 3:16")); QVERIFY(rows()[1].toMap()["text"].toString().startsWith("For God so loved"));
+        QCOMPARE(rows()[2].toMap()["title"].toString(), QString("John 3:35"));
+        QCOMPARE(object("peekHints")->property("plainText").toString(), QString("enter open    backspace words    y copy    ? more"));
+        // backspace: the verse's words again, on the word left.
+        key(Qt::Key_Backspace);
+        QTRY_COMPARE(object("peekTitle")->property("text").toString(), QStringLiteral("Words \u00b7 John 3:16 \u00b7 Greek \u00b7 3"));
+        QCOMPARE(card->property("currentRow").toInt(), 2);
+        // y copies the word; enter on a verse of its study goes there, a jump back from which [ returns.
+        QGuiApplication::clipboard()->clear();
+        key(Qt::Key_Y); QTRY_VERIFY(!card->property("visible").toBool());
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("\u1f20\u03b3\u03ac\u03c0\u03b7\u03c3\u03b5\u03bd (\u0113gap\u0113sen) \u2014 loved \u00b7 G0025 \u1f00\u03b3\u03b1\u03c0\u03ac\u03c9, to love"));
+        key(Qt::Key_S); QTRY_VERIFY(card->property("opened").toBool());
+        key(Qt::Key_J); key(Qt::Key_J); key(Qt::Key_Return); QTRY_COMPARE(rows().size(), 3);
+        key(Qt::Key_Return); QVERIFY(card->property("opened").toBool()); // The lexicon's entry is no verse.
+        key(Qt::Key_J); key(Qt::Key_J); key(Qt::Key_Return);
+        QTRY_VERIFY(!card->property("visible").toBool()); QTRY_COMPARE(bible->selectionReference(), QString("John 3:35"));
+        QTRY_VERIFY(!prop("restoringPosition").toBool());
+        key(Qt::Key_BracketLeft); QTRY_COMPARE(bible->selectionReference(), QString("John 3:16"));
+        // A verse the interlinear has nothing for says so; nothing selected says to select.
+        navigate("John 3:3"); key(Qt::Key_S); QVERIFY(!card->property("visible").toBool());
+        QVERIFY2(toast().startsWith("No words for John 3:3"), qPrintable(toast()));
+        // Selecting characters, it begins at the word the cursor is in ("For", the second Greek word).
+        navigate("John 3:16"); key(Qt::Key_V); QTRY_VERIFY(prop("charMode").toBool());
+        key(Qt::Key_S); QTRY_VERIFY(card->property("opened").toBool());
+        QCOMPARE(card->property("currentRow").toInt(), 1); QCOMPARE(rows()[1].toMap()["title"].toString(), QStringLiteral("For \u00b7 Conjunction"));
+        key(Qt::Key_Escape); QTRY_VERIFY(!card->property("visible").toBool()); QVERIFY(prop("charMode").toBool());
+        key(Qt::Key_Escape);
     }
     // Versions beside in columns of this window, while it has room: each
     // reads the chapter read with its own marks and follows the reading

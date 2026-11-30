@@ -24,7 +24,7 @@ ColumnLayout {
     signal closeRequested()
     // The Margin's panels, as the footer's buttons order them: the action
     // that opens each, and its tab.
-    readonly property var panels: [["notes", "Notes"], ["annotations", "Marks"], ["related", "See also"], ["desk", "Desk"]]
+    readonly property var panels: [["notes", "Notes"], ["annotations", "Marks"], ["related", "See also"], ["commentary", "Commentary"], ["desk", "Desk"]]
     spacing: 6 * controller.scale
     RowLayout {
         Layout.fillWidth: true

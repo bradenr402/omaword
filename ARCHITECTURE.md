@@ -23,6 +23,7 @@ libraries shared by the app and tests:
 | Downloads | `src/versioncatalog.*`, `resources/catalog.json` |
 | Persistence, references, annotations, library | `src/biblebackend.*` |
 | Search | `src/scripturesearch.*`, `src/searchdocument.*` |
+| Commentaries, original-language words | `src/studylibrary.*`, `qml/CommentaryPanel.qml`, Main's `peekWords` |
 | Source-text selection and quotation | `src/textselection.*` |
 | Flowing text and offset mapping | `src/blockdocument.*`, `qml/BlockReader.qml` |
 | Markdown previews | `src/markdownquotes.*`, `qml/QuoteBars.qml`, Main's `previewMarkdown` |

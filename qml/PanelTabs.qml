@@ -29,7 +29,22 @@ RowLayout {
     uniformCellSizes: uniform
     // One row takes priority over unbounded text scaling: natural label
     // widths, with the same bounded font for all tabs.
-    readonly property real labelSize: Math.max(12, Math.min(14 * uiScale, width / (7 * Math.max(1, labels.length) + 1)))
+    // Smaller still (never under 10) where the labels would not all fit the
+    // row at that size (five panels in the Margin's narrow sheet); each tab
+    // then asks for its label's width at the size shown, so none is cut short.
+    FontMetrics { id: tabMetrics; font.family: root.theme.fontFamily; font.pixelSize: 14 * root.uiScale }
+    readonly property real fitSize: {
+        const count = labels.length
+        if (!count) return 14 * uiScale
+        tabMetrics.font // (A function call alone would not follow the font.)
+        const text = Array.from(labels).reduce(function(sum, label) { return sum + tabMetrics.advanceWidth(label) }, 0)
+        // (A whole size: a font's letters are no narrower at a fraction less.)
+        // (16: a tab's side padding, as the Basic style's Button has it.)
+        return Math.floor(14 * uiScale * (width - spacing * (count - 1) - (16 * uiScale + 2) * count) / Math.max(1, text))
+    }
+    FontMetrics { id: shownMetrics; font.family: root.theme.fontFamily; font.pixelSize: root.labelSize }
+    function shownWidth(label) { shownMetrics.font; return Math.ceil(shownMetrics.advanceWidth(label)) + 2 }
+    readonly property real labelSize: Math.max(10, Math.min(Math.max(12, Math.min(14 * uiScale, width / (7 * Math.max(1, labels.length) + 1))), fitSize))
 
     Repeater {
         model: root.labels
@@ -52,7 +67,7 @@ RowLayout {
             padding: 6 * root.uiScale
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            Layout.preferredWidth: root.uniform ? 1 : implicitWidth
+            Layout.preferredWidth: root.uniform ? 1 : Math.min(implicitWidth, root.shownWidth(tab.text) + leftPadding + rightPadding)
             font.family: root.theme.fontFamily
             font.pixelSize: root.labelSize
             contentItem: Text {

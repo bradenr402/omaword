@@ -570,6 +570,7 @@ private slots:
         key(Qt::Key_Tab); QTRY_VERIFY(panelOpened("notes")); QTRY_VERIFY(item("noteEditor")->hasActiveFocus());
         key(Qt::Key_Tab); QTRY_VERIFY(panelOpened("marks")); QTRY_VERIFY(item("collectionList")->hasActiveFocus());
         key(Qt::Key_Tab); QTRY_VERIFY(panelOpened("related"));
+        key(Qt::Key_Tab); QTRY_VERIFY(panelOpened("commentary"));
         key(Qt::Key_Tab); QTRY_VERIFY(panelOpened("desk"));
         key(Qt::Key_Tab); QTRY_VERIFY(panelOpened("notes")); QTRY_VERIFY(item("noteEditor")->hasActiveFocus());
         QCOMPARE(bible->deskPage(), QString("d")); QCOMPARE(item("noteEditor")->property("text").toString(), QString());

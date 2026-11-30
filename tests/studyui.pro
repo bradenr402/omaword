@@ -6,4 +6,4 @@ TARGET = tst_studyui
 include(../src/core.pri)
 include(../qml/qml.pri)
 SOURCES += tst_studyui.cpp
-HEADERS += testenvironment.h
+HEADERS += testenvironment.h studyfixture.h

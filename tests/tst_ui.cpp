@@ -4588,7 +4588,8 @@ private slots:
         QTest::addColumn<double>("scale");
         QTest::newRow("wide") << QSize(1120,820) << 1.0;
         QTest::newRow("small") << QSize(640,480) << 1.0;
-        QTest::newRow("scaled") << QSize(640,600) << 1.8;
+        // (Tall enough for the right group's five buttons in a column.)
+        QTest::newRow("scaled") << QSize(640,700) << 1.8;
     }
     void floatingControlsAndNotes() {
         QFETCH(QSize,size); QFETCH(double,scale);
@@ -5398,13 +5399,14 @@ private slots:
                 owners.insert(key,id);
             }
         }
-        for (const auto &removed : {"S","Ctrl+P","Ctrl+M","Shift+H","Ctrl+A","Shift+X","Ctrl+Shift+N",
+        for (const auto &removed : {"Ctrl+P","Ctrl+M","Shift+H","Ctrl+A","Shift+X","Ctrl+Shift+N",
                                     "P","B","Ctrl+[","Ctrl+]","Ctrl+\\"})
             QVERIFY2(!owners.contains("app:" + QKeySequence(QString(removed)).toString()),removed);
         // [ ] - travel the jumps; ctrl h opens History in the palette; r and
-        // shift R are the ribbon's; u and ctrl r undo and redo.
+        // shift R are the ribbon's; u and ctrl r undo and redo; s peeks at
+        // the verse's words, and shift I opens Commentary.
         for (const auto &[sequence,id] : QList<QPair<QString,QString>>{{"[","historyBack"},{"]","historyForward"},{"-","historySwap"},{"Ctrl+H","history"},
-                {"R","ribbon"},{"Shift+R","placeRibbon"},{"U","undo"},{"Ctrl+R","redo"}})
+                {"R","ribbon"},{"Shift+R","placeRibbon"},{"U","undo"},{"Ctrl+R","redo"},{"S","words"},{"Shift+I","commentary"}})
             QCOMPARE(owners.value("app:" + QKeySequence(sequence).toString()),id);
     }
     void aliasesWorkButStayHidden() {
@@ -5779,13 +5781,13 @@ private slots:
     void footerOrderAndResponsiveLayout() {
         reference("1 Thessalonians 5:16-18");
         const QStringList names = {"focusControl","textControl","modeControl","helpControl","searchControl","passageControl","versionControl",
-            "notesControl","savedControl","relatedControl","deskControl","footerMore","chapterPreviousButton","chapterNextButton"};
+            "notesControl","savedControl","relatedControl","commentaryControl","deskControl","footerMore","chapterPreviousButton","chapterNextButton"};
         window->setMinimumSize(QSize(320,320));
         struct Case { int width; int height; double scale; bool stacked; bool collapsed; };
-        // Four left buttons (focus, Aa, mode, help) and four right (Notes, Marks, See also, Desk):
+        // Four left buttons (focus, Aa, mode, help) and five right (Notes, Marks, See also, Commentary, Desk):
         // a row each, then a column each, then folded where the center has no
         // room between the columns, or the window is too short for them.
-        const QList<Case> cases = {{1120,820,1,false,false},{900,820,1.5,true,false},{700,820,1,false,false},
+        const QList<Case> cases = {{1120,820,1,false,false},{900,820,1.5,true,false},{800,820,1,false,false},{700,820,1,true,false},
             {700,820,1.5,true,false},{640,820,1.5,true,false},{560,820,1.5,true,false},{560,820,2.4,true,false},
             {420,640,1,true,false},{360,640,1.5,true,true},{640,380,1,true,true}};
         for (const auto &entry : cases) {
@@ -5798,12 +5800,12 @@ private slots:
             QVERIFY2(item("footerMore")->isVisible() == entry.collapsed,qPrintable(tag));
             // Folded, each side keeps one button: the mode, and "…" for the rest.
             QVERIFY2(item("modeControl")->isVisible(),qPrintable(tag));
-            for (const auto name : {"focusControl","textControl","helpControl","notesControl","savedControl","relatedControl","deskControl"})
+            for (const auto name : {"focusControl","textControl","helpControl","notesControl","savedControl","relatedControl","commentaryControl","deskControl"})
                 QVERIFY2(item(name)->isVisible() == !entry.collapsed,qPrintable(tag + " " + name));
             // The footer itself is always one row tall; only the side groups stack.
             QCOMPARE(window->property("footerHeight").toDouble(),window->property("footerButton").toDouble());
             const QStringList left = {"focusControl","textControl","modeControl","helpControl"};
-            const QStringList right = {"notesControl","savedControl","relatedControl","deskControl","footerMore"};
+            const QStringList right = {"notesControl","savedControl","relatedControl","commentaryControl","deskControl","footerMore"};
             QList<QPair<QString,QRectF>> rects;
             for (const auto &name : names) {
                 auto button = item(qPrintable(name));
@@ -5838,7 +5840,7 @@ private slots:
             const auto h = [this](const char *name) { return item(name)->height(); };
             const auto bottom = [this](const char *name) { return item(name)->mapRectToScene(item(name)->boundingRect()).bottom(); };
             // Buttons within a group sit edge to edge.
-            const QList<const char *> order = {"notesControl","savedControl","relatedControl","deskControl"};
+            const QList<const char *> order = {"notesControl","savedControl","relatedControl","commentaryControl","deskControl"};
             if (!entry.collapsed && !entry.stacked) {
                 for (int i = 1; i < order.size(); ++i) QCOMPARE(x(order[i]),x(order[i - 1]) + w(order[i - 1]));
             } else if (!entry.collapsed) {
@@ -6793,7 +6795,7 @@ private slots:
         QVERIFY(!panelShown("marks"));
         key(Qt::Key_Escape);
         QTRY_VERIFY(!prop("passagePalette","visible").toBool());
-        window->resize(640,640);
+        window->resize(640,700);
         desktop->setProperty("textScale",1.8);
         key(Qt::Key_M,Qt::ShiftModifier); QTRY_VERIFY(panelOpened("marks"));
         // The tagged passage and its note, one row.
@@ -7311,7 +7313,8 @@ private slots:
         };
         struct Panel { const char *command, *panel, *header, *hints; };
         const QList<Panel> panels = {{"notes","notesPanel","notesHeader","notesHints"},{"desk","deskPanel","deskHeader","deskHints"},
-            {"annotations","marksPanel","savedHeader","savedHints"},{"related","relatedPanel","studyHeader","studyHints"}};
+            {"annotations","marksPanel","savedHeader","savedHints"},{"related","relatedPanel","studyHeader","studyHints"},
+            {"commentary","commentaryPanel","commentaryHeader","commentaryHints"}};
         double inset = -1;
         for (const auto &entry : panels) {
             QVERIFY(QMetaObject::invokeMethod(window,"runCommand",Q_ARG(QVariant,QString(entry.command))));

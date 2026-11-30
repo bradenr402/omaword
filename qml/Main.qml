@@ -62,6 +62,9 @@ ApplicationWindow {
     readonly property bool deskOpen: marginOpen && marginMode === "desk"
     readonly property bool marksOpen: marginOpen && marginMode === "marks"
     readonly property bool relatedOpen: marginOpen && marginMode === "related"
+    readonly property bool commentaryOpen: marginOpen && marginMode === "commentary"
+    // Commentaries and the original languages' words (StudyLibrary).
+    readonly property var study: bible.study
     // Marks' own keys: the keyboard in Marks, no menu, picker, or field in the way.
     readonly property bool marksKeys: marksOpen && marginKeys && !contextMenu.visible && !tagsUi.visibleModal && !textInputActive()
     function focusedSavedEntry() {
@@ -630,8 +633,8 @@ ApplicationWindow {
     // One side panel at a time, in the Margin. Its opening key brings the
     // keyboard to it; another panel's key turns the Margin to that panel.
     readonly property string sidePanel: notesOpen ? "notes" : deskOpen ? "desk" : marksOpen ? "annotations"
-        : relatedOpen ? "related" : ""
-    readonly property var panelActions: ["notes", "annotations", "desk", "related"]
+        : relatedOpen ? "related" : commentaryOpen ? "commentary" : ""
+    readonly property var panelActions: ["notes", "annotations", "desk", "related", "commentary"]
     // With the keyboard in a side panel, these keys still act, over it:
     // palettes, dialogs, and reading toggles.
     readonly property var panelLeavingActions: ["books", "history", "bibleSearch", "commands", "help", "settings", "switchVersion",
@@ -2079,7 +2082,8 @@ ApplicationWindow {
     function chapterOrder(pos) { return pos.book === undefined ? chapterOrder(charPos(0, 0)) : (bookOrder[pos.book] || 0) * 1000 + pos.chapter }
     // The passage menu opened from character selection keeps it (its copy
     // entries copy it); anything else that takes the reader ends it.
-    onReaderBaseChanged: if (!readerBase && charMode && !(contextMenu.visible && contextMenu.target === "passage")) endCharMode()
+    onReaderBaseChanged: if (!readerBase && charMode && !(contextMenu.visible && contextMenu.target === "passage")
+                                 && !(peekCard.visible && (peekKind === "words" || peekKind === "wordVerses"))) endCharMode()
     function verseText(number) {
         const row = Array.from(bible.verses).find(function(v) { return v.number === number })
         return row ? String(row.text || "") : ""
@@ -2546,6 +2550,7 @@ ApplicationWindow {
         case "G": charMotion("G", false); break
         case "g": case "i": case "a": charPending = text; break
         case "o": swapEnds(); break
+        case "s": clearCount(); peekWords(); break
         case "y": copyCharSelection(false); break
         case "Y": copyCharSelection(true); break
         case "u": clearCount(); runCommand("undo"); break
@@ -3588,6 +3593,7 @@ ApplicationWindow {
         if (action.id === "noteLinkedFrom" && !linkedFrom.length) return "No other notes link here"
         if (action.id === "compare" && hasSelection && bible.versions.length < 2) return "Add another version to compare"
         if (action.id === "peek" && hasSelection) return "No footnotes on " + bible.passageReference(bible.book, bible.chapter, bible.cursorVerse)
+        if (action.id === "words" && !hasSelection) return "Select a verse first"
         if (action.id === "undo" && !bible.canUndo) return "Nothing to undo"
         if (action.id === "redo" && !bible.canRedo) return "Nothing to redo"
         if (action.id === "openBeside" && bible.ready && bible.versions.length < 2) return "Add another version to read beside"
@@ -3700,6 +3706,7 @@ ApplicationWindow {
                 if (app.deskOpen) { if (app.deskPreview) deskPreviewText.forceActiveFocus(); else deskEditor.forceActiveFocus() }
                 else if (app.marksOpen) { if (!app.focusWithin(marksPanel)) app.focusSavedList() }
                 else if (app.relatedOpen) { if (!tagsUi.focusInBody()) tagsUi.focusResults() }
+                else if (app.commentaryOpen) commentaryUi.focusList()
                 else if (app.hasSelection && !app.notePreview) noteEditor.forceActiveFocus()
                 else if (app.hasSelection) notePreviewText.forceActiveFocus()
                 else notesPanel.forceActiveFocus()
@@ -4389,6 +4396,10 @@ ApplicationWindow {
                 ["O", "beside", app.compareBeside, ready && !row.active]]
         }
         if (peekKind === "column") return [["Y", "copy", app.copyPeek, peekCard.opened && !bible.busy]]
+        if (peekKind === "words") return [["Return", "study", app.openWordStudy, peekCard.opened && !!wordRows[compareRow] && !!wordRows[compareRow].strongs],
+            ["Y", "copy", app.copyWord, peekCard.opened], moreHint]
+        if (peekKind === "wordVerses") return [["Return", "open", app.openWordVerse, peekCard.opened && !!wordStudy && !!wordStudy.rows[compareRow] && !!wordStudy.rows[compareRow].scope],
+            ["Backspace", "words", app.closeWordStudy, peekCard.opened], ["Y", "copy", app.copyWord, peekCard.opened], moreHint]
         const ready = peekCard.opened && !!peekNote && !bible.busy
         return [["Return", "see also", app.seeAlsoFromPeek, ready], ["Y", "copy", app.copyPeek, ready],
             chapterFootnotes.length > 1 ? [["Up", "Down"], "notes"] : null]
@@ -4435,7 +4446,7 @@ ApplicationWindow {
     }
     function stepCompared(delta) {
         const next = compareRow + delta
-        if (next < 0 || next >= compareRows.length) { sounds.play("boundary"); return }
+        if (next < 0 || next >= peekCard.rows.length) { sounds.play("boundary"); return }
         compareRow = next
     }
     function copyCompared(plainText) {
@@ -4502,6 +4513,18 @@ ApplicationWindow {
             else if (plain && (event.key === Qt.Key_Down || event.key === Qt.Key_J)) stepCompared(1)
             else if (plain && (event.key === Qt.Key_Up || event.key === Qt.Key_K)) stepCompared(-1)
             else if (event.key !== Qt.Key_Escape) { rejected("Not a key in Compare · " + KeyNotation.format("Escape") + " closes it") }
+            else return
+            event.accepted = true
+            return
+        }
+        if (peekKind === "words" || peekKind === "wordVerses") {
+            const verses = peekKind === "wordVerses"
+            if (plain && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) { if (verses) openWordVerse(); else openWordStudy() }
+            else if (plain && event.key === Qt.Key_Backspace && verses) closeWordStudy()
+            else if (plain && event.key === Qt.Key_Y) copyWord()
+            else if (plain && (event.key === Qt.Key_Down || event.key === Qt.Key_J)) stepCompared(1)
+            else if (plain && (event.key === Qt.Key_Up || event.key === Qt.Key_K)) stepCompared(-1)
+            else if (event.key !== Qt.Key_Escape) rejected("Not a key in Words · " + KeyNotation.format("Escape") + " closes it")
             else return
             event.accepted = true
             return
@@ -5542,6 +5565,7 @@ ApplicationWindow {
         if (panel === "notes") openNotes(true)
         else if (panel === "annotations") openMarks()
         else if (panel === "desk") openDesk()
+        else if (panel === "commentary") openCommentary()
         else tagsUi.openRelated()
     }
     // A panel's tab, or its button in the footer: its key's command, from
@@ -5553,7 +5577,7 @@ ApplicationWindow {
     }
     // tab with the keyboard in the Margin: the panel after this one, as the
     // tabs order them (SidePanelHeader), and shift tab the one before, round.
-    readonly property var marginTabs: ["notes", "annotations", "related", "desk"]
+    readonly property var marginTabs: ["notes", "annotations", "related", "commentary", "desk"]
     function stepMargin(direction) {
         const at = marginTabs.indexOf(sidePanel)
         if (at >= 0) openMarginPanel(marginTabs[(at + direction + marginTabs.length) % marginTabs.length])
@@ -5662,6 +5686,193 @@ ApplicationWindow {
     }
     readonly property string deskUrlAtCursor: deskOpen ? urlAt(deskEditor.text, deskEditor.cursorPosition) : ""
     Timer { id: deskSaveTimer; interval: app.noteSaveDelay; onTriggered: app.flushDesk() }
+    // Commentary in the Margin: an installed commentary on the chapter read.
+    function openCommentary() {
+        if (!bible.ready || bible.busy) return
+        clearCount()
+        const shown = notesDrawer.shown
+        marginMode = "commentary"
+        notesDrawer.focusEditor = true
+        notesDrawer.open()
+        if (shown) commentaryUi.focusList()
+        Qt.callLater(app.keepSelectionInView)
+    }
+    // A section's right click: Select its verse · Copy.
+    function openCommentaryMenu(index, sceneX, sceneY) {
+        const section = commentaryUi.sections[index]
+        if (!section) return
+        contextMenu.show("commentary", [
+            { id: "select", text: "Select " + section.title, shortcut: KeyNotation.format("Return"), enabled: section.kind === "entry" && verseRows.includes(section.first),
+                run: function() { commentaryUi.selectSection(index) } },
+            { id: "copy", text: "Copy", shortcut: KeyNotation.format("Y"), run: function() { commentaryUi.copySection(index) } },
+            { id: "desk", text: "Add to Desk", shortcut: KeyNotation.format("D"), run: function() { commentaryUi.deskSection(index) } }
+        ], sceneX, sceneY)
+    }
+    // Commentaries and the words: what AO Lab offers, installed and removed
+    // (the Commentary panel's Add…, Commands, and the word peek without them).
+    readonly property var studyEntries: Array.from(study.catalog)
+    function studyName(id) {
+        const entry = studyEntries.find(function(row) { return row.id === id })
+        return entry ? entry.shortName : id
+    }
+    function openStudyLibrary(id) {
+        if (bible.busy) { rejected(unavailableReason("studyLibrary")); return }
+        clearCount()
+        const at = typeof id === "string" ? studyEntries.findIndex(function(row) { return row.id === id }) : -1
+        studyList.currentIndex = at >= 0 ? at : study.busy ? Math.max(0, studyEntries.findIndex(function(row) { return row.id === app.study.installing })) : 0
+        studyList.positionViewAtIndex(studyList.currentIndex, ListView.Contain)
+        studyDialog.open()
+    }
+    // What a row says of itself, and how its rights stand.
+    function studyState(entry) {
+        if (study.installing === entry.id) return Math.round(study.progress * 100) + "%"
+        return !entry.installed ? "" : entry.current ? "Installed" : "Installed · AO Lab has another revision"
+    }
+    function studyRights(entry) {
+        const url = entry.licenseUrl || ""
+        const terms = entry.kind === "words" || url.includes("publicdomain") ? "Public domain" : url.includes("by-sa") ? "CC BY-SA 4.0"
+            : url.includes("crosswire") ? "As CrossWire distributes it" : "See its terms"
+        return terms + (url.length ? " · " + url.replace(/^https?:\/\//, "") : "")
+    }
+    function moveStudyRow(delta) {
+        const next = studyList.currentIndex + delta
+        if (next < 0 || next >= studyList.count) { sounds.play("boundary"); return }
+        studyList.currentIndex = next
+        studyList.positionViewAtIndex(next, ListView.Contain)
+    }
+    // enter: installs it (again, to have AO Lab's copy as it is now), or stops its download.
+    function actOnStudyRow(index) {
+        const entry = studyEntries[index]
+        if (!entry) return
+        if (study.installing === entry.id) { study.cancel(); notify("Stopped downloading " + entry.shortName, true); return }
+        if (study.busy) { rejected("Wait for " + studyName(study.installing) + " to finish downloading"); return }
+        study.install(entry.id)
+    }
+    function removeStudyRow(index) {
+        const entry = studyEntries[index]
+        if (!entry || !entry.installed) { rejected(entry ? entry.shortName + " is not installed" : ""); return }
+        if (!study.remove(entry.id)) { rejected(study.error); return }
+        notify("Removed " + entry.shortName, true)
+    }
+    function openStudyRowMenu(index, sceneX, sceneY) {
+        const entry = studyEntries[index]
+        if (!entry) return
+        studyList.currentIndex = index
+        const downloading = study.installing === entry.id
+        contextMenu.show("study", [
+            { id: "install", text: downloading ? "Stop downloading" : entry.installed ? "Download again" : "Install", shortcut: KeyNotation.format("Return"),
+                enabled: downloading || !study.busy, run: function() { app.actOnStudyRow(index) } },
+            menuDivider,
+            { id: "remove", text: "Remove", shortcut: KeyNotation.format("Delete"), enabled: !!entry.installed, run: function() { app.removeStudyRow(index) } }
+        ], sceneX, sceneY)
+    }
+    function studyHintParts() {
+        const entry = studyEntries[studyList.currentIndex]
+        if (!entry) return []
+        const downloading = study.installing === entry.id
+        return [["Return", downloading ? "stop" : entry.installed ? "download again" : "install", function() { app.actOnStudyRow(studyList.currentIndex) },
+            downloading || !study.busy], moreHint]
+    }
+    Connections {
+        target: app.study
+        function onInstalled(id) { app.notify("Installed " + app.studyName(id), true); sounds.play("chime") }
+        // (Shown in the dialog while it is open.)
+        function onErrorChanged() { if (app.study.error.length && !studyDialog.visible) { app.notify(app.study.error); sounds.play("error") } }
+    }
+    // s: the cursor verse's words in their own language (the Berean Standard
+    // Bible's interlinear tables), a row each in a peek: as written and said,
+    // what the BSB has for it, its parsing, and its Strong's number and
+    // dictionary form. enter opens the highlighted word: its definition, then
+    // every verse with it (enter there goes to one; backspace comes back).
+    property var wordRows: []
+    property var wordStudy: null
+    function peekWords() {
+        if (bible.busy || modalOpen) return
+        if (!hasSelection) { rejected(unavailableReason("words")); return }
+        if (!study.wordsInstalled) { notify("Install Original languages to see a verse's words", true); openStudyLibrary(studyEntries.length ? studyEntries[0].id : ""); return }
+        const verse = charMode && charCursor ? charCursor.verse : bible.cursorVerse
+        const reference = bible.passageReference(bible.book, bible.chapter, verse)
+        const rows = Array.from(study.words(bible.book, bible.chapter, verse))
+        if (!rows.length) { rejected("No words for " + reference + ": the Berean Standard Bible numbers its verses otherwise, or lacks it"); return }
+        wordRows = rows
+        wordStudy = null
+        // Selecting characters, it begins at the word the cursor is in, where the BSB has that word for one.
+        let at = 0
+        if (charMode && charCursor) {
+            // (Words: runs without spaces or punctuation; QML's regular expressions know no Unicode classes.)
+            const breaks = "\\s.,;:!?()\\[\\]\"\u201c\u201d\u2018\u2014\u2013-"
+            const text = verseText(verse), offset = charCursor.offset
+            const before = text.slice(0, offset + 1).match(new RegExp("[^" + breaks + "]+$")), after = text.slice(offset + 1).match(new RegExp("^[^" + breaks + "]+"))
+            const word = ((before ? before[0] : "") + (after ? after[0] : "")).toLowerCase()
+            const found = word.length ? rows.findIndex(function(row) { return (row.gloss || "").toLowerCase().split(new RegExp("[" + breaks + "]+")).includes(word) }) : -1
+            if (found >= 0) at = found
+        }
+        showWordRows(reference, at)
+        const point = verseMenuPoint(verse)
+        peekCard.show(point.x, point.y, 0)
+    }
+    function showWordRows(reference, at) {
+        const languages = { greek: "Greek", hebrew: "Hebrew", aramaic: "Aramaic" }
+        peekKind = "words"
+        peekIndex = -1
+        peekCard.title = "Words · " + reference + " · " + (languages[wordRows[0].language] || "BSB interlinear") + " · " + wordRows.length
+        peekCard.body = ""
+        peekCard.rows = wordRows.map(function(row) {
+            return { title: [row.gloss || "\u2014", row.parsingFull].filter(function(part) { return !!part }).join(" · "),
+                text: row.text + "   " + row.transliteration + (row.strongs ? "\n" + row.strongs + " " + row.lemma + (row.meaning ? " · " + row.meaning : "") : ""), muted: false }
+        })
+        compareRow = at
+        peekCard.currentRow = at
+    }
+    // The highlighted word, studied: what the lexicon says of it, then the verses with it as the version read has them.
+    readonly property int wordVerseLimit: 200
+    function openWordStudy() {
+        const row = wordRows[compareRow]
+        if (!row || !row.strongs) { rejected(row ? "No Strong's number for this word" : ""); return }
+        const word = study.lexeme(row.strongs)
+        const verses = Array.from(study.wordVerses(row.strongs, wordVerseLimit))
+        const rows = [{ title: row.strongs + " · " + (word.lemma || row.text) + (word.transliteration ? " (" + word.transliteration + ")" : "") + (word.meaning ? " · " + word.meaning : ""),
+            text: word.definition || (word.meaning ? word.meaning : "No definition in the brief lexicon"), muted: false, scope: null }]
+        for (const verse of verses) {
+            const scope = { versionId: bible.versionId, book: verse.book, chapter: verse.chapter, start: verse.verse, endBook: verse.book, endChapter: verse.chapter, end: verse.verse }
+            const passage = bible.readScope(scope)
+            rows.push(passage.error ? { title: bible.passageReference(verse.book, verse.chapter, verse.verse), text: "Not in " + bible.versionAbbreviation, muted: true, scope: null }
+                : { title: passage.reference, text: passage.plain, muted: false, scope: Object.assign({ reference: passage.reference }, scope) })
+        }
+        wordStudy = { rows: rows, back: compareRow, reference: peekCard.title }
+        peekKind = "wordVerses"
+        peekCard.title = (word.lemma || row.text) + " · " + (word.verses > verses.length ? "the first " + verses.length + " of " : "") + (word.verses === 1 ? "1 verse" : word.verses + " verses")
+        peekCard.rows = rows.map(function(entry) { return { title: entry.title, text: entry.text, muted: entry.muted } })
+        compareRow = 0
+        peekCard.currentRow = 0
+    }
+    function closeWordStudy() {
+        if (!wordStudy) return
+        const back = wordStudy.back
+        wordStudy = null
+        showWordRows(bible.passageReference(bible.book, bible.chapter, charMode && charCursor ? charCursor.verse : bible.cursorVerse), back)
+    }
+    function openWordVerse() {
+        const row = wordStudy ? wordStudy.rows[compareRow] : null
+        if (!row || !row.scope) { rejected(row && compareRow > 0 ? "Not in " + bible.versionAbbreviation : ""); return }
+        peekCard.close()
+        if (charMode) endCharMode()
+        const from = beginJump()
+        if (openLocation(Object.assign({ position: 0 }, row.scope))) endJump(from)
+    }
+    function copyWord() {
+        if (peekKind === "wordVerses") {
+            const row = wordStudy ? wordStudy.rows[compareRow] : null
+            if (!row) return
+            peekCard.close()
+            if (row.scope) copyScope(row.scope); else copyText(row.title + "\n\n" + row.text, "Word")
+            return
+        }
+        const row = wordRows[compareRow]
+        if (!row) return
+        peekCard.close()
+        copyText(row.text + " (" + row.transliteration + ")" + (row.gloss ? " \u2014 " + row.gloss : "") + (row.strongs ? " · " + row.strongs + " " + row.lemma + (row.meaning ? ", " + row.meaning : "") : ""), "Word")
+    }
     function openDesk() {
         if (!bible.ready || bible.busy) return
         clearCount()
@@ -5821,6 +6032,14 @@ ApplicationWindow {
             const view = (app.deskPreview ? deskPreviewScroll : deskEditorScroll).contentItem as Flickable
             view.contentY = Math.max(0, view.contentHeight - view.height)
         })
+        return true
+    }
+    // Words that are not a passage's (a commentary's entry), quoted on the Desk under their source.
+    function addQuoteToDesk(text, source) {
+        if (bible.busy || !flushNote()) return false
+        if (!bible.appendQuoteToDesk(text, source)) { sounds.play("error"); return false }
+        notify(source + " added to the Desk", true)
+        sounds.play("chime")
         return true
     }
     // Clean Desk empties the page in every window, after confirming (u undoes it).
@@ -6698,6 +6917,18 @@ ApplicationWindow {
         { id: "tabs", group: "Panels", title: "Next tab, previous tab", sequences: ["Tab", "Shift+Tab"], explanation: true },
         // A popover (PeekCard), read in place; its own keys step and act.
         { id: "peek", group: "Panels", title: "Peek at the verse's footnotes", sequences: ["I"], command: true, keywords: "footnotes translator" },
+        { id: "commentary", group: "Panels", title: "Commentary panel", sequences: ["Shift+I"], command: true, keywords: "commentaries notes matthew henry study exposition" },
+        { id: "commentaryStep", group: "Panels", title: "Commentary: previous, next commentary", sequences: ["H", "L"], scope: "commentary", explanation: true },
+        { id: "commentarySelect", group: "Panels", title: "Commentary: select the top entry's verse", sequences: ["Return"], scope: "commentary", explanation: true },
+        { id: "commentaryCopy", group: "Panels", title: "Commentary: copy the top entry", sequences: ["Y"], scope: "commentary", explanation: true },
+        { id: "commentaryDesk", group: "Panels", title: "Commentary: add the top entry to the Desk", sequences: ["D"], scope: "commentary", explanation: true },
+        { id: "commentaryAdd", group: "Panels", title: "Commentary: add or remove commentaries", sequences: ["Ctrl+I"], scope: "commentary", explanation: true },
+        { id: "words", group: "Panels", title: "Peek at the verse's Greek or Hebrew words", sequences: ["S"], command: true, keywords: "original languages interlinear strongs lexicon greek hebrew word study" },
+        { id: "wordStudy", group: "Panels", title: "Words: the highlighted word's definition and verses", sequences: ["Return"], scope: "words", explanation: true },
+        { id: "wordBack", group: "Panels", title: "Words: back from a word to the verse's words", sequences: ["Backspace"], scope: "words", explanation: true },
+        { id: "wordCopy", group: "Panels", title: "Words: copy the highlighted word or verse", sequences: ["Y"], scope: "words", explanation: true },
+        { id: "studyInstall", group: "Palettes and windows", title: "Commentaries and words: install the highlighted one, or stop its download", sequences: ["Return"], scope: "studyLibrary", explanation: true },
+        { id: "studyRemove", group: "Palettes and windows", title: "Commentaries and words: remove the highlighted one", sequences: ["Delete"], scope: "studyLibrary", explanation: true },
         { id: "books", group: "Palettes and windows", title: "Navigate to a passage", sequences: ["Ctrl+K"], scope: "palette", command: true, keywords: "go to open jump reference" },
         { id: "history", group: "Palettes and windows", title: "History", sequences: ["Ctrl+H"], scope: "palette", command: true, keywords: "recent visited" },
         { id: "commands", group: "Palettes and windows", title: "Open commands", sequences: ["Ctrl+Space"], aliases: ["Ctrl+Shift+P"], aliasReason: "the command palette key in VS Code and its kin.", scope: "palette" },
@@ -6709,6 +6940,7 @@ ApplicationWindow {
         // one in; o in Compare and ctrl enter in Versions open the highlighted one.
         { id: "openBeside", group: "Palettes and windows", title: "Open a version beside this one", sequences: ["Shift+C"], command: true, keywords: "parallel side split translation window column" },
         { id: "closeColumns", group: "Commands only", title: "Close the versions beside", command: true, keywords: "parallel column side split" },
+        { id: "studyLibrary", group: "Commands only", title: "Add or remove commentaries and the original languages", command: true, keywords: "commentary install download greek hebrew interlinear words lexicon" },
         // The selection's text in each version, in a peek under it (PeekCard):
         // enter reads the highlighted one here, o beside, y copies it.
         { id: "compare", group: "Panels", title: "Compare the selection across versions", sequences: ["C"], command: true, keywords: "translations parallel" },
@@ -6984,6 +7216,7 @@ ApplicationWindow {
         if (action.id === "switchPane") return bible.ready && sidePanel.length > 0
         if (action.id === "unfollow") return following
         if (action.id === "peek") return hasSelection && chapterFootnotes.some(function(note) { return note.verse === bible.cursorVerse })
+        if (action.id === "words") return hasSelection
         if (action.id === "undo") return bible.canUndo
         if (action.id === "redo") return bible.canRedo
         if (action.id === "ribbon" || action.id === "removeRibbon") return bible.ready && !!bible.ribbon.versionId
@@ -7003,6 +7236,9 @@ ApplicationWindow {
         if (action.scope === "search") return "Bible search in the palette · " + keyText("bibleSearch")
         if (action.scope === "versions") return "Versions dialog"
         if (action.scope === "compare") return "Compare · " + keyText("compare")
+        if (action.scope === "commentary") return "Commentary · " + keyText("commentary")
+        if (action.scope === "words") return "Words · " + keyText("words")
+        if (action.scope === "studyLibrary") return "Commentaries and words"
         if (action.scope === "notes") return "Reader or notes preview"
         if (action.scope === "noteEditor") return "Writing a note or on the Desk"
         if (action.scope === "characters") return "Character selection · " + keyText("characterVisual")
@@ -7035,12 +7271,15 @@ ApplicationWindow {
         if (importGuide.visible) return { title: "Add version", scope: "importGuide" }
         if (versionDialog.visible) return { title: "Versions", scope: "versions" }
         if (peekCard.visible && peekKind === "compare") return { title: "Compare", scope: "compare" }
+        if (peekCard.visible && (peekKind === "words" || peekKind === "wordVerses")) return { title: "Words", scope: "words" }
+        if (studyDialog.visible) return { title: "Commentaries and words", scope: "studyLibrary" }
         if (passagePalette.visible) return paletteHistory && !paletteTextMode ? { title: "History", scope: "history" }
             : paletteTextMode ? { title: "Bible search", scope: "search" } : null
         if (modalOpen) return null
         if (charMode) return { title: "Selecting characters", scope: "characters" }
         if (marginOpen && marginKeys) {
             if (marksOpen || relatedOpen) return { title: marksOpen ? "Marks" : "See also", scope: "list" }
+            if (commentaryOpen) return { title: "Commentary", scope: "commentary" }
             return { title: notesOpen ? "Notes" : "The Desk", scope: "noteEditor" }
         }
         if (verseMode || rangeSelected) return { title: "Selecting verses", group: "Select" }
@@ -7583,6 +7822,9 @@ ApplicationWindow {
         case "closeColumns": closeColumns(); break
         case "compare": openCompareCard(); break
         case "peek": peekVerseFootnotes(); break
+        case "words": peekWords(); break
+        case "commentary": turnMargin(action); break
+        case "studyLibrary": openStudyLibrary(); break
         case "removeVersion": openVersions(true); break
         case "help": openHelpHere(); break
         case "about": aboutDialog.open(); break
@@ -7756,6 +7998,7 @@ ApplicationWindow {
     component ContextChapter: Shared.ContextChapter { controller: app; theme: desktop }
     component ChapterHeader: Shared.ChapterHeader { controller: app; theme: desktop }
     component ReaderColumn: Shared.ReaderColumn {}
+    component CommentaryPanel: Shared.CommentaryPanel {}
     component VerseTint: Shared.VerseTint { controller: app; theme: desktop }
     component VerseHighlights: Shared.VerseHighlights { controller: app }
     component SelectionMarks: Shared.SelectionMarks { ink: desktop.accent; dot: app.underlineDot; dotTop: app.underlineTop }
@@ -8656,6 +8899,7 @@ ApplicationWindow {
             if (app.marginMode === "desk") app.focusDesk()
             else if (app.marginMode === "marks") app.focusSavedList()
             else if (app.marginMode === "related") tagsUi.focusResults()
+            else if (app.marginMode === "commentary") commentaryUi.focusList()
             else if (app.hasSelection) app.focusNoteEnd()
             else notesPanel.forceActiveFocus()
         }
@@ -9548,6 +9792,26 @@ ApplicationWindow {
                     }
                 }
             }
+            SidePanel {
+                id: commentaryPanel
+                objectName: "commentaryPanel"
+                mode: "commentary"
+                Keys.onEscapePressed: function(event) { app.closePanel(); event.accepted = true }
+                // A press on the panel's chrome brings the keyboard to it.
+                PointHandler {
+                    objectName: "commentaryChromePress"
+                    onActiveChanged: if (!active && app.commentaryOpen && !app.marginKeys) { app.marginKeys = true; Qt.callLater(app.restorePanelFocus) }
+                }
+                CommentaryPanel {
+                    id: commentaryUi
+                    objectName: "commentaryUi"
+                    anchors.fill: parent
+                    anchors.margins: commentaryPanel.inset
+                    spacing: commentaryPanel.gap
+                    controller: app; theme: desktop; backend: app.tagBackend; library: app.study
+                    onMenuRequested: function(index, sceneX, sceneY) { app.openCommentaryMenu(index, sceneX, sceneY) }
+                }
+            }
             // See also in the Margin: TagsPanel lays its list out here (relatedHost).
             SidePanel {
                 id: relatedPanel
@@ -9563,7 +9827,7 @@ ApplicationWindow {
 
     // Footer: focus, Aa, the mode, and ? on the left; search, passage, and
     // version in the center; the Margin's panels on the right, in their tabs'
-    // order: Notes, Marks, See also, and Desk. Buttons in a group sit edge to edge (no gaps). The center stays
+    // order: Notes, Marks, See also, Commentary, and Desk. Buttons in a group sit edge to edge (no gaps). The center stays
     // centered. When cramped, both side groups stack into columns rising from
     // their bottom corners (the corner button stays where it was) and the
     // reader text keeps clear of them; the footer stays one row tall. Really
@@ -9602,7 +9866,7 @@ ApplicationWindow {
     readonly property real footerGap: 4 * controlScale
     readonly property real footerButton: 40 * controlScale
     readonly property real footerGroupGap: 24 * controlScale
-    readonly property int footerRightCount: bible.ready ? 4 : 0
+    readonly property int footerRightCount: bible.ready ? 5 : 0
     // The left group: focus, Aa, the mode, and Keybindings (Keybindings alone
     // before a version is installed).
     readonly property int footerLeftCount: bible.ready ? 4 : 1
@@ -9626,7 +9890,7 @@ ApplicationWindow {
     // for them under the chapter buttons (at their lowest, focus mode's).
     readonly property bool footerCollapsed: footerStacked && bible.ready
         && (footerCenterMin + 2 * footerSideReserve > footerAvailable
-            || height - footerMargin - footerLeftFull < (height + chapterNavSize) / 2 + footerGap)
+            || height - footerMargin - Math.max(footerLeftFull, footerRightFull) < (height + chapterNavSize) / 2 + footerGap)
     // Folded, the left group keeps the mode (and, in focus mode, its button).
     readonly property bool footerShowsHelp: !footerCollapsed
     readonly property bool footerShowsText: bible.ready && !footerCollapsed
@@ -9648,6 +9912,7 @@ ApplicationWindow {
             { id: "notes", text: "Notes", shortcut: menuKey("notes"), enabled: ready, run: function() { app.openMarginPanel("notes") } },
             { id: "annotations", text: "Marks", shortcut: menuKey("annotations"), enabled: ready, run: function() { app.openMarginPanel("annotations") } },
             { id: "related", text: "See also", shortcut: menuKey("related"), enabled: ready && hasSelection, run: function() { app.openMarginPanel("related") } },
+            { id: "commentary", text: "Commentary", shortcut: menuKey("commentary"), enabled: ready, run: function() { app.openMarginPanel("commentary") } },
             { id: "desk", text: "Desk", shortcut: menuKey("desk"), enabled: ready, run: function() { app.openMarginPanel("desk") } }
         ].filter(function(entry) { return !!entry })
     }
@@ -9811,7 +10076,7 @@ ApplicationWindow {
         anchors.rightMargin: app.footerMargin + app.chromeDock
         spacing: 0
         // One row, or a column bottom-aligned in the corner when cramped.
-        columns: app.footerStacked ? 1 : 6
+        columns: app.footerStacked ? 1 : 7
         visible: !app.findPromptOpen
         readonly property bool expanded: bible.ready && !app.footerCollapsed
         FloatingButton {
@@ -9843,6 +10108,16 @@ ApplicationWindow {
             label: "See also"
             keys: app.keyText("related")
             onClicked: app.openMarginPanel("related")
+        }
+        FloatingButton {
+            objectName: "commentaryControl"
+            glyph: "commentary"
+            selected: app.commentaryOpen
+            visible: floatingActions.expanded
+            available: bible.ready && !bible.busy && !app.modalOpen
+            label: "Commentary"
+            keys: app.keyText("commentary")
+            onClicked: app.openMarginPanel("commentary")
         }
         FloatingButton {
             objectName: "deskControl"
@@ -10687,6 +10962,129 @@ ApplicationWindow {
         }
     }
 
+    // Commentaries and the original languages' words: what AO Lab offers,
+    // each installed (enter) and removed (delete) here.
+    ModalCard {
+        id: studyDialog
+        objectName: "studyDialog"
+        onVisibleChanged: if (visible) studyList.forceActiveFocus()
+        onClosed: { app.study.clearError(); app.restorePanelFocus() }
+        contentItem: ColumnLayout {
+            spacing: 14 * app.scale
+            Label { objectName: "studyDialogTitle"; text: "Commentaries and words"; color: desktop.foreground; font.pixelSize: 22 * app.scale; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            Label {
+                text: "From AO Lab, which serves a chapter a file: one takes a minute or so to download, and then stays on this device."
+                color: desktop.muted; font.pixelSize: 13 * app.scale; Layout.fillWidth: true; wrapMode: Text.Wrap
+            }
+            ListView {
+                id: studyList
+                objectName: "studyLibraryList"
+                KineticScroll { animated: !app.reduceMotion }
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(contentHeight, Math.max(140 * app.scale, app.height - 330 * app.scale))
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                // A row for each, by its place: the entries change as one is
+                // installed, and the row chosen stays the one chosen.
+                model: app.studyEntries.length
+                keyNavigationEnabled: false
+                activeFocusOnTab: true
+                ScrollBar.vertical: OverlayScrollbar {}
+                Keys.onPressed: function(event) {
+                    const plain = (event.modifiers & ~Qt.KeypadModifier) === Qt.NoModifier
+                    if (plain && (event.key === Qt.Key_J || event.key === Qt.Key_Down)) app.moveStudyRow(1)
+                    else if (plain && (event.key === Qt.Key_K || event.key === Qt.Key_Up)) app.moveStudyRow(-1)
+                    else if (plain && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) app.actOnStudyRow(studyList.currentIndex)
+                    else if (plain && event.key === Qt.Key_Delete) app.removeStudyRow(studyList.currentIndex)
+                    else return
+                    event.accepted = true
+                }
+                delegate: Rectangle {
+                    id: studyRow
+                    required property int index
+                    readonly property var modelData: app.studyEntries[index] || ({ id: "", name: "" })
+                    readonly property bool chosen: index === studyList.currentIndex
+                    objectName: "studyRow:" + modelData.id
+                    width: studyList.width
+                    implicitHeight: studyRowText.implicitHeight + 16 * app.scale
+                    radius: Math.min(desktop.cornerRadius, 8 * app.scale)
+                    color: chosen ? app.tint(desktop.accent, 0.11) : "transparent"
+                    MouseArea {
+                        id: studyRowMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onClicked: function(mouse) {
+                            studyList.currentIndex = studyRow.index
+                            studyList.forceActiveFocus()
+                            if (mouse.button === Qt.RightButton) { const at = mapToItem(null, mouse.x, mouse.y); app.openStudyRowMenu(studyRow.index, at.x, at.y) }
+                        }
+                        onDoubleClicked: function(mouse) { if (mouse.button === Qt.LeftButton) app.actOnStudyRow(studyRow.index) }
+                    }
+                    Column {
+                        id: studyRowText
+                        x: 12 * app.scale
+                        y: 8 * app.scale
+                        width: parent.width - 24 * app.scale - studyRowMore.width - studyRowState.width - 16 * app.scale
+                        spacing: 2 * app.scale
+                        Text {
+                            objectName: "studyRowName:" + studyRow.modelData.id
+                            width: parent.width
+                            text: studyRow.modelData.name
+                            textFormat: Text.PlainText
+                            color: desktop.foreground
+                            font.family: desktop.fontFamily
+                            font.pixelSize: 14 * app.scale
+                            wrapMode: Text.Wrap
+                        }
+                        Text {
+                            width: parent.width
+                            text: (studyRow.modelData.blurb ? studyRow.modelData.blurb + "\n" : "") + app.studyRights(studyRow.modelData)
+                            textFormat: Text.PlainText
+                            color: desktop.muted
+                            font.family: desktop.fontFamily
+                            font.pixelSize: 12 * app.scale
+                            wrapMode: Text.Wrap
+                        }
+                    }
+                    Text {
+                        id: studyRowState
+                        objectName: "studyRowState:" + studyRow.modelData.id
+                        anchors.right: studyRowMore.left
+                        anchors.rightMargin: 8 * app.scale
+                        y: 9 * app.scale
+                        text: app.studyState(studyRow.modelData)
+                        textFormat: Text.PlainText
+                        color: app.study.installing === studyRow.modelData.id ? desktop.accent : desktop.muted
+                        font.family: desktop.fontFamily
+                        font.pixelSize: 12 * app.scale
+                    }
+                    RowMore {
+                        id: studyRowMore
+                        objectName: "studyRowMore:" + studyRow.modelData.id
+                        anchors.right: parent.right
+                        anchors.rightMargin: 6 * app.scale
+                        y: 5 * app.scale
+                        shown: studyRowMouse.containsMouse || studyRow.chosen
+                        onMenuRequested: function(sceneX, sceneY) { app.openStudyRowMenu(studyRow.index, sceneX, sceneY) }
+                    }
+                }
+            }
+            Label {
+                objectName: "studyDialogError"
+                text: app.study.error; visible: text.length > 0
+                color: desktop.error; font.pixelSize: 13 * app.scale; Layout.fillWidth: true; wrapMode: Text.Wrap
+                Accessible.role: Accessible.AlertMessage
+            }
+            HintRow {
+                objectName: "studyDialogHints"
+                theme: desktop
+                parts: app.studyHintParts()
+                pixelSize: 11 * app.scale
+                Layout.fillWidth: true
+            }
+        }
+    }
     ModalCard {
         id: clearHistoryConfirmation
         objectName: "clearHistoryConfirmation"
@@ -11266,6 +11664,7 @@ ApplicationWindow {
                         onClicked: desktop.openExternal(entry.detailsUrl)
                     }
                     Label { objectName: "aboutCrossReferences"; text: "Cross-references beyond a version's own: \u201cCross references\u201d by OpenBible.info (openbible.info/labs/cross-references), licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0), converted for " + desktop.appName + ": entries without positive votes dropped, duplicates merged. Community-ranked; they follow the version's own in See also."; color: desktop.muted; wrapMode: Text.Wrap; Layout.fillWidth: true; font.pixelSize: 12 * app.scale }
+                    Label { objectName: "aboutStudy"; text: "Commentaries, and the Greek and Hebrew words of each verse (the Berean Standard Bible's interlinear tables, in the public domain), come from AO Lab when you add them; Commentaries and words lists each one's rights. The brief lexicon they are read with: the Translators Brief lexicons of Extended Strongs, data created by STEPBible.org based on work at Tyndale House Cambridge (STEPBible.github.io/STEPBible-Data), licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0), converted for " + desktop.appName + ": one entry a Strong's number, markup removed, the Hebrew definitions left out."; color: desktop.muted; wrapMode: Text.Wrap; Layout.fillWidth: true; font.pixelSize: 12 * app.scale }
                     Label { text: desktop.appName + " " + desktop.version + " · Application code licensed under MIT\nNo account required"; color: desktop.muted; font.pixelSize: 11 * app.scale; wrapMode: Text.Wrap; Layout.fillWidth: true }
                     QuietButton { text: "Open local data folder ↗"; compact: true; onClicked: desktop.openExternal("file://" + bible.dataDirectory()) }
                 }

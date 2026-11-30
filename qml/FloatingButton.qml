@@ -176,6 +176,10 @@ Button {
                     ctx.moveTo(15.4, 3); ctx.lineTo(21.4, 5.6); ctx.lineTo(18.2, 9.2); ctx.closePath()
                     ctx.fill()
                     ctx.beginPath()
+                } else if (glyph === "commentary") {
+                    // Commentary: a book lying open, its pages meeting at the spine.
+                    ctx.moveTo(12, 7); ctx.lineTo(8.5, 4.5); ctx.lineTo(2.5, 4.5); ctx.lineTo(2.5, 18); ctx.lineTo(8.5, 18); ctx.lineTo(12, 20.5)
+                    ctx.lineTo(15.5, 18); ctx.lineTo(21.5, 18); ctx.lineTo(21.5, 4.5); ctx.lineTo(15.5, 4.5); ctx.lineTo(12, 7); ctx.lineTo(12, 20.5)
                 } else if (glyph === "study") {
                     // See also: a link, two open loops joined by a bar, on the
                     // diagonal (scaled to keep its corners inside the box).
