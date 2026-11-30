@@ -21,6 +21,10 @@ ColumnLayout {
     // The close button's tooltip.
     property string closeTip: ""
     default property alias actions: buttons.data
+    // A control the quiet line begins with, before the subtitle (Commentary's
+    // choice of commentary), while `leadShown`.
+    property alias lead: leadSlot.data
+    property bool leadShown: false
     signal closeRequested()
     // The Margin's panels, as the footer's buttons order them: the action
     // that opens each, and its tab.
@@ -61,6 +65,7 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         spacing: 8 * header.controller.scale
+        RowLayout { id: leadSlot; visible: header.leadShown; spacing: 0 }
         Text {
             objectName: header.subtitleName
             Layout.fillWidth: true

@@ -181,7 +181,10 @@ ColumnLayout {
     }
     function step(direction) {
         if (installed.length < 2) { controller.rejected(installed.length ? "Only " + current.shortName + " is installed" : ""); return }
-        chosen = installed[(currentIndex + direction + installed.length) % installed.length].id
+        choose(installed[(currentIndex + direction + installed.length) % installed.length].id)
+    }
+    function choose(id) {
+        chosen = id
         backend.saveCommentary(chosen)
     }
     function selectSection(index) {
@@ -214,6 +217,8 @@ ColumnLayout {
             controller.moreHint]
     }
     signal menuRequested(int index, real sceneX, real sceneY)
+    // The header's dropdown of the commentaries installed, under its left edge.
+    signal choicesRequested(real sceneX, real sceneY)
     // gg, and the menu key on the current entry (its other keys are Keys.onPressed's).
     Shortcut { sequence: "G, G"; enabled: panel.listKeys; onActivated: panel.moveSection(-panel.sections.length) }
     Shortcut {
@@ -228,8 +233,69 @@ ColumnLayout {
         theme: panel.theme
         Layout.fillWidth: true
         title: "Commentary"
-        subtitle: panel.current ? panel.current.shortName + " · " + panel.backend.passage
-                  + (panel.installed.length > 1 ? " · " + (panel.currentIndex + 1) + " of " + panel.installed.length : "") : panel.backend.passage
+        // The commentary read, then the chapter: its name alone where it is
+        // the only one, a dropdown of them where there are others.
+        subtitle: !panel.current ? panel.backend.passage
+            : (panel.installed.length > 1 ? "" : panel.current.shortName + " ") + "· " + panel.backend.passage
+        leadShown: panel.installed.length > 1
+        lead: AbstractButton {
+            id: choice
+            objectName: "commentaryChoice"
+            text: panel.current ? panel.current.shortName : ""
+            padding: 0
+            hoverEnabled: true
+            // (h and l turn through them by key: this takes no keyboard.)
+            focusPolicy: Qt.NoFocus
+            implicitWidth: choiceRow.implicitWidth
+            implicitHeight: choiceRow.implicitHeight
+            readonly property color ink: hovered || down ? panel.theme.accent : panel.theme.muted
+            contentItem: Row {
+                id: choiceRow
+                spacing: 5 * panel.controller.scale
+                Text {
+                    objectName: "commentaryChoiceName"
+                    text: choice.text
+                    textFormat: Text.PlainText
+                    color: choice.ink
+                    font.family: panel.theme.fontFamily
+                    font.pixelSize: 13 * panel.controller.scale
+                }
+                // A chevron down: it opens a list.
+                Canvas {
+                    width: 9 * panel.controller.scale
+                    height: width
+                    anchors.verticalCenter: parent.verticalCenter
+                    property color ink: choice.ink
+                    onInkChanged: requestPaint()
+                    onPaint: {
+                        const ctx = getContext("2d")
+                        ctx.reset()
+                        ctx.scale(width / 9, height / 9)
+                        ctx.strokeStyle = ink
+                        ctx.lineWidth = 1.3
+                        ctx.lineCap = "square"
+                        ctx.lineJoin = "miter"
+                        ctx.beginPath()
+                        ctx.moveTo(1.5, 3.25); ctx.lineTo(4.5, 6.25); ctx.lineTo(7.5, 3.25)
+                        ctx.stroke()
+                    }
+                }
+            }
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            AppToolTip {
+                theme: panel.theme
+                uiScale: panel.controller.scale
+                visible: choice.hovered
+                text: "Choose a commentary · " + choice.Accessible.description
+            }
+            Accessible.role: Accessible.ButtonMenu
+            Accessible.name: "Commentary: " + text
+            Accessible.description: KeyNotation.format("H") + " " + KeyNotation.format("L")
+            onClicked: {
+                const at = mapToItem(null, 0, height + 4 * panel.uiScale)
+                panel.choicesRequested(at.x, at.y)
+            }
+        }
         titleName: "commentaryTitle"; subtitleName: "commentarySubtitle"; closeName: "commentaryClose"
         closeTip: "Close Commentary · " + panel.controller.escapeText
         onCloseRequested: panel.controller.closeNotes()

@@ -463,7 +463,11 @@ private slots:
         }
         const auto toast = [&] { return object("toast")->property("text").toString(); };
         const auto sections = [&] { return value(object("commentaryUi")->property("sections")).toList(); };
-        const auto subtitle = [&] { return object("commentarySubtitle")->property("text").toString(); };
+        // The header's quiet line: the commentary read (a dropdown of them where there are others), then the chapter.
+        const auto subtitle = [&] {
+            auto choice = item("commentaryChoice");
+            return (choice && choice->isVisible() ? choice->property("text").toString() + " " : QString()) + object("commentarySubtitle")->property("text").toString();
+        };
         navigate("John 3:16");
         // shift I: the panel, with nothing to read yet and a way to add it.
         key(Qt::Key_I, Qt::ShiftModifier);
@@ -656,13 +660,41 @@ private slots:
             key(Qt::Key_Escape); QTRY_VERIFY(!dialog->property("visible").toBool());
         }
         QTRY_VERIFY(item("commentaryList")->hasActiveFocus());
-        QTRY_COMPARE(subtitle(), QStringLiteral("Matthew Henry \u00b7 John 3 \u00b7 1 of 2"));
+        QTRY_COMPARE(subtitle(), QStringLiteral("Matthew Henry \u00b7 John 3"));
         QVERIFY(object("commentaryHints")->property("plainText").toString().startsWith("h l commentary    enter select    y copy"));
-        key(Qt::Key_L); QTRY_COMPARE(subtitle(), QStringLiteral("Tyndale Notes \u00b7 John 3 \u00b7 2 of 2"));
+        key(Qt::Key_L); QTRY_COMPARE(subtitle(), QStringLiteral("Tyndale Notes \u00b7 John 3"));
         QTRY_COMPARE(object("commentarySectionText:2")->property("text").toString(), QString("Notes on the love of God (see Rom 5:8)."));
         QCOMPARE(bible->savedCommentary(), QString("tyndale"));
-        key(Qt::Key_L); QTRY_COMPARE(subtitle(), QStringLiteral("Matthew Henry \u00b7 John 3 \u00b7 1 of 2"));
-        key(Qt::Key_H); QTRY_COMPARE(subtitle(), QStringLiteral("Tyndale Notes \u00b7 John 3 \u00b7 2 of 2"));
+        key(Qt::Key_L); QTRY_COMPARE(subtitle(), QStringLiteral("Matthew Henry \u00b7 John 3"));
+        // With more than one, the name of the one read is a dropdown of them: it opens under its own
+        // left edge, on the one read (marked), and a click there turns to another.
+        {
+            auto choice = item("commentaryChoice"); auto menu = object("contextMenu"); QVERIFY(choice && choice->isVisible());
+            QCOMPARE(choice->property("text").toString(), QString("Matthew Henry"));
+            QCOMPARE(object("commentarySubtitle")->property("text").toString(), QStringLiteral("\u00b7 John 3"));
+            const auto texts = [&] {
+                QStringList found;
+                for (const auto &entry : value(menu->property("layout")).toList()) found << entry.toMap()["text"].toString();
+                return found;
+            };
+            const QPointF at = choice->mapToScene(QPointF(0, 0));
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, choice->mapToScene(QPointF(choice->width() / 2, choice->height() / 2)).toPoint());
+            QTRY_VERIFY(menu->property("visible").toBool()); QCOMPARE(menu->property("target").toString(), QString("commentaries"));
+            QCOMPARE(texts(), QStringList({QStringLiteral("\u2713  Matthew Henry"), QStringLiteral("    Tyndale Notes")}));
+            QCOMPARE(menu->property("currentIndex").toInt(), 0);
+            QCOMPARE(menu->property("x").toDouble(), double(qRound(at.x()))); QVERIFY(menu->property("y").toDouble() >= at.y() + choice->height());
+            QVERIFY(QMetaObject::invokeMethod(menu, "triggerId", Q_ARG(QVariant, QString("tyndale"))));
+            QTRY_COMPARE(subtitle(), QStringLiteral("Tyndale Notes \u00b7 John 3")); QCOMPARE(bible->savedCommentary(), QString("tyndale"));
+            QTRY_VERIFY(!menu->property("visible").toBool()); QTRY_VERIFY(item("commentaryList")->hasActiveFocus());
+            // Opened again, it begins on the one now read; esc leaves it as it is.
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, choice->mapToScene(QPointF(choice->width() / 2, choice->height() / 2)).toPoint());
+            QTRY_VERIFY(menu->property("visible").toBool()); QCOMPARE(menu->property("currentIndex").toInt(), 1);
+            QCOMPARE(texts(), QStringList({QStringLiteral("    Matthew Henry"), QStringLiteral("\u2713  Tyndale Notes")}));
+            key(Qt::Key_Escape); QTRY_VERIFY(!menu->property("visible").toBool());
+            QCOMPARE(subtitle(), QStringLiteral("Tyndale Notes \u00b7 John 3"));
+        }
+        key(Qt::Key_L); QTRY_COMPARE(subtitle(), QStringLiteral("Matthew Henry \u00b7 John 3"));
+        key(Qt::Key_H); QTRY_COMPARE(subtitle(), QStringLiteral("Tyndale Notes \u00b7 John 3"));
         // Removed in the library (delete): the panel reads the one that is left.
         key(Qt::Key_I, Qt::ControlModifier); QTRY_VERIFY(dialog->property("opened").toBool());
         {
@@ -675,6 +707,8 @@ private slots:
         QCOMPARE(study()->commentaries().size(), 1);
         key(Qt::Key_Escape); QTRY_VERIFY(!dialog->property("visible").toBool());
         QTRY_COMPARE(subtitle(), QStringLiteral("Matthew Henry \u00b7 John 3"));
+        // (The only one left: its name alone, no dropdown.)
+        QVERIFY(!item("commentaryChoice")->isVisible()); QCOMPARE(object("commentarySubtitle")->property("text").toString(), QStringLiteral("Matthew Henry \u00b7 John 3"));
         // A download that fails says why in the library, and leaves nothing.
         ao.bodies.remove("/api/c/john-gill/books.json");
         QVERIFY(QMetaObject::invokeMethod(window, "runCommand", Q_ARG(QVariant, "studyLibrary"))); QTRY_VERIFY(dialog->property("opened").toBool());

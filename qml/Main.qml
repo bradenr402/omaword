@@ -5697,6 +5697,15 @@ ApplicationWindow {
         if (shown) commentaryUi.focusList()
         Qt.callLater(app.keepSelectionInView)
     }
+    // The commentaries installed, in a dropdown under the one read (the
+    // header's name of it), which is marked and where the menu begins.
+    function openCommentaryChoices(sceneX, sceneY) {
+        const reading = commentaryUi.current ? commentaryUi.current.id : ""
+        contextMenu.show("commentaries", commentaryUi.installed.map(function(entry) {
+            return { id: entry.id, text: (entry.id === reading ? "\u2713  " : "    ") + entry.shortName, run: function() { commentaryUi.choose(entry.id) } }
+        }), sceneX, sceneY)
+        contextMenu.currentIndex = Math.max(0, commentaryUi.currentIndex)
+    }
     // An entry's menu (its right click, its ⋯, the menu key): Select its verse · Copy · Add to Desk.
     function openCommentaryMenu(index, sceneX, sceneY) {
         const section = commentaryUi.sections[index]
@@ -9852,6 +9861,7 @@ ApplicationWindow {
                     controller: app; theme: desktop; backend: app.tagBackend; library: app.study
                     onMenuRequested: function(index, sceneX, sceneY) { app.openCommentaryMenu(index, sceneX, sceneY) }
                     onBoundary: sounds.play("boundary")
+                    onChoicesRequested: function(sceneX, sceneY) { app.openCommentaryChoices(sceneX, sceneY) }
                 }
             }
             // See also in the Margin: TagsPanel lays its list out here (relatedHost).
