@@ -355,7 +355,14 @@ private slots:
         QCOMPARE(object("peekTitle")->property("text").toString(), QString("Compare · John 1:1 · 2 versions"));
         QCOMPARE(object("peekRowTitle:0")->property("text").toString(), bible->versionAbbreviation() + " · reading");
         QCOMPARE(object("peekRowText:0")->property("text").toString(), QString("Another edition."));
-        QVERIFY(object("peekRowText:1")->property("text").toString().startsWith("In the beginning was the Word."));
+        QVERIFY(object("peekRowText:1")->property("plainText").toString().startsWith("In the beginning was the Word."));
+        // The version read is plain; another's words it does not share are at
+        // full ink, the rest (here its punctuation) muted.
+        QVERIFY(!object("peekRowText:0")->property("marked").toBool());
+        QVERIFY(object("peekRowText:1")->property("marked").toBool());
+        QCOMPARE(object("peekRowText:1")->property("color").value<QColor>(), object("peekRowTitle:0")->property("color").value<QColor>());
+        QVERIFY2(object("peekRowText:1")->property("text").toString().startsWith("<font color=\"" + object("peekRowText:0")->property("color").value<QColor>().name()
+                 + "\">In</font> <font"), qPrintable(object("peekRowText:1")->property("text").toString()));
         QVERIFY(card->property("y").toDouble() > anchor.y()); // Under the passage, not over it.
         verifyPeekFits();
         // It starts on the other version; k and j step, never past the ends.
@@ -400,7 +407,7 @@ private slots:
         navigate("John 3:16"); call("readerFocus"); key(Qt::Key_C); QTRY_VERIFY(card->property("opened").toBool());
         QTRY_VERIFY(object("peekRowText:1"));
         int missing = -1;
-        for (int i = 0; i < 2; ++i) if (object("peekRowText:" + QString::number(i))->property("text").toString() == "Not in this version") missing = i;
+        for (int i = 0; i < 2; ++i) if (object("peekRowText:" + QString::number(i))->property("plainText").toString() == "Not in this version") missing = i;
         QVERIFY(missing >= 0);
         card->setProperty("currentRow", missing); window->setProperty("compareRow", missing);
         key(Qt::Key_Y); QVERIFY(card->property("opened").toBool()); QVERIFY(object("toast")->property("text").toString().startsWith("Not in "));

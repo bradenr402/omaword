@@ -1,6 +1,7 @@
 #include "testenvironment.h"
 #include <QtTest/QTest>
 #include "biblebackend.h"
+#include "textdiff.h"
 #include "legacybackup.h"
 #include "biblebooks.h"
 #include "textselection.h"
@@ -1555,6 +1556,38 @@ private slots:
             QVERIFY(row.toMap()["text"].toString().contains("GEN 1:2"));
         }
         bible->clearSelection(); QVERIFY(bible->compareVersions().isEmpty());
+    }
+    // Compare's differences: the words one wording has that the other lacks
+    // in order, whatever their case and the punctuation around them.
+    void wordsThatDiffer() {
+        const auto differing = [](const QString &base, const QString &text) {
+            QList<TextDiff::Span> spans; QStringList words;
+            if (!TextDiff::differing(base, text, &spans)) return QStringList{"(not compared)"};
+            for (const auto &span : spans) words << text.mid(span.start, span.length);
+            return words;
+        };
+        QCOMPARE(differing("For God so loved the world.", "For God so loved the world."), QStringList());
+        QCOMPARE(differing("For God so loved the world,", "\u201cFOR god so loved the World\u201d \u2014"), QStringList());
+        QCOMPARE(differing("For God so loved the world, that he gave his only begotten Son,",
+                           "For this is the way God loved the world: He gave his one and only Son,"),
+                 (QStringList{"this", "is", "the", "way", "one", "and"}));
+        QCOMPARE(differing("the LORD\u2019s house", "The Lord's own house,\nforever"), (QStringList{"own", "forever"}));
+        QCOMPARE(differing("", "Only here."), (QStringList{"Only", "here"}));
+        QCOMPARE(differing("Only there.", ""), QStringList());
+        // Words moved are another wording: only one of the three is shared in order.
+        QCOMPARE(differing("grace and truth", "truth and grace").size(), 2);
+        // Too long to compare: nothing is marked.
+        QList<TextDiff::Span> spans;
+        QVERIFY(!TextDiff::differing(QString("word ").repeated(1501), "word", &spans)); QVERIFY(spans.isEmpty());
+        QVERIFY(TextDiff::differing(QString("word ").repeated(1500), QString("word ").repeated(1499) + "more", &spans)); QCOMPARE(spans.size(), 1);
+        // Each other version's row has them; the one read has none to have.
+        install(net); install(kjv); QVERIFY(bible->navigate("GEN 1:2"));
+        for (const auto &value : bible->compareVersions()) {
+            const auto row = value.toMap();
+            QCOMPARE(row.contains("differs"), !row["active"].toBool());
+            for (const auto &span : row["differs"].toList())
+                QVERIFY(span.toMap()["start"].toInt() + span.toMap()["length"].toInt() <= row["text"].toString().size());
+        }
     }
     void deskPageAcrossVersionsAndWindows() {
         install(net); BibleBackend peer; QVERIFY(peer.deskPage().isEmpty());

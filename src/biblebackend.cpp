@@ -2,6 +2,7 @@
 #include "brand.h"
 #include "biblebooks.h"
 #include "scripturesearch.h"
+#include "textdiff.h"
 #include "textselection.h"
 
 #include <QClipboard>
@@ -1310,6 +1311,21 @@ QVariantList BibleBackend::compareVersions(QVariantMap scope) const
             row["available"] = true; row["reference"] = canonical.value("reference"); row["text"] = text;
         }
         rows.append(row);
+    }
+    // The words each other version does not share with the one read
+    // (`differs`, UTF-16 spans of its text; absent where they were not
+    // compared: the version read, one without the passage, a long passage).
+    QString read;
+    for (const auto &row : std::as_const(rows)) if (row.toMap().value("active").toBool()) read = row.toMap().value("text").toString();
+    for (auto &value : rows) {
+        auto row = value.toMap();
+        QList<TextDiff::Span> spans;
+        if (read.isEmpty() || row.value("active").toBool() || !row.value("available").toBool()
+                || !TextDiff::differing(read,row.value("text").toString(),&spans)) continue;
+        QVariantList differs;
+        for (const auto &span : std::as_const(spans)) differs.append(QVariantMap{{"start",span.start},{"length",span.length}});
+        row["differs"] = differs;
+        value = row;
     }
     return rows;
 }

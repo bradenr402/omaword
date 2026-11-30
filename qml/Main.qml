@@ -4279,10 +4279,11 @@ ApplicationWindow {
     property var compareRows: []
     property int compareRow: 0
     onCompareRowChanged: peekCard.currentRow = compareRow
-    // Compare (c): the selection's text in every installed version. Opened
-    // to read one beside (shift C, `beside`), it lists the other versions,
-    // with the selection's text where there is one, and enter opens the
-    // highlighted one beside.
+    // Compare (c): the selection's text in every installed version, the
+    // words another version does not share with the one read at full ink
+    // and the rest muted (`differs`). Opened to read one beside (shift C,
+    // `beside`), it lists the other versions, with the selection's text
+    // where there is one, and enter opens the highlighted one beside.
     property bool compareForBeside: false
     function openCompareCard(beside) {
         compareForBeside = !!beside
@@ -4302,7 +4303,8 @@ ApplicationWindow {
         peekCard.body = ""
         peekCard.rows = compareRows.map(function(row) {
             return { title: row.abbreviation + (row.active ? " · reading" : "") + (row.available && row.reference && row.reference !== bible.selectionReference ? " · " + row.reference : ""),
-                text: row.available ? row.text : "Not in this version", muted: !row.available }
+                text: row.available ? row.text : "Not in this version", muted: !row.available,
+                differs: row.differs === undefined ? undefined : Array.from(row.differs) }
         })
         peekCard.currentRow = compareRow
         const point = verseMenuPoint(bible.selectedEnd || bible.cursorVerse)

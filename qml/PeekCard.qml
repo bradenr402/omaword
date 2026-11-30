@@ -6,6 +6,7 @@ import QtQuick.Layouts
 // qmllint disable import
 import OmaWord.Reader 1.0
 // qmllint enable import
+import "KeyNotation.js" as KeyNotation
 
 // A peek: what the text points to (a footnote) or how other versions read it
 // (Compare), read where it is, without leaving the passage or opening a
@@ -23,6 +24,8 @@ Popup {
     property var parts: []
     // A list in place of the body (Compare): rows {title, text, muted}, the
     // current one tinted; a click on a row makes it current (rowClicked).
+    // A row with `differs` (spans {start, length} of its text) shows those
+    // words at full ink and the rest muted: what a version says otherwise.
     property var rows: []
     property int currentRow: 0
     property point origin: Qt.point(0, 0)
@@ -55,6 +58,17 @@ Popup {
         const below = origin.y + anchorLine + gap
         x = Math.round(Math.max(8, Math.min(origin.x - 12 * uiScale, area.width - width - 8)))
         y = Math.round(below + height <= area.height - 8 ? below : Math.max(8, origin.y - height - gap))
+    }
+    function markedText(text, spans) {
+        const ink = String(theme.foreground)
+        let html = "", at = 0
+        const plain = function(part) { return KeyNotation.escapeHtml(part).replace(/\n/g, "<br>") }
+        for (const span of Array.from(spans || [])) {
+            if (span.start < at || span.start + span.length > text.length) continue
+            html += plain(text.slice(at, span.start)) + '<font color="' + ink + '">' + plain(text.substr(span.start, span.length)) + "</font>"
+            at = span.start + span.length
+        }
+        return html + plain(text.slice(at))
     }
     onWidthChanged: if (visible) place()
     onHeightChanged: if (visible) place()
@@ -127,10 +141,12 @@ Popup {
                         width: parent.width
                         // A version listed without a passage (Open beside, nothing selected) has its name alone.
                         visible: text.length > 0
-                        text: row.modelData.text
-                        textFormat: Text.PlainText
+                        readonly property string plainText: row.modelData.text
+                        readonly property bool marked: row.modelData.differs !== undefined
+                        text: marked ? card.markedText(plainText, row.modelData.differs) : plainText
+                        textFormat: marked ? Text.StyledText : Text.PlainText
                         wrapMode: Text.Wrap
-                        color: row.modelData.muted ? card.theme.muted : card.theme.foreground
+                        color: row.modelData.muted || marked ? card.theme.muted : card.theme.foreground
                         font.family: card.theme.fontFamily
                         font.pixelSize: 14 * card.uiScale
                         lineHeight: 1.25

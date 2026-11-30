@@ -375,7 +375,9 @@ public:
     // selection), in library order: {versionId, abbreviation, name, active,
     // available, reference, text}. text is laid out as copySelection(true);
     // available is false where a version lacks an endpoint (its numbering
-    // differs, or it has no such book).
+    // differs, or it has no such book). Another version's row also has
+    // `differs`, the words it does not share with the one read ({start,
+    // length} into its text), unless the passage is too long to compare.
     Q_INVOKABLE QVariantList compareVersions(QVariantMap scope = QVariantMap()) const;
     // The chapters shown beside the one read, in order, each {book, chapter,
     // title, first, last (its selected verses, or 0), before}: those a

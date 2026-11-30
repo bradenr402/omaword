@@ -415,6 +415,10 @@ user's real data for development or tests.
 - Compare (`PeekCard`, `peekKind` "compare") is the one list of a passage in
   every version: opened for Open beside (`compareForBeside`) it lists the other
   versions and `enter` opens one beside. Versions only switches and manages.
+  Another version's words outside the longest run it shares, in order, with
+  the one read (`TextDiff::differing`, by word, without case or the
+  punctuation around) stand at full ink, the rest muted; a passage of over
+  1,500 words is not compared, the table growing with the product.
 - `previewMarkdown` prepares user Markdown before Qt imports it. Images become
   links with alt text and a drawn image glyph; HTML displays literally. Preserve
   code, autolinks, and link destinations. Markers carry quote/paragraph structure
