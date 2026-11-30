@@ -12,9 +12,12 @@ import "KeyNotation.js" as KeyNotation
 // chapter read, an entry after another, each under the verses it is on (to
 // the one before the next entry's), after the chapter's introduction. It
 // follows the reading: while the reader has the keyboard, the entry on the
-// cursor's verse is at the top. With the keyboard here, j k scroll, h l turn
-// to another commentary, enter selects the entry's first verse in the
-// reader, y copies the entry, and d quotes it on the Desk.
+// cursor's verse is at the top. With the keyboard here it is a list, as the
+// other panels' are: j k (↑ ↓) step through its entries, gg and shift G go
+// to the first and the last, enter selects the entry's first verse in the
+// reader, y copies the entry, and d quotes it on the Desk. An entry may run
+// to many screens, so ctrl d, ctrl u, and the page keys scroll its text, as
+// they do the reader's; h l turn to another commentary.
 ColumnLayout {
     id: panel
     // The reader window (Main), the live theme, the window's backend, and
@@ -54,6 +57,7 @@ ColumnLayout {
             })
         }
         sections = list
+        currentSection = list.length ? 0 : -1
         Qt.callLater(function() { panel.follow(true) })
     }
     // The entry on the cursor's verse (-1: none, or nothing selected).
@@ -70,17 +74,108 @@ ColumnLayout {
     // here the reader scrolls it themselves.
     function follow(now) {
         if (!shown || !sections.length || (controller.marginKeys && now !== true)) return
-        list.positionViewAtIndex(Math.max(0, cursorSection), ListView.Beginning)
+        chooseSection(Math.max(0, cursorSection), "top")
     }
-    // The section at the top of the view: what enter and y act on.
-    readonly property int topSection: sections.length ? Math.max(0, list.indexAt(4, list.contentY + 6 * uiScale)) : -1
-    // The keyboard here: on what it has to read, else on its Add button, else on itself.
-    function focusList() { (list.visible ? list : emptyAdd.visible ? emptyAdd : panel).forceActiveFocus() }
-    Keys.onPressed: function(event) {
+    // The current entry, which enter, y, and d act on, marked while the
+    // keyboard is here: the one stepped to or clicked. It is always one in
+    // sight: scrolled out of it, the entry at the top takes its place.
+    property int currentSection: -1
+    // (Placing the view for an entry chosen: no scrolling of the reader's.)
+    property bool placing: false
+    readonly property bool listKeys: shown && controller.marginKeys && !controller.modalOpen
+    // A step past the first or the last entry.
+    signal boundary()
+    // (`place`: "top" as the reading is followed; "show" for a step, which
+    // scrolls only as far as it must, as the other panels' lists do; a click
+    // scrolls nowhere.)
+    function chooseSection(index, place) {
+        const was = currentSection
+        placing = true
+        currentSection = index
+        if (place === "top") { list.positionViewAtIndex(index, ListView.Beginning); settle() }
+        else if (place === "show") show(index, was)
+        placing = false
+    }
+    // The view places an entry it has not laid out by a guess at the lengths
+    // before it, and they differ by screens: laid out, it keeps to its bounds.
+    function settle() { list.forceLayout(); list.returnToBounds() }
+    // An entry stepped to from `was` comes into sight whole, the view moving no
+    // further than that takes: not at all for one in sight, to the view's end
+    // for one below it, and to its start for one above or longer than the view.
+    function show(index, was) {
+        let item = list.itemAtIndex(index), fresh = false
+        if (!item) {
+            // (Not laid out, so far off: brought in for its own place and length.)
+            list.positionViewAtIndex(index, ListView.Beginning)
+            list.forceLayout()
+            item = list.itemAtIndex(index)
+            fresh = true
+            if (!item) return
+        }
+        const fits = item.height <= list.height
+        let to = list.contentY
+        if (!fits || item.y < to) to = item.y
+        else if (item.y + item.height > to + list.height || (fresh && index > was)) to = item.y + item.height - list.height
+        list.contentY = to
+        settle()
+    }
+    function moveSection(delta) {
+        if (!sections.length) { controller.rejected(); return }
+        const next = Math.max(0, Math.min(sections.length - 1, Math.max(0, currentSection) + delta))
+        if (next === currentSection) { boundary(); return }
+        chooseSection(next, "show")
+    }
+    function keepCurrentInSight() {
+        if (placing || !sections.length) return
+        const item = list.itemAtIndex(currentSection)
+        if (item && item.y + item.height > list.contentY && item.y < list.contentY + list.height) return
+        // (The top of the view may fall between two entries.)
+        const y = list.contentY + 6 * uiScale
+        const top = list.indexAt(4, y) >= 0 ? list.indexAt(4, y) : list.indexAt(4, y + list.spacing + 1)
+        if (top >= 0) currentSection = top
+    }
+    // ctrl d and ctrl u half a page of the text, ctrl f, ctrl b, and the page keys a page.
+    function scrollText(event) {
         const mods = event.modifiers & ~Qt.KeypadModifier
-        if (mods === Qt.NoModifier && (event.key === Qt.Key_H || event.key === Qt.Key_Left)) step(-1)
-        else if (mods === Qt.NoModifier && (event.key === Qt.Key_L || event.key === Qt.Key_Right)) step(1)
+        const page = Math.max(40 * uiScale, list.height - 40 * uiScale)
+        let delta = 0
+        if (mods === Qt.ControlModifier && event.key === Qt.Key_D) delta = page / 2
+        else if (mods === Qt.ControlModifier && event.key === Qt.Key_U) delta = -page / 2
+        else if ((mods === Qt.ControlModifier && event.key === Qt.Key_F) || (mods === Qt.NoModifier && event.key === Qt.Key_PageDown)) delta = page
+        else if ((mods === Qt.ControlModifier && event.key === Qt.Key_B) || (mods === Qt.NoModifier && event.key === Qt.Key_PageUp)) delta = -page
+        else return false
+        const top = list.originY, bottom = list.originY + Math.max(0, list.contentHeight - list.height)
+        const to = Math.max(top, Math.min(bottom, list.contentY + delta))
+        if (to === list.contentY) boundary()
+        list.contentY = to
+        return true
+    }
+    // The current entry's menu, by key: beside its title, or the view's top where that is out of sight.
+    function menuAtCurrent() {
+        const item = list.itemAtIndex(currentSection)
+        const at = list.mapToItem(null, 24 * uiScale, Math.min(list.height, (item ? Math.max(0, item.y - list.contentY) : 0) + 28 * uiScale))
+        menuRequested(currentSection, at.x, at.y)
+    }
+    // The keyboard here: on what it has to read, else on its Add button, else
+    // on itself. It stays here as that changes (the entries come a moment
+    // after the panel opens, and a chapter may have none).
+    readonly property Item keyTarget: list.visible ? list : emptyAdd.visible ? emptyAdd : panel
+    onKeyTargetChanged: if (shown && controller.marginKeys) controller.restorePanelFocus()
+    function focusList() { keyTarget.forceActiveFocus() }
+    // Its keys, wherever in it the keyboard is.
+    Keys.onPressed: function(event) {
+        const mods = event.modifiers & ~Qt.KeypadModifier, plain = mods === Qt.NoModifier
+        if (plain && (event.key === Qt.Key_H || event.key === Qt.Key_Left)) step(-1)
+        else if (plain && (event.key === Qt.Key_L || event.key === Qt.Key_Right)) step(1)
         else if (mods === Qt.ControlModifier && event.key === Qt.Key_I) controller.openStudyLibrary()
+        else if (plain && (event.key === Qt.Key_J || event.key === Qt.Key_Down)) moveSection(1)
+        else if (plain && (event.key === Qt.Key_K || event.key === Qt.Key_Up)) moveSection(-1)
+        else if (plain && event.key === Qt.Key_Home) moveSection(-sections.length)
+        else if ((plain && event.key === Qt.Key_End) || (mods === Qt.ShiftModifier && event.key === Qt.Key_G)) moveSection(sections.length)
+        else if (scrollText(event)) { }
+        else if (plain && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) selectSection(currentSection)
+        else if (plain && event.key === Qt.Key_Y) copySection(currentSection)
+        else if (plain && event.key === Qt.Key_D) deskSection(currentSection)
         else return
         event.accepted = true
     }
@@ -111,14 +206,21 @@ ColumnLayout {
     }
     function hintParts() {
         if (!controller.marginKeys) return controller.panelAwayHints
-        const has = topSection >= 0
+        const has = !!sections[currentSection]
         return [installed.length > 1 ? [["H", "L"], "commentary"] : null,
-            ["Return", "select", function() { panel.selectSection(panel.topSection) }, has && sections[topSection].kind === "entry"],
-            ["Y", "copy", function() { panel.copySection(panel.topSection) }, has],
-            installed.length > 1 ? null : ["D", "desk", function() { panel.deskSection(panel.topSection) }, has],
+            ["Return", "select", function() { panel.selectSection(panel.currentSection) }, has && sections[currentSection].kind === "entry"],
+            ["Y", "copy", function() { panel.copySection(panel.currentSection) }, has],
+            installed.length > 1 ? null : ["D", "desk", function() { panel.deskSection(panel.currentSection) }, has],
             controller.moreHint]
     }
     signal menuRequested(int index, real sceneX, real sceneY)
+    // gg, and the menu key on the current entry (its other keys are Keys.onPressed's).
+    Shortcut { sequence: "G, G"; enabled: panel.listKeys; onActivated: panel.moveSection(-panel.sections.length) }
+    Shortcut {
+        sequences: ["Menu", "Shift+F10"]
+        enabled: panel.listKeys && !!panel.sections[panel.currentSection] && !panel.controller.contextMenuOpen
+        onActivated: panel.menuAtCurrent()
+    }
 
     SidePanelHeader {
         objectName: "commentaryHeader"
@@ -154,58 +256,95 @@ ColumnLayout {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             activeFocusOnTab: true
+            // (The arrows are the panel's, as j and k are: never the view's own current item's.)
+            keyNavigationEnabled: false
             model: panel.sections
-            spacing: 18 * panel.uiScale
+            // (With an entry's own room around its text, 18 between two entries' texts.)
+            spacing: 2 * panel.uiScale
             // Laid out a screen or so ahead: an entry may run to many screens.
             cacheBuffer: Math.max(0, height)
             KineticScroll { animated: !panel.controller.reduceMotion }
             ScrollBar.vertical: OverlayScrollbar { controller: panel.controller; theme: panel.theme }
-            Keys.onPressed: function(event) {
-                const plain = (event.modifiers & ~Qt.KeypadModifier) === Qt.NoModifier
-                if (panel.controller.scrollKey(list, event)) return
-                if (plain && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) panel.selectSection(panel.topSection)
-                else if (plain && event.key === Qt.Key_Y) panel.copySection(panel.topSection)
-                else if (plain && event.key === Qt.Key_D) panel.deskSection(panel.topSection)
-                else return
-                event.accepted = true
-            }
-            delegate: Column {
+            onContentYChanged: panel.keepCurrentInSight()
+            delegate: Item {
                 id: section
                 required property var modelData
                 required property int index
+                // The current entry, marked while the keyboard is here.
+                readonly property bool chosen: panel.controller.marginKeys && index === panel.currentSection
+                readonly property real pad: 8 * panel.uiScale
                 objectName: "commentarySection:" + index
                 width: list.width - 10 * panel.uiScale
-                spacing: 4 * panel.uiScale
-                Text {
-                    objectName: "commentarySectionTitle:" + section.index
-                    width: parent.width
-                    text: section.modelData.kind === "entry" ? section.modelData.title : section.modelData.title + " · introduction"
-                    textFormat: Text.PlainText
-                    // The entry on the verse read is named in the accent.
-                    color: section.index === panel.cursorSection ? panel.theme.accent : panel.theme.muted
-                    font.family: panel.theme.fontFamily
-                    font.pixelSize: 12 * panel.uiScale
-                    font.weight: Font.Medium
-                    elide: Text.ElideRight
+                height: sectionBody.height + 2 * pad
+                Rectangle {
+                    objectName: "commentarySectionTint:" + section.index
+                    anchors.fill: parent
+                    visible: section.chosen
+                    color: Qt.rgba(panel.theme.accent.r, panel.theme.accent.g, panel.theme.accent.b, 0.11)
+                    radius: Math.min(panel.theme.cornerRadius, width / 2, height / 2)
                 }
-                Text {
-                    objectName: "commentarySectionText:" + section.index
-                    width: parent.width
-                    // Its paragraphs stand apart (the sources break lines between them).
-                    text: section.modelData.text.replace(/\n+/g, "\n\n")
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap
-                    color: panel.theme.foreground
-                    font.family: panel.theme.fontFamily
-                    font.pixelSize: 14 * panel.uiScale
-                    lineHeight: 1.35
-                    MouseArea {
-                        anchors.fill: parent
-                        acceptedButtons: Qt.RightButton
-                        onClicked: function(mouse) {
-                            const at = mapToItem(null, mouse.x, mouse.y)
-                            panel.menuRequested(section.index, at.x, at.y)
+                // A click makes it the current one (the panel's own press takes the
+                // keyboard); a right click opens its menu too.
+                MouseArea {
+                    id: sectionMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onClicked: function(mouse) {
+                        panel.chooseSection(section.index)
+                        if (mouse.button !== Qt.RightButton) return
+                        const at = mapToItem(null, mouse.x, mouse.y)
+                        panel.menuRequested(section.index, at.x, at.y)
+                    }
+                }
+                Column {
+                    id: sectionBody
+                    x: section.pad
+                    y: section.pad
+                    width: parent.width - 2 * section.pad
+                    spacing: 4 * panel.uiScale
+                    Item {
+                        width: parent.width
+                        height: Math.max(sectionTitle.implicitHeight, sectionMore.implicitHeight)
+                        Text {
+                            id: sectionTitle
+                            objectName: "commentarySectionTitle:" + section.index
+                            width: parent.width - sectionMore.width - 8 * panel.uiScale
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: section.modelData.kind === "entry" ? section.modelData.title : section.modelData.title + " · introduction"
+                            textFormat: Text.PlainText
+                            // The entry on the verse read is named in the accent.
+                            color: section.index === panel.cursorSection ? panel.theme.accent : panel.theme.muted
+                            font.family: panel.theme.fontFamily
+                            font.pixelSize: 12 * panel.uiScale
+                            font.weight: Font.Medium
+                            elide: Text.ElideRight
                         }
+                        RowMore {
+                            id: sectionMore
+                            objectName: "commentarySectionMore:" + section.index
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            controller: panel.controller
+                            theme: panel.theme
+                            shown: sectionMouse.containsMouse || section.chosen
+                            onMenuRequested: function(sceneX, sceneY) {
+                                panel.chooseSection(section.index)
+                                panel.menuRequested(section.index, sceneX, sceneY)
+                            }
+                        }
+                    }
+                    Text {
+                        objectName: "commentarySectionText:" + section.index
+                        width: parent.width
+                        // Its paragraphs stand apart (the sources break lines between them).
+                        text: section.modelData.text.replace(/\n+/g, "\n\n")
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        color: panel.theme.foreground
+                        font.family: panel.theme.fontFamily
+                        font.pixelSize: 14 * panel.uiScale
+                        lineHeight: 1.35
                     }
                 }
             }

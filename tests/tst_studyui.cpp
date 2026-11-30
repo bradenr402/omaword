@@ -455,8 +455,12 @@ private slots:
     // cursor's verse named in the accent; h l turn to another commentary.
     void commentaryPanelAndItsLibrary() {
         StudyFixture::commentary(ao); StudyFixture::commentary(ao, "tyndale");
-        for (auto it = ao.bodies.begin(); it != ao.bodies.end(); ++it)
+        // (Matthew Henry's entry on John 3:1-15 runs to more than a screen, as his do.)
+        for (auto it = ao.bodies.begin(); it != ao.bodies.end(); ++it) {
             if (it.key().startsWith("/api/c/tyndale/")) it.value().replace("On the love of God", "Notes on the love of God");
+            else if (it.key() == "/api/c/matthew-henry/JHN/3.json")
+                it.value().replace("On Nicodemus, from verse 1 to 15.", QByteArray("On Nicodemus, from verse 1 to 15. ").repeated(160).trimmed());
+        }
         const auto toast = [&] { return object("toast")->property("text").toString(); };
         const auto sections = [&] { return value(object("commentaryUi")->property("sections")).toList(); };
         const auto subtitle = [&] { return object("commentarySubtitle")->property("text").toString(); };
@@ -537,17 +541,89 @@ private slots:
         QVERIFY(object("commentarySectionTitle:1")->property("color").value<QColor>() != accent);
         QCOMPARE(object("commentarySectionText:2")->property("text").toString(), QString("On the love of God (see Rom 5:8)."));
         QVERIFY(object("commentaryHints")->property("plainText").toString().startsWith("enter select    y copy    d desk"));
-        // y copies the entry at the top, naming where it is from; enter on an introduction selects nothing.
+        // With the keyboard here it is a list: the entry on the verse read is the current one, marked.
+        auto commentary = object("commentaryUi"); auto entries = item("commentaryList");
+        const auto current = [&] { return commentary->property("currentSection").toInt(); };
+        const auto marked = [&](int index) { auto tint = item(QString("commentarySectionTint:%1").arg(index)); return tint && tint->isVisible(); };
+        QTRY_COMPARE(current(), 2); QTRY_VERIFY(marked(2)); QVERIFY(!marked(1));
+        // y copies it, naming where it is from; d quotes it on the Desk under its source, an undo step as a passage's is.
         QGuiApplication::clipboard()->clear();
         key(Qt::Key_Y);
-        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("John 3 \u00b7 Matthew Henry Bible Commentary\n\nThe fixture's John 3: a ruler by night."));
-        key(Qt::Key_Return); QCOMPARE(toast(), QString("No verse to select for this section")); QCOMPARE(bible->cursorVerse(), 16);
-        // d quotes it on the Desk under its source, an undo step as a passage's is.
-        key(Qt::Key_D); QCOMPARE(toast(), QString("Matthew Henry Bible Commentary on John 3 added to the Desk"));
-        QCOMPARE(bible->deskPage(), QStringLiteral("> The fixture's John 3: a ruler by night.\n>\n> \u2014 Matthew Henry Bible Commentary on John 3\n"));
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("John 3:16\u201321 \u00b7 Matthew Henry Bible Commentary\n\nOn the love of God (see Rom 5:8)."));
+        key(Qt::Key_D); QCOMPARE(toast(), QStringLiteral("Matthew Henry Bible Commentary on John 3:16\u201321 added to the Desk"));
+        QCOMPARE(bible->deskPage(), QStringLiteral("> On the love of God (see Rom 5:8).\n>\n> \u2014 Matthew Henry Bible Commentary on John 3:16\u201321\n"));
         QVERIFY(bible->canUndo()); QVERIFY(bible->undo()); QVERIFY(bible->deskPage().isEmpty());
-        // An entry's right click: Select its verses' first, Copy.
+        // j k and the arrows step through the entries, the view scrolling only as far as it must
+        // to show the one stepped to, as Marks' and See also's do: not at all between two in sight.
         {
+            const double at = entries->property("contentY").toDouble();
+            const auto inSight = [&](int index) {
+                auto entry = item(QString("commentarySection:%1").arg(index));
+                const double top = entry ? entry->mapToItem(entries, QPointF()).y() : -1;
+                return entry && top >= -0.5 && top + entry->height() <= entries->height() + 0.5;
+            };
+            QVERIFY(inSight(2)); QVERIFY(inSight(3));
+            key(Qt::Key_J); QCOMPARE(current(), 3); QTRY_VERIFY(marked(3)); QVERIFY(!marked(2));
+            QCOMPARE(entries->property("contentY").toDouble(), at);
+            key(Qt::Key_Down); QCOMPARE(current(), 3);
+            key(Qt::Key_K); QCOMPARE(current(), 2); QCOMPARE(entries->property("contentY").toDouble(), at);
+            // One longer than the view is read from its start.
+            key(Qt::Key_Up); QCOMPARE(current(), 1);
+            auto entry = item("commentarySection:1"); QVERIFY(entry);
+            QTRY_VERIFY(qAbs(entry->mapToItem(entries, QPointF()).y()) < 1); QVERIFY(entry->height() > entries->height());
+            // And one out of sight below comes in at the view's end, no further.
+            key(Qt::Key_J); QCOMPARE(current(), 2); QTRY_VERIFY(inSight(2));
+            auto next = item("commentarySection:2");
+            QVERIFY2(qAbs(next->mapToItem(entries, QPointF()).y() + next->height() - entries->height()) < 1,
+                     qPrintable(QString("entry at %1, %2 tall, in a view %3 tall").arg(next->mapToItem(entries, QPointF()).y()).arg(next->height()).arg(entries->height())));
+        }
+        // gg, shift G, home, and end reach the ends.
+        key(Qt::Key_G); key(Qt::Key_G); QCOMPARE(current(), 0); QCOMPARE(entries->property("contentY").toDouble(), entries->property("originY").toDouble());
+        // (The last, far below an entry screens long, comes in whole at the end of what there is to read.)
+        const auto atEnd = [&] {
+            auto last = item("commentarySection:3");
+            return last && qAbs(last->mapToItem(entries, QPointF()).y() + last->height() - entries->height()) < 1
+                && qAbs(entries->property("contentY").toDouble() + entries->height() - entries->property("originY").toDouble() - entries->property("contentHeight").toDouble()) < 1;
+        };
+        key(Qt::Key_G, Qt::ShiftModifier); QCOMPARE(current(), 3); QTRY_VERIFY(atEnd());
+        key(Qt::Key_Home); QCOMPARE(current(), 0); QCOMPARE(entries->property("contentY").toDouble(), entries->property("originY").toDouble());
+        key(Qt::Key_End); QCOMPARE(current(), 3); QTRY_VERIFY(atEnd()); key(Qt::Key_Home);
+        // enter on an introduction selects nothing; y copies it.
+        key(Qt::Key_Return); QCOMPARE(toast(), QString("No verse to select for this section")); QCOMPARE(bible->cursorVerse(), 16);
+        key(Qt::Key_Y);
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("John 3 \u00b7 Matthew Henry Bible Commentary\n\nThe fixture's John 3: a ruler by night."));
+        // The page keys scroll the text of an entry longer than the view; one scrolled out of sight
+        // is the current one no longer: the one at the top is.
+        {
+            const double top = entries->property("contentY").toDouble();
+            key(Qt::Key_D, Qt::ControlModifier); QVERIFY(entries->property("contentY").toDouble() > top);
+            key(Qt::Key_PageDown); QTRY_COMPARE(current(), 1); QVERIFY(marked(1));
+            key(Qt::Key_F, Qt::ControlModifier); QCOMPARE(current(), 1);
+            const double down = entries->property("contentY").toDouble();
+            key(Qt::Key_U, Qt::ControlModifier); QVERIFY(entries->property("contentY").toDouble() < down);
+            key(Qt::Key_B, Qt::ControlModifier); key(Qt::Key_PageUp); key(Qt::Key_PageUp); key(Qt::Key_PageUp);
+            QCOMPARE(entries->property("contentY").toDouble(), top); QCOMPARE(current(), 1);
+        }
+        // A click makes an entry the current one; its ⋯ and the menu key open its menu: Select, Copy, Add to Desk.
+        {
+            auto menu = object("contextMenu"); auto text = item("commentarySectionText:0"); QVERIFY(text);
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, text->mapToScene(QPointF(20, 8)).toPoint());
+            QTRY_COMPARE(current(), 0); QTRY_VERIFY(marked(0)); QTRY_VERIFY(entries->hasActiveFocus());
+            const auto ids = [&] {
+                QStringList found;
+                for (const auto &entry : value(menu->property("layout")).toList()) if (!entry.toMap()["separator"].toBool()) found << entry.toMap()["id"].toString();
+                return found;
+            };
+            auto more = item("commentarySectionMore:0"); QVERIFY(more && more->isVisible());
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, more->mapToScene(QPointF(more->width() / 2, more->height() / 2)).toPoint());
+            QTRY_VERIFY(menu->property("visible").toBool()); QCOMPARE(ids(), QStringList({"select", "copy", "desk"}));
+            key(Qt::Key_Escape); QTRY_VERIFY(!menu->property("visible").toBool()); QTRY_VERIFY(entries->hasActiveFocus());
+            key(Qt::Key_Menu); QTRY_VERIFY(menu->property("visible").toBool()); QCOMPARE(ids(), QStringList({"select", "copy", "desk"}));
+            key(Qt::Key_Escape); QTRY_VERIFY(!menu->property("visible").toBool());
+        }
+        // An entry's right click: its menu too; Select takes the reader to its first verse.
+        {
+            key(Qt::Key_End); QCOMPARE(current(), 3);
             auto text = item("commentarySectionText:3"); auto menu = object("contextMenu"); QVERIFY(text);
             QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, text->mapToScene(QPointF(20, 8)).toPoint());
             QTRY_VERIFY(menu->property("visible").toBool());
@@ -627,11 +703,48 @@ private slots:
             QCOMPARE(bible->cursorVerse(), verse); QVERIFY(prop("modalOpen").toBool());
             key(Qt::Key_Escape); QTRY_VERIFY(!dialog->property("visible").toBool()); QTRY_VERIFY(item("readerSurface")->hasActiveFocus());
         }
+        // shift I with the panel closed and a commentary to read: the keyboard is in its
+        // list as it opens, on the entry for the verse read, and its keys act at once.
+        {
+            QVERIFY(!object("notesDrawer")->property("visible").toBool());
+            navigate("John 3:16"); key(Qt::Key_I, Qt::ShiftModifier);
+            QTRY_VERIFY(prop("commentaryOpen").toBool()); QTRY_VERIFY(object("notesDrawer")->property("opened").toBool());
+            QTRY_COMPARE(sections().size(), 4); QTRY_COMPARE(current(), 2);
+            QTRY_VERIFY2(entries->hasActiveFocus(), qPrintable(window->activeFocusItem() ? window->activeFocusItem()->objectName() + " " + window->activeFocusItem()->metaObject()->className() : QString("nothing")));
+            QTRY_VERIFY(marked(2));
+            key(Qt::Key_J); QCOMPARE(current(), 3); key(Qt::Key_K); QCOMPARE(current(), 2);
+            key(Qt::Key_Down); QCOMPARE(current(), 3); key(Qt::Key_Up); QCOMPARE(current(), 2);
+            QGuiApplication::clipboard()->clear(); key(Qt::Key_Y);
+            QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("John 3:16\u201321 \u00b7 Matthew Henry Bible Commentary\n\nOn the love of God (see Rom 5:8)."));
+            // A chapter it has nothing on leaves the keyboard in the panel (h and l still turn to
+            // another commentary), and the list has it again where there is something to read.
+            // (The backend's own navigation: the helper's would hand the reader the keyboard.)
+            QVERIFY(bible->navigate("John 2:1")); QTRY_VERIFY(sections().isEmpty()); QTRY_VERIFY(item("commentaryUi")->hasActiveFocus());
+            key(Qt::Key_L); QCOMPARE(toast(), QString("Only Matthew Henry is installed"));
+            QVERIFY(bible->navigate("John 3:16")); QTRY_COMPARE(sections().size(), 4); QTRY_VERIFY(entries->hasActiveFocus());
+            QTRY_COMPARE(current(), 2); key(Qt::Key_J); QCOMPARE(current(), 3);
+            key(Qt::Key_Escape); QTRY_VERIFY(!object("notesDrawer")->property("visible").toBool()); QTRY_VERIFY(item("readerSurface")->hasActiveFocus());
+        }
         auto button = item("commentaryControl"); QVERIFY(button && button->isVisible());
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
         QTRY_VERIFY(prop("commentaryOpen").toBool());
+        // However it opens (its footer button, another panel's tab key, its tab), its list has the keys.
+        QTRY_VERIFY(entries->hasActiveFocus()); QTRY_COMPARE(current(), 2); key(Qt::Key_J); QCOMPARE(current(), 3);
         key(Qt::Key_Tab); QTRY_VERIFY(prop("deskOpen").toBool());
         key(Qt::Key_Tab, Qt::ShiftModifier); QTRY_VERIFY(prop("commentaryOpen").toBool());
+        QTRY_VERIFY(entries->hasActiveFocus()); QTRY_COMPARE(sections().size(), 4); key(Qt::Key_Home); QCOMPARE(current(), 0); key(Qt::Key_J); QCOMPARE(current(), 1);
+        {
+            key(Qt::Key_D, Qt::ShiftModifier); QTRY_VERIFY(prop("deskOpen").toBool());
+            auto tab = item("deskHeaderTab:commentary"); QVERIFY(tab && tab->isVisible());
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint());
+            QTRY_VERIFY(prop("commentaryOpen").toBool()); QTRY_VERIFY(entries->hasActiveFocus());
+            QTRY_COMPARE(sections().size(), 4); key(Qt::Key_End); QCOMPARE(current(), 3); key(Qt::Key_K); QCOMPARE(current(), 2);
+        }
+        // ctrl w hands the keyboard to the reader and back: j and k are the reader's, then the list's again.
+        key(Qt::Key_W, Qt::ControlModifier); QTRY_VERIFY(item("readerSurface")->hasActiveFocus());
+        { const int verse = bible->cursorVerse(); key(Qt::Key_J); QTRY_COMPARE(bible->cursorVerse(), verse + 1); }
+        key(Qt::Key_W, Qt::ControlModifier); QTRY_VERIFY(entries->hasActiveFocus());
+        { const int verse = bible->cursorVerse(), at = current(); key(Qt::Key_K); QCOMPARE(bible->cursorVerse(), verse); QCOMPARE(current(), at - 1); }
     }
     // s: the cursor verse's words in their own language, once the words are
     // installed; enter studies the highlighted one (its lexicon entry, then

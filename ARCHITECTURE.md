@@ -576,6 +576,10 @@ user's real data for development or tests.
 - Commentary is a panel of the Margin (`marginMode` "commentary") following
   the cursor's verse while the reader has the keyboard; the commentary read is
   a shared preference (`savedCommentary`), the command line's default too.
+  With the keyboard there it is a list of its entries, whose current one
+  (`currentSection`) is always one in sight: an entry may run to many screens,
+  so the page keys scroll its text, and one scrolled out of sight gives way to
+  the entry at the top.
   The word peek is `PeekCard` kinds "words" and "wordVerses"; character
   selection survives it (`onReaderBaseChanged`), and begins it at the word the
   cursor is in where the BSB has that word for one.

@@ -171,10 +171,18 @@ Generated from the action catalog by `bin/shortcuts`; alternatives are separated
 - `tab` · `shift tab`: Next tab, previous tab
 - `i`: Peek at the verse's footnotes
 - `shift I`: Commentary panel
+- `j` · `↓`: Commentary: next entry
+- `k` · `↑`: Commentary: previous entry
+- `gg` · `home`: Commentary: first entry
+- `shift G` · `end`: Commentary: last entry
+- `ctrl d`: Commentary: down half a page of its text
+- `ctrl u`: Commentary: up half a page of its text
+- `ctrl f` · `pgdn`: Commentary: down a page of its text
+- `ctrl b` · `pgup`: Commentary: up a page of its text
 - `h` · `l`: Commentary: previous, next commentary
-- `enter`: Commentary: select the top entry's verse
-- `y`: Commentary: copy the top entry
-- `d`: Commentary: add the top entry to the Desk
+- `enter`: Commentary: select the highlighted entry's verse
+- `y`: Commentary: copy the highlighted entry
+- `d`: Commentary: add the highlighted entry to the Desk
 - `ctrl i`: Commentary: add or remove commentaries
 - `s`: Peek at the verse's Greek or Hebrew words
 - `enter`: Words: the highlighted word's definition and verses

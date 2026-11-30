@@ -5697,7 +5697,7 @@ ApplicationWindow {
         if (shown) commentaryUi.focusList()
         Qt.callLater(app.keepSelectionInView)
     }
-    // A section's right click: Select its verse · Copy.
+    // An entry's menu (its right click, its ⋯, the menu key): Select its verse · Copy · Add to Desk.
     function openCommentaryMenu(index, sceneX, sceneY) {
         const section = commentaryUi.sections[index]
         if (!section) return
@@ -6944,10 +6944,18 @@ ApplicationWindow {
         // A popover (PeekCard), read in place; its own keys step and act.
         { id: "peek", group: "Panels", title: "Peek at the verse's footnotes", sequences: ["I"], command: true, keywords: "footnotes translator" },
         { id: "commentary", group: "Panels", title: "Commentary panel", sequences: ["Shift+I"], command: true, keywords: "commentaries notes matthew henry study exposition" },
+        { id: "commentaryNext", group: "Panels", title: "Commentary: next entry", sequences: ["J", "Down"], scope: "commentary", explanation: true },
+        { id: "commentaryPrevious", group: "Panels", title: "Commentary: previous entry", sequences: ["K", "Up"], scope: "commentary", explanation: true },
+        { id: "commentaryFirst", group: "Panels", title: "Commentary: first entry", sequences: ["G, G", "Home"], scope: "commentary", explanation: true },
+        { id: "commentaryLast", group: "Panels", title: "Commentary: last entry", sequences: ["Shift+G", "End"], scope: "commentary", explanation: true },
+        { id: "commentaryHalfDown", group: "Panels", title: "Commentary: down half a page of its text", sequences: ["Ctrl+D"], scope: "commentary", explanation: true },
+        { id: "commentaryHalfUp", group: "Panels", title: "Commentary: up half a page of its text", sequences: ["Ctrl+U"], scope: "commentary", explanation: true },
+        { id: "commentaryPageDown", group: "Panels", title: "Commentary: down a page of its text", sequences: ["Ctrl+F", "PgDown"], scope: "commentary", explanation: true },
+        { id: "commentaryPageUp", group: "Panels", title: "Commentary: up a page of its text", sequences: ["Ctrl+B", "PgUp"], scope: "commentary", explanation: true },
         { id: "commentaryStep", group: "Panels", title: "Commentary: previous, next commentary", sequences: ["H", "L"], scope: "commentary", explanation: true },
-        { id: "commentarySelect", group: "Panels", title: "Commentary: select the top entry's verse", sequences: ["Return"], scope: "commentary", explanation: true },
-        { id: "commentaryCopy", group: "Panels", title: "Commentary: copy the top entry", sequences: ["Y"], scope: "commentary", explanation: true },
-        { id: "commentaryDesk", group: "Panels", title: "Commentary: add the top entry to the Desk", sequences: ["D"], scope: "commentary", explanation: true },
+        { id: "commentarySelect", group: "Panels", title: "Commentary: select the highlighted entry's verse", sequences: ["Return"], scope: "commentary", explanation: true },
+        { id: "commentaryCopy", group: "Panels", title: "Commentary: copy the highlighted entry", sequences: ["Y"], scope: "commentary", explanation: true },
+        { id: "commentaryDesk", group: "Panels", title: "Commentary: add the highlighted entry to the Desk", sequences: ["D"], scope: "commentary", explanation: true },
         { id: "commentaryAdd", group: "Panels", title: "Commentary: add or remove commentaries", sequences: ["Ctrl+I"], scope: "commentary", explanation: true },
         { id: "words", group: "Panels", title: "Peek at the verse's Greek or Hebrew words", sequences: ["S"], command: true, keywords: "original languages interlinear strongs lexicon greek hebrew word study" },
         { id: "wordStudy", group: "Panels", title: "Words: the highlighted word's definition and verses", sequences: ["Return"], scope: "words", explanation: true },
@@ -9843,6 +9851,7 @@ ApplicationWindow {
                     spacing: commentaryPanel.gap
                     controller: app; theme: desktop; backend: app.tagBackend; library: app.study
                     onMenuRequested: function(index, sceneX, sceneY) { app.openCommentaryMenu(index, sceneX, sceneY) }
+                    onBoundary: sounds.play("boundary")
                 }
             }
             // See also in the Margin: TagsPanel lays its list out here (relatedHost).
