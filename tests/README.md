@@ -36,11 +36,11 @@ run offscreen with software rendering. Logs: `$BUILD_DIR/test-logs/<suite>.log`
 | `sound` | Sound cues, throttling, and preferences |
 | `desktop` | Theme/font events, compositor settings, colors, and tooltips |
 | `importer` | AO standard JSON, metadata, offsets, validation, and staged publication (`tst_ao.cpp`, `usfm.pro`) |
-| `catalog` | Catalog validation, streamed downloads, cancellation, timeout, and retry |
+| `catalog` | Catalog validation, streamed downloads, cancellation, timeout, and retry; the study library's chapter-by-chapter installs, reads, and lexicon |
 | `annotations` | Flowing documents built at once or in steps, annotation paint, geometry, hit tests, and copy mapping (`tst_blockannotations.cpp`, `blockannotations.pro`) |
 | `instance` | Lock/IPC bounds, hand-off, stale recovery, executable replacement, and handover to a new build (`tst_singleinstance.cpp`, `singleinstance.pro`) |
 | `windows` | Reader isolation, peer changes (and another process's library changes), Follow, lookup, request routing, and offline QML engine |
-| `cli` | Headless commands (passages, books, marks, exports, catalog, the agent skill), output/JSON, terminal escaping, and GUI request parsing |
+| `cli` | Headless commands (passages, books, marks, exports, catalog, commentaries, words, the agent skill), output/JSON, terminal escaping, and GUI request parsing |
 
 Other suites use `tests/<selector>.pro` and `tests/tst_<selector>.cpp`.
 `bash tests/test-runner.sh` checks the runner itself with fake tools.

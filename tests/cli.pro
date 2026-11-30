@@ -7,4 +7,4 @@ include(../branding.pri)
 TARGET = tst_cli
 include(../src/core.pri)
 SOURCES += tst_cli.cpp
-HEADERS += testenvironment.h
+HEADERS += testenvironment.h studyfixture.h

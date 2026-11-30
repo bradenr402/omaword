@@ -2,6 +2,7 @@
 
 #include "scripturesearch.h"
 #include "aoimporter.h"
+#include "studylibrary.h"
 #include "textselection.h"
 #include <QObject>
 #include <QFileSystemWatcher>
@@ -90,10 +91,17 @@ class BibleBackend : public QObject
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY undoChanged)
     Q_PROPERTY(QString undoLabel READ undoLabel NOTIFY undoChanged)
     Q_PROPERTY(QString redoLabel READ redoLabel NOTIFY undoChanged)
+    // What is studied beside the text: commentaries and the original
+    // languages' words (a StudyLibrary of this backend's data directory,
+    // made on first use).
+    Q_PROPERTY(QObject *study READ study CONSTANT)
 
 public:
     explicit BibleBackend(QObject *parent = nullptr);
     ~BibleBackend() override;
+    QObject *study();
+    // Tests: where its study library downloads from, set before its first use.
+    void setStudyDependencies(const StudyLibrary::Dependencies &dependencies) { m_studyDependencies = dependencies; }
     bool ready() const { return m_ready; }
     bool busy() const;
     // Window roots register synchronous draft saves; false vetoes shared replacement.
@@ -133,6 +141,10 @@ public:
     // them: what a new window opens with. No window follows another's.
     Q_INVOKABLE QStringList savedColumns() const;
     Q_INVOKABLE void saveColumns(const QStringList &ids);
+    // The commentary read last ("" for none yet), as the window that chose
+    // one last left it: what a window, and the command line, begin with.
+    Q_INVOKABLE QString savedCommentary() const;
+    Q_INVOKABLE void saveCommentary(const QString &id);
     int book() const { return m_book; }
     int chapter() const { return m_chapter; }
     int selectedStart() const { return m_start; }
@@ -281,6 +293,10 @@ public:
     // An undo step: undo takes the quotation off while the page still reads
     // as the addition left it.
     Q_INVOKABLE QString appendToDesk(QVariantMap scope = QVariantMap());
+    // Adds words that are not a passage's (a commentary's entry) at the
+    // end, as a quotation of its own: `text`'s paragraphs as a blockquote,
+    // then "— source". An undo step, as appendToDesk's.
+    Q_INVOKABLE bool appendQuoteToDesk(QString text, QString source);
     Q_INVOKABLE bool setDeskPage(QString text, QString expected);
     // Clean Desk: empties the page in every window, as an undo step.
     Q_INVOKABLE bool cleanDesk();
@@ -712,6 +728,8 @@ private:
     QString reference(int book, int chapter, int start = 0, int end = 0) const;
 
     QString m_directory, m_error, m_status, m_note;
+    StudyLibrary *m_study = nullptr;
+    StudyLibrary::Dependencies m_studyDependencies;
     QString m_versionId, m_edition, m_abbreviation, m_copyright, m_importTarget;
     bool m_importReading = true;
     QString m_primarySelection;

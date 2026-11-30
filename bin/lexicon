@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Convert STEPBible's brief lexicons into resources/lexicon.bin.
+
+Source: the Translators Brief lexicons of Extended Strongs for Greek and for
+Hebrew (TBESG, TBESH), data created by www.STEPBible.org based on work at
+Tyndale House Cambridge, licensed CC BY 4.0
+(https://github.com/STEPBible/STEPBible-Data, Lexicons/). The output is an
+adaptation of them (converted; one entry for each Strong's number, its first;
+markup removed; text normalized to NFC), under the same license, not the
+app's MIT. Run at
+development time only; the app never downloads it. Usage:
+
+    bin/lexicon [TBESG.txt TBESH.txt]
+
+Without arguments both files are downloaded to a temporary directory.
+
+Kept for each number: the word, its transliteration, and its gloss; and for
+Greek the definition (after Abbott-Smith's Manual Greek Lexicon). The Hebrew
+definitions are left out: they are Online Bible's abridged BDB, which the
+source asks not to be used in a project without Online Bible's permission.
+
+Output: a qCompress() payload (4-byte big-endian length + zlib stream) of
+"OWLX", a version byte (1), then UTF-8 lines
+
+    number TAB word TAB transliteration TAB gloss TAB definition
+
+a definition's line breaks written as U+2028. Decoded by StudyLibrary.
+"""
+import html
+import re
+import struct
+import sys
+import tempfile
+import unicodedata
+import urllib.parse
+import urllib.request
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OUTPUT = ROOT / "resources" / "lexicon.bin"
+BASE = "https://raw.githubusercontent.com/STEPBible/STEPBible-Data/master/Lexicons/"
+FILES = ["TBESG - Translators Brief lexicon of Extended Strongs for Greek - STEPBible.org CC BY.txt",
+         "TBESH - Translators Brief lexicon of Extended Strongs for Hebrew - STEPBible.org CC BY.txt"]
+
+
+def plain(text):
+    text = re.sub(r"<(br|BR|lb)\s*/?>", "\n", text)
+    # NFC: the source writes Greek accents as oxia, which composes to tonos.
+    text = unicodedata.normalize("NFC", html.unescape(re.sub(r"<[^>]*>", "", text)))
+    lines = [re.sub(r"\s+", " ", line.replace("__", "")).strip() for line in text.split("\n")]
+    return "\n".join(line for line in lines if line)
+
+
+def entries(path, definitions):
+    seen = {}
+    for line in Path(path).read_text(encoding="utf-8-sig").split("\n"):
+        fields = line.split("\t")
+        if len(fields) < 8 or not re.fullmatch(r"[GH]\d{4,5}[A-Za-z]?", fields[0]):
+            continue
+        number = fields[0]
+        if number in seen:
+            continue
+        word, transliteration, gloss = (plain(fields[i]).replace("\n", " ") for i in (3, 4, 6))
+        seen[number] = (word, transliteration, gloss, plain(fields[7]) if definitions else "")
+    return seen
+
+
+def main():
+    arguments = sys.argv[1:]
+    if arguments and len(arguments) != 2:
+        raise SystemExit(__doc__)
+    with tempfile.TemporaryDirectory() as directory:
+        if not arguments:
+            for name in FILES:
+                target = Path(directory) / name[:5]
+                urllib.request.urlretrieve(BASE + urllib.parse.quote(name), target)
+                arguments.append(str(target))
+        lexicon = entries(arguments[0], True)
+        lexicon.update(entries(arguments[1], False))
+    if len(lexicon) < 15000:
+        raise SystemExit(f"Only {len(lexicon)} entries: not the lexicons")
+    lines = []
+    for number in sorted(lexicon):
+        fields = [field.replace("\t", " ").replace("\n", " ") for field in lexicon[number]]
+        lines.append("\t".join([number] + fields))
+    payload = b"OWLX\x01" + "\n".join(lines).encode("utf-8")
+    OUTPUT.write_bytes(struct.pack(">I", len(payload)) + zlib.compress(payload, 9))
+    print(f"{len(lexicon)} entries, {OUTPUT.stat().st_size} bytes")
+
+
+if __name__ == "__main__":
+    main()

@@ -137,6 +137,44 @@ omaword \- a quiet, offline Bible reader for Omarchy
 .br
 .B omaword catalog refresh
 .br
+.B omaword commentary
+.IR passage ...
+.RB [ \-c
+.IR name ]
+.RB [ \-\-json ]
+.RB [ \-t
+.IR name ]
+.br
+.B omaword commentaries
+.RB [ list ]
+.RB [ \-\-all ]
+.RB [ \-\-json ]
+.br
+.B omaword commentaries install
+.IR id ...
+.br
+.B omaword commentaries remove
+.IR id ...
+.br
+.B omaword words
+.RB [ show ]
+.IR passage ...
+.RB [ \-\-json ]
+.RB [ \-t
+.IR name ]
+.br
+.B omaword words find
+.I number
+.RB [ \-\-limit
+.IR n ]
+.RB [ \-\-json ]
+.RB [ \-t
+.IR name ]
+.br
+.B omaword words install
+.br
+.B omaword words remove
+.br
 .B omaword completion
 .BR bash | zsh | fish
 .br
@@ -412,6 +450,57 @@ Downloads AO Lab's current catalog, which
 .B catalog
 reads from then on, as do the OmaWord windows that open after it.
 .TP
+.BI commentary " passage" \fR...\fP
+Prints what an installed commentary says on each passage: its entries on
+those verses (an entry runs from its verse to the one before the next), each
+under the verses it is on; for a whole chapter, the chapter's introduction
+and every entry.
+.BI \-c " name"
+names the commentary, by its ID
+.RB ( matthew\-henry )
+or short name (JFB); by default, the one read last in OmaWord, else the first
+installed. The exit status is 1 when it has nothing on a passage.
+.TP
+.B commentaries \fR[\fPlist\fR]\fP
+Lists the installed commentaries with their short names and IDs; * marks the
+one read last.
+.B \-\-all
+lists every English commentary AO Lab offers, and whether it is installed.
+.TP
+.BI "commentaries install" " id" \fR...\fP
+Downloads each commentary from AO Lab, named by its ID or short name, checks
+it, and installs it, or replaces the installed copy. AO Lab serves a chapter
+a file, so one takes a minute or so; progress shows on a terminal. A running
+OmaWord's windows follow.
+.TP
+.BI "commentaries remove" " id" \fR...\fP
+Removes each installed commentary.
+.TP
+.B words \fR[\fPshow\fR]\fP \fIpassage\fP...
+Prints each verse's Greek or Hebrew words in their own order, a line each:
+the word as written, its transliteration, what the Berean Standard Bible has
+for it, its parsing, and its Strong's number and dictionary form. The words
+are the BSB's interlinear tables
+.RB ( "words install" ),
+and verses are numbered as the BSB numbers them.
+.TP
+.BI "words find" " number"
+Prints a word by its Strong's number (G0025, H7225): its dictionary form,
+meaning, and for Greek its definition; then every verse with it, in Bible
+order, as the version you read has them
+.RB ( \-\-limit
+.I n
+for at most
+.IR n ,
+0 for all).
+.TP
+.B words install
+Downloads the Berean Standard Bible's interlinear tables from AO Lab, checks
+them, and installs them, or replaces the installed copy.
+.TP
+.B words remove
+Removes the installed words. The lexicon stays: it comes with OmaWord.
+.TP
 .BI completion " shell"
 Prints the completion script for
 .BR bash ,
@@ -474,7 +563,9 @@ color nothing unless asked with
 .SH FILES
 .TP
 .I ~/.local/share/omaword/
-Versions, marks, the Desk, History, and the ribbon.
+Versions, marks, the Desk, History, and the ribbon; commentaries and the
+words, a file each
+.RI ( study\-*.sqlite ).
 .TP
 .I ~/.cache/omaword/search-index.sqlite
 The search index, rebuilt whenever it is missing.

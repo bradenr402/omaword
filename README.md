@@ -284,6 +284,8 @@ omaword read ps23                # read a passage as the reader lays it out
 omaword quote ps23 -t KJV        # print a passage as a quotation
 omaword quote rom828 --all       # in every version you installed
 omaword refs jn316               # its cross-references and passages tagged alike
+omaword commentary jn316         # what an installed commentary says on it
+omaword words jn316              # its Greek or Hebrew words (words find G0025: a word's verses)
 omaword search "living water"    # search the version you read
 omaword search grace --in nt     # only the New Testament (or ot, apocrypha, a book)
 omaword link jn316               # print an omaword: link to a passage
@@ -293,7 +295,7 @@ omaword desk > study.md          # the Desk's Markdown
 omaword versions install BSB     # a version from AO Lab (omaword catalog lists them)
 ```
 
-Commands other than `open` and `lookup` run in the terminal without opening a window, and only `versions install`, `remove`, and `import` change anything; a running OmaWord follows. `omaword skill install` teaches your coding agents (Claude Code, OpenCode) to read, quote, and search with these commands. Links like `omaword:John%203:16` (or `omaword:jn316?translation=KJV`) open where you were reading, from `xdg-open` or a browser. `omaword help` lists every command and `man omaword` has the manual; `bin/install` adds bash completion, and `omaword completion zsh` (or `fish`) prints the others.
+Commands other than `open` and `lookup` run in the terminal without opening a window, and only `versions install`, `remove`, and `import` (and `commentaries` and `words install` and `remove`) change anything; a running OmaWord follows. `omaword skill install` teaches your coding agents (Claude Code, OpenCode) to read, quote, and search with these commands. Links like `omaword:John%203:16` (or `omaword:jn316?translation=KJV`) open where you were reading, from `xdg-open` or a browser. `omaword help` lists every command and `man omaword` has the manual; `bin/install` adds bash completion, and `omaword completion zsh` (or `fish`) prints the others.
 
 `omaword lookup` suits a key binding; in Omarchy, add one, and a rule to float and center the window (it can be resized), to `~/.config/hypr/bindings.lua`:
 
@@ -317,6 +319,6 @@ Bible text has its own copyright and attribution, shown in About & Attribution. 
 
 > Scripture quoted by permission. Quotations designated (NET) are from the NET Bible® copyright ©1996, 2019 by Biblical Studies Press, L.L.C. http://netbible.com All rights reserved.
 
-Cross-references come from each version's source and from "Cross references" by [OpenBible.info](https://www.openbible.info/labs/cross-references/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and converted for OmaWord (entries without positive votes dropped, duplicates merged); that data, `resources/crossrefs.bin`, stays under CC BY 4.0. The application code is [MIT licensed](LICENSE).
+Cross-references come from each version's source and from "Cross references" by [OpenBible.info](https://www.openbible.info/labs/cross-references/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and converted for OmaWord (entries without positive votes dropped, duplicates merged); that data, `resources/crossrefs.bin`, stays under CC BY 4.0. The brief Greek and Hebrew lexicon is the Translators Brief lexicons of Extended Strongs, data created by [STEPBible.org](https://github.com/STEPBible/STEPBible-Data) based on work at Tyndale House Cambridge, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and converted for OmaWord (one entry a Strong's number, markup removed, the Hebrew definitions left out); `resources/lexicon.bin` stays under CC BY 4.0 too. Commentaries and the Berean Standard Bible's interlinear are downloaded from [AO Lab](https://helloao.org) when you add them, each under its own terms. The application code is [MIT licensed](LICENSE).
 
 Found a problem or have an idea? [Open a GitHub issue](https://github.com/bradenr402/omaword/issues), or a pull request. Agent contributions are welcome. See [ARCHITECTURE.md](ARCHITECTURE.md), [tests/README.md](tests/README.md), and [AGENTS.md](AGENTS.md) for development.

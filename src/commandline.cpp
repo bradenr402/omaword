@@ -3,6 +3,7 @@
 #include "biblebooks.h"
 #include "brand.h"
 #include "scripturesearch.h"
+#include "studylibrary.h"
 
 #include <QCommandLineParser>
 #include <QDateTime>
@@ -214,6 +215,54 @@ const QList<Command> &commands()
          "Downloads AO Lab's current catalog, which catalog list and show read from then on, as do the OmaWord "
          "windows that open after it.",
          {helpOption}, {"omaword catalog refresh"}, true},
+        {"commentary", "<passage>... [-c <name>] [--json] [-t <name>]", "Print a commentary on passages",
+         "Prints what an installed commentary says on each passage: its entries on those verses (an entry runs "
+         "from its verse to the one before the next), each under the verses it is on; for a whole chapter, the "
+         "chapter's introduction and every entry. Passages are read as the version you read names them. omaword "
+         "commentaries lists the commentaries installed. The exit status is 1 when it has nothing on a passage.",
+         {{"-c, --commentary <name>", "This commentary: its ID (matthew-henry) or short name (JFB), in any case. Default: "
+                                      "the one read last in OmaWord, else the first installed."},
+          translationOption,
+          {"    --json", "Print a JSON array: each passage's reference, commentary, introduction, and entries."}, helpOption},
+         {"omaword commentary jn316", "omaword commentary \"Romans 8\" -c jfb | less"}, true},
+        {"commentaries", "", "List, install, and remove commentaries",
+         "Commentaries come from AO Lab, which serves a chapter a file: installing one takes a minute or so. A "
+         "running OmaWord's windows follow what is installed and removed here.", {}, {}, true, "list"},
+        {"commentaries list", "[--all] [--json]", "List the commentaries installed",
+         "Lists the installed commentaries with their short names and IDs; * marks the one read last.",
+         {{"    --all", "List every English commentary AO Lab offers, and whether it is installed."},
+          {"    --json", "Print a JSON array: each one's ID, names, rights, and whether it is installed."}, helpOption},
+         {"omaword commentaries", "omaword commentaries --all"}, true},
+        {"commentaries install", "<id>...", "Install commentaries from AO Lab",
+         "Downloads each commentary from AO Lab, named by its ID or short name (omaword commentaries --all lists "
+         "them), checks it, and installs it, or replaces the installed copy. Progress shows on a terminal. The exit "
+         "status is 1 when one fails.",
+         {helpOption}, {"omaword commentaries install matthew-henry", "omaword commentaries install jfb tyndale"}, true},
+        {"commentaries remove", "<id>...", "Remove installed commentaries",
+         "Removes each installed commentary, by its ID or short name.",
+         {helpOption}, {"omaword commentaries remove john-gill"}, true},
+        {"words", "", "Print the Greek and Hebrew words of passages",
+         "The words are the Berean Standard Bible's interlinear tables, from AO Lab, read with a brief lexicon that "
+         "comes with OmaWord: each word as written, its transliteration, what the BSB has for it, its parsing, and "
+         "its Strong's number and dictionary form. Verses are numbered as the BSB numbers them.", {}, {}, true, "show", true},
+        {"words show", "<passage>... [--json] [-t <name>]", "Print passages' words in their languages",
+         "Prints each verse's words in their own order, a line each. Passages are read as the version you read "
+         "names them. The exit status is 1 when the words are not installed, or have none for a passage.",
+         {translationOption, {"    --json", "Print a JSON array: each passage's verses and their words."}, helpOption},
+         {"omaword words jn316", "omaword words \"Genesis 1:1-3\" --json"}, true},
+        {"words find", "<number> [--limit <n>] [--json] [-t <name>]", "List the verses with a word",
+         "Prints a word by its Strong's number (G0025, H7225, as words show prints them): its dictionary form, "
+         "meaning, and for Greek its definition; then every verse with it, in Bible order, as the version you read "
+         "has them. The exit status is 1 for a number no word has.",
+         {translationOption, {"    --limit <n>", "Print at most n verses (0: all). Default: 20 on a terminal, all otherwise."},
+          {"    --json", "Print a JSON object: the word, and the verses with it."}, helpOption},
+         {"omaword words find G0025", "omaword words find H7225 --limit 0"}, true},
+        {"words install", "", "Install the words from AO Lab",
+         "Downloads the Berean Standard Bible's interlinear tables from AO Lab, a chapter a file (a minute or so), "
+         "checks them, and installs them, or replaces the installed copy. Progress shows on a terminal.",
+         {helpOption}, {"omaword words install"}, true},
+        {"words remove", "", "Remove the words", "Removes the installed words. The lexicon stays: it comes with OmaWord.",
+         {helpOption}, {"omaword words remove"}, true},
         {"completion", "<bash|zsh|fish>", "Print a shell completion script",
          "Prints the completion script for a shell; bin/install installs bash's. For zsh, save it in a directory on "
          "$fpath, such as ~/.zfunc (with fpath+=(~/.zfunc) before compinit in ~/.zshrc):\n"
@@ -1519,6 +1568,333 @@ int completion(const QStringList &arguments, QTextStream &out, QTextStream &err)
     return Success;
 }
 
+// The study library, as the command line reaches AO Lab (tests: a fake one).
+StudyLibrary::Dependencies studyNetwork(const VersionCatalog::Dependencies &network)
+{
+    StudyLibrary::Dependencies dependencies;
+    dependencies.manager = network.manager;
+    dependencies.urlTransform = network.urlTransform;
+    dependencies.dataDirectory = network.dataDirectory;
+    return dependencies;
+}
+// A commentary, or the words, installed and waited for: false with the library's error.
+bool installStudy(StudyLibrary &study, const QString &id, const QString &name, Progress &progress)
+{
+    QEventLoop loop;
+    QObject::connect(&study, &StudyLibrary::busyChanged, &loop, [&] { if (!study.busy()) loop.quit(); });
+    QObject::connect(&study, &StudyLibrary::progressChanged, &loop, [&] { if (study.busy()) progress.show("Downloading " + name, study.progress()); });
+    study.install(id);
+    if (study.busy()) loop.exec();
+    progress.clear();
+    return study.error().isEmpty();
+}
+QString commentaryList(const StudyLibrary &study)
+{
+    QStringList names;
+    for (const auto &value : study.commentaries()) names << value.toMap().value("id").toString();
+    return names.isEmpty() ? QStringLiteral("none") : names.join(QStringLiteral(", "));
+}
+// The installed commentary a name means, else the one read last, else the first.
+QVariantMap chosenCommentary(const StudyLibrary &study, const BibleBackend &bible, const QString &name)
+{
+    const auto installed = study.commentaries();
+    const QString wanted = name.isEmpty() ? bible.savedCommentary() : study.entry(name).value("id").toString();
+    for (const auto &value : installed) if (value.toMap().value("id").toString() == wanted) return value.toMap();
+    return name.isEmpty() && !installed.isEmpty() ? installed.first().toMap() : QVariantMap();
+}
+
+int commentary(const QStringList &arguments, QTextStream &out, QTextStream &err, QTextStream &in, const Terminal &terminal,
+               const VersionCatalog::Dependencies &network)
+{
+    const QCommandLineOption json(QStringLiteral("json")), which({QStringLiteral("c"), QStringLiteral("commentary")}, {}, QStringLiteral("name"));
+    Parser p({json, which});
+    if (!p.parse(arguments)) return usage(err, "commentary", p.parser.errorText());
+    if (p.parser.isSet(p.help)) { printHelp(out, *find("commentary")); return Success; }
+    if (p.parser.positionalArguments().isEmpty() && terminal.input) return usage(err, "commentary", "name a passage, such as: omaword commentary jn316");
+    BibleBackend bible;
+    if (!useTranslation(bible, p.parser.value(p.translation), "commentary", err)) return Failure;
+    StudyLibrary study(studyNetwork(network));
+    if (study.commentaries().isEmpty())
+        return failure(err, "commentary", branded("no commentary is installed yet. Add one in OmaWord (Commentary) or with omaword commentaries install <id>."));
+    const auto chosen = chosenCommentary(study, bible, p.parser.value(which));
+    if (chosen.isEmpty())
+        return failure(err, "commentary", "no installed commentary \u201c" + p.parser.value(which) + "\u201d (installed: " + commentaryList(study) + ").");
+    const QString id = chosen.value("id").toString(), name = chosen.value("shortName").toString();
+    const QStringList items = passages(bible, p.parser.positionalArguments(), in, terminal);
+    if (items.isEmpty()) return usage(err, "commentary", "name a passage, such as: omaword commentary jn316");
+    const auto bold = [&](const QString &text) { return terminal.color ? QStringLiteral("\x1b[1m") + text + QStringLiteral("\x1b[22m") : text; };
+    QJsonArray array;
+    QStringList texts;
+    int status = Success;
+    for (const auto &item : std::as_const(items)) {
+        const auto passage = bible.readPassage(item);
+        if (passage.contains("error")) { failure(err, "commentary", item + ": " + passage.value("error").toString()); status = Failure; continue; }
+        if (passage.contains("note")) err << printable(passage.value("note").toString()) << '.' << Qt::endl;
+        const QString reference = passage.value("reference").toString();
+        const bool whole = !passage.value("scope").toMap().value("start").toInt();
+        // The chapters it runs over, each with its first and last verse there.
+        struct Part { int book, chapter, first, last; };
+        QList<Part> parts;
+        for (const auto &value : passage.value("verses").toList()) {
+            const auto verse = value.toMap();
+            const int book = verse.value("bookId").toInt(), chapter = verse.value("chapter").toInt(), number = verse.value("verse").toInt();
+            if (parts.isEmpty() || parts.last().book != book || parts.last().chapter != chapter) parts.append({book, chapter, number, number});
+            parts.last().last = number;
+        }
+        QString text;
+        QJsonArray found;
+        QStringList introductions;
+        for (const auto &part : std::as_const(parts)) {
+            const auto chapter = study.commentary(id, part.book, part.chapter);
+            const auto entries = chapter.value("entries").toList();
+            if (whole)
+                for (const char *key : {"bookIntroduction", "introduction"})
+                    if (!chapter.value(key).toString().isEmpty()) introductions << chapter.value(key).toString();
+            // An entry runs to the verse before the next one's; the last, to
+            // the chapter's end (as the version read numbers it).
+            int chapterEnd = 0;
+            for (qsizetype i = 0; i < entries.size(); ++i) {
+                const int first = entries[i].toMap().value("verse").toInt();
+                const bool open = i + 1 == entries.size();
+                if (!whole && (first > part.last || (!open && entries[i + 1].toMap().value("verse").toInt() <= part.first))) continue;
+                if (open && !chapterEnd) {
+                    const auto verses = bible.chapterVerses(part.book, part.chapter);
+                    chapterEnd = verses.isEmpty() ? part.last : verses.last().toMap().value("number").toInt();
+                }
+                const int last = std::max(first, open ? chapterEnd : entries[i + 1].toMap().value("verse").toInt() - 1);
+                const QString on = bible.passageReference(part.book, part.chapter, std::max(first, 1), last);
+                const QString words = entries[i].toMap().value("text").toString();
+                text += '\n' + bold(printable(on)) + '\n' + printable(words) + '\n';
+                found.append(QJsonObject{{"reference", on}, {"verse", first}, {"endVerse", last}, {"text", words}});
+            }
+        }
+        if (found.isEmpty() && introductions.isEmpty()) {
+            failure(err, "commentary", name + " has nothing on " + reference + '.');
+            status = Failure;
+            continue;
+        }
+        texts << bold(printable(reference + QStringLiteral(" \u00b7 ") + name)) + '\n'
+                 + (introductions.isEmpty() ? QString() : '\n' + printable(introductions.join(QStringLiteral("\n\n"))) + '\n') + text;
+        array.append(QJsonObject{{"reference", reference}, {"commentary", name}, {"commentaryId", id},
+                                 {"introduction", introductions.join(QStringLiteral("\n\n"))}, {"entries", found}});
+    }
+    if (p.parser.isSet(json)) out << CommandLine::json(array);
+    else if (!texts.isEmpty()) out << wrapLines(texts.join('\n'), terminal.columns);
+    out.flush();
+    return status;
+}
+
+int commentaries(const QStringList &arguments, QTextStream &out, QTextStream &err, const VersionCatalog::Dependencies &network)
+{
+    const QCommandLineOption json(QStringLiteral("json")), all(QStringLiteral("all"));
+    Parser p({json, all});
+    if (!p.parse(arguments)) return usage(err, "commentaries list", p.parser.errorText());
+    if (p.parser.isSet(p.help)) { printHelp(out, *find("commentaries list")); return Success; }
+    if (!p.parser.positionalArguments().isEmpty() || p.parser.isSet(p.translation)) return usage(err, "commentaries list", "takes no arguments.");
+    StudyLibrary study(studyNetwork(network));
+    BibleBackend bible;
+    const QString read = chosenCommentary(study, bible, {}).value("id").toString();
+    QVariantList rows;
+    for (const auto &value : p.parser.isSet(all) ? study.catalog() : study.commentaries())
+        if (value.toMap().value("kind").toString() == QStringLiteral("commentary")) rows << value;
+    QJsonArray array;
+    int width = 0;
+    for (const auto &value : std::as_const(rows)) width = std::max<int>(width, value.toMap().value("shortName").toString().size());
+    for (const auto &value : std::as_const(rows)) {
+        const auto row = value.toMap();
+        const QString id = row.value("id").toString();
+        const bool installed = row.value("installed").toBool();
+        array.append(QJsonObject{{"id", id}, {"shortName", row.value("shortName").toString()}, {"name", row.value("name").toString()},
+                                 {"installed", installed}, {"read", id == read}, {"rights", row.value("license").toString()},
+                                 {"permissions", row.value("licenseUrl").toString()}, {"website", row.value("website").toString()}});
+        if (p.parser.isSet(json)) continue;
+        QString state;
+        if (p.parser.isSet(all) && installed) state = row.value("current").toBool() ? QStringLiteral(" \u00b7 installed") : QStringLiteral(" \u00b7 installed; AO Lab has another revision");
+        out << (id == read ? "* " : "  ") << printable(row.value("shortName").toString().leftJustified(width + 2) + row.value("name").toString()
+                                                         + "  (" + id + ')' + state) << '\n';
+    }
+    if (p.parser.isSet(json)) out << CommandLine::json(array);
+    out.flush();
+    if (rows.isEmpty() && !p.parser.isSet(json))
+        err << branded("No commentary is installed yet. Add one in OmaWord (Commentary) or with omaword commentaries install <id>.") << Qt::endl;
+    return Success;
+}
+
+int changeCommentaries(bool installing, const QStringList &arguments, QTextStream &out, QTextStream &err, const Terminal &terminal,
+                       const VersionCatalog::Dependencies &network)
+{
+    const QString command = installing ? QStringLiteral("commentaries install") : QStringLiteral("commentaries remove");
+    Parser p;
+    if (!p.parse(arguments)) return usage(err, command, p.parser.errorText());
+    if (p.parser.isSet(p.help)) { printHelp(out, *find(command)); return Success; }
+    const QStringList names = p.parser.positionalArguments();
+    if (names.isEmpty() || p.parser.isSet(p.translation))
+        return usage(err, command, installing ? "name commentaries by their IDs, such as: omaword commentaries install matthew-henry"
+                                              : "name installed commentaries, such as: omaword commentaries remove john-gill");
+    StudyLibrary study(studyNetwork(network));
+    Progress progress{err, terminal.errors};
+    int status = Success;
+    for (const auto &name : names) {
+        const auto entry = study.entry(name);
+        const QString id = entry.value("id").toString(), shown = entry.value("shortName").toString();
+        QString error;
+        if (entry.isEmpty() || entry.value("kind").toString() != QStringLiteral("commentary"))
+            error = "AO Lab's catalog has no commentary \u201c" + name + "\u201d; omaword commentaries --all lists them.";
+        else if (!installing && !entry.value("installed").toBool())
+            error = "no installed commentary \u201c" + name + "\u201d (installed: " + commentaryList(study) + ").";
+        else if (installing) {
+            const bool replacing = entry.value("installed").toBool();
+            if (installStudy(study, id, shown, progress)) { out << (replacing ? "Replaced " : "Installed ") << printable(shown + " (" + id + ").") << Qt::endl; continue; }
+            error = id + ": " + study.error();
+        } else if (study.remove(id)) { out << "Removed " << printable(shown + " (" + id + ").") << Qt::endl; continue; }
+        else error = id + ": " + study.error();
+        failure(err, command, error);
+        status = Failure;
+    }
+    return status;
+}
+
+QJsonObject wordJson(const QVariantMap &word)
+{
+    QJsonObject object;
+    for (const char *key : {"text", "transliteration", "gloss", "parsing", "parsingFull", "language", "strongs", "lemma", "lemmaTransliteration", "meaning"})
+        object.insert(QLatin1String(key), word.value(key).toString());
+    object.insert("position", word.value("position").toInt());
+    return object;
+}
+const char *const wordsMissing = "the words are not installed yet. Add them in OmaWord (Commentary) or with omaword words install.";
+
+int words(const QStringList &arguments, QTextStream &out, QTextStream &err, QTextStream &in, const Terminal &terminal,
+          const VersionCatalog::Dependencies &network)
+{
+    const QCommandLineOption json(QStringLiteral("json"));
+    Parser p({json});
+    if (!p.parse(arguments)) return usage(err, "words show", p.parser.errorText());
+    if (p.parser.isSet(p.help)) { printHelp(out, *find("words show")); return Success; }
+    if (p.parser.positionalArguments().isEmpty() && terminal.input) return usage(err, "words show", "name a passage, such as: omaword words jn316");
+    BibleBackend bible;
+    if (!useTranslation(bible, p.parser.value(p.translation), "words show", err)) return Failure;
+    StudyLibrary study(studyNetwork(network));
+    if (!study.wordsInstalled()) return failure(err, "words show", branded(wordsMissing));
+    const QStringList items = passages(bible, p.parser.positionalArguments(), in, terminal);
+    if (items.isEmpty()) return usage(err, "words show", "name a passage, such as: omaword words jn316");
+    const auto bold = [&](const QString &text) { return terminal.color ? QStringLiteral("\x1b[1m") + text + QStringLiteral("\x1b[22m") : text; };
+    QJsonArray array;
+    QStringList texts;
+    int status = Success;
+    for (const auto &item : std::as_const(items)) {
+        const auto passage = bible.readPassage(item);
+        if (passage.contains("error")) { failure(err, "words show", item + ": " + passage.value("error").toString()); status = Failure; continue; }
+        if (passage.contains("note")) err << printable(passage.value("note").toString()) << '.' << Qt::endl;
+        QString text;
+        QJsonArray verses;
+        for (const auto &value : passage.value("verses").toList()) {
+            const auto verse = value.toMap();
+            const int book = verse.value("bookId").toInt(), chapter = verse.value("chapter").toInt(), number = verse.value("verse").toInt();
+            const auto rows = study.words(book, chapter, number);
+            if (rows.isEmpty()) continue;
+            const QString reference = bible.passageReference(book, chapter, number, number);
+            text += '\n' + bold(printable(reference)) + '\n';
+            QJsonArray list;
+            for (const auto &row : rows) {
+                const auto word = row.toMap();
+                // As written, as said, what the BSB has for it, its parsing, its number and dictionary form.
+                QStringList fields{word.value("text").toString(), word.value("transliteration").toString()};
+                if (!word.value("gloss").toString().isEmpty()) fields << word.value("gloss").toString();
+                if (!word.value("parsingFull").toString().isEmpty()) fields << word.value("parsingFull").toString();
+                if (!word.value("strongs").toString().isEmpty())
+                    fields << word.value("strongs").toString() + (word.value("lemma").toString().isEmpty() ? QString() : ' ' + word.value("lemma").toString()
+                              + (word.value("meaning").toString().isEmpty() ? QString() : " (" + word.value("meaning").toString() + ')'));
+                text += "  " + printable(fields.join(QStringLiteral(" \u00b7 "))) + '\n';
+                list.append(wordJson(word));
+            }
+            verses.append(QJsonObject{{"reference", reference}, {"book", verse.value("book").toString()}, {"chapter", chapter}, {"verse", number}, {"words", list}});
+        }
+        if (verses.isEmpty()) { failure(err, "words show", "no words for " + passage.value("reference").toString() + '.'); status = Failure; continue; }
+        texts << text.mid(1);
+        array.append(QJsonObject{{"reference", passage.value("reference").toString()}, {"verses", verses}});
+    }
+    if (p.parser.isSet(json)) out << CommandLine::json(array);
+    else if (!texts.isEmpty()) out << texts.join('\n');
+    out.flush();
+    return status;
+}
+
+int wordVerses(const QStringList &arguments, QTextStream &out, QTextStream &err, const Terminal &terminal, const VersionCatalog::Dependencies &network)
+{
+    const QCommandLineOption json(QStringLiteral("json")), limit(QStringLiteral("limit"), {}, QStringLiteral("n"));
+    Parser p({json, limit});
+    if (!p.parse(arguments)) return usage(err, "words find", p.parser.errorText());
+    if (p.parser.isSet(p.help)) { printHelp(out, *find("words find")); return Success; }
+    const QStringList positional = p.parser.positionalArguments();
+    static const QRegularExpression number(QStringLiteral("^[GgHh]\\d{1,5}$"));
+    if (positional.size() != 1 || !number.match(positional.first()).hasMatch())
+        return usage(err, "words find", "name a word by its Strong's number, such as: omaword words find G0025");
+    bool counted = true;
+    const int count = p.parser.isSet(limit) ? p.parser.value(limit).toInt(&counted) : (terminal.output ? 20 : 0);
+    if (!counted || count < 0) return usage(err, "words find", "--limit takes a number (0: every verse).");
+    // G25 is G0025.
+    const QString strongs = positional.first().left(1).toUpper() + positional.first().mid(1).rightJustified(4, '0');
+    BibleBackend bible;
+    if (!useTranslation(bible, p.parser.value(p.translation), "words find", err)) return Failure;
+    StudyLibrary study(studyNetwork(network));
+    const auto word = study.lexeme(strongs);
+    if (word.isEmpty()) return failure(err, "words find", "no word is numbered " + strongs + '.');
+    const auto bold = [&](const QString &text) { return terminal.color ? QStringLiteral("\x1b[1m") + text + QStringLiteral("\x1b[22m") : text; };
+    const auto rows = study.wordVerses(strongs);
+    const qsizetype shown = count ? std::min<qsizetype>(count, rows.size()) : rows.size();
+    QJsonArray verses;
+    QString text = bold(printable(strongs + ' ' + word.value("lemma").toString()
+        + (word.value("transliteration").toString().isEmpty() ? QString() : " (" + word.value("transliteration").toString() + ')')))
+        + (word.value("meaning").toString().isEmpty() ? QString() : ": " + printable(word.value("meaning").toString())) + '\n';
+    if (!word.value("definition").toString().isEmpty()) text += '\n' + printable(word.value("definition").toString()) + '\n';
+    if (!study.wordsInstalled()) err << branded(QString::fromLatin1(wordsMissing).replace(0, 1, 'T')) << Qt::endl;
+    else text += '\n' + QStringLiteral("%1 in %2").arg(word.value("occurrences").toInt() == 1 ? QStringLiteral("Once") : QStringLiteral("%1 times").arg(word.value("occurrences").toInt()),
+                                                       word.value("verses").toInt() == 1 ? QStringLiteral("1 verse") : QStringLiteral("%1 verses").arg(word.value("verses").toInt())) + '\n';
+    for (qsizetype i = 0; i < shown; ++i) {
+        const auto row = rows[i].toMap();
+        const int book = row.value("book").toInt(), chapter = row.value("chapter").toInt(), verse = row.value("verse").toInt();
+        // As the version read has the verse; one it lacks is named alone.
+        const auto passage = bible.readScope({{"book", book}, {"chapter", chapter}, {"start", verse}, {"endBook", book}, {"endChapter", chapter}, {"end", verse}});
+        const QString reference = passage.contains("error") ? bible.passageReference(book, chapter, verse, verse) : passage.value("reference").toString();
+        QString plain = passage.value("plain").toString();
+        plain.replace('\n', ' ');
+        text += '\n' + bold(printable(reference)) + (plain.isEmpty() ? QString() : "\n  " + printable(plain)) + '\n';
+        verses.append(QJsonObject{{"reference", reference}, {"count", row.value("count").toInt()}, {"text", passage.value("plain").toString()}});
+    }
+    if (p.parser.isSet(json))
+        out << CommandLine::json(QJsonDocument(QJsonObject{{"strongs", strongs}, {"lemma", word.value("lemma").toString()},
+            {"transliteration", word.value("transliteration").toString()}, {"meaning", word.value("meaning").toString()},
+            {"definition", word.value("definition").toString()}, {"occurrences", word.value("occurrences").toInt()},
+            {"translation", bible.versionAbbreviation()}, {"verses", verses}}));
+    else out << wrapLines(text, terminal.columns);
+    out.flush();
+    if (shown < rows.size()) err << "Showing " << shown << " of " << rows.size() << " verses; --limit 0 shows them all." << Qt::endl;
+    return Success;
+}
+
+int changeWords(bool installing, const QStringList &arguments, QTextStream &out, QTextStream &err, const Terminal &terminal,
+                const VersionCatalog::Dependencies &network)
+{
+    const QString command = installing ? QStringLiteral("words install") : QStringLiteral("words remove");
+    Parser p;
+    if (!p.parse(arguments)) return usage(err, command, p.parser.errorText());
+    if (p.parser.isSet(p.help)) { printHelp(out, *find(command)); return Success; }
+    if (!p.parser.positionalArguments().isEmpty() || p.parser.isSet(p.translation)) return usage(err, command, "takes no arguments.");
+    StudyLibrary study(studyNetwork(network));
+    Progress progress{err, terminal.errors};
+    const bool had = study.wordsInstalled();
+    if (installing) {
+        if (!installStudy(study, StudyLibrary::wordsId(), QStringLiteral("the words"), progress)) return failure(err, command, study.error());
+        out << (had ? "Replaced the words." : "Installed the words.") << Qt::endl;
+        return Success;
+    }
+    if (!had) return failure(err, command, "the words are not installed.");
+    if (!study.remove(StudyLibrary::wordsId())) return failure(err, command, study.error());
+    out << "Removed the words." << Qt::endl;
+    return Success;
+}
+
 // The agent skill (assets/skill/SKILL.md, in the binary): the page a coding
 // agent reads to use this command line.
 QString skillPage()
@@ -1676,6 +2052,14 @@ int run(const QStringList &arguments, QTextStream &out, QTextStream &err, QTextS
     if (name == QStringLiteral("history list")) return history(rest, out, err);
     if (name == QStringLiteral("ribbon show")) return ribbon(rest, out, err);
     if (name == QStringLiteral("link")) return links(rest, out, err, in, terminal);
+    if (name == QStringLiteral("commentary")) return commentary(rest, out, err, in, terminal, network);
+    if (name == QStringLiteral("commentaries list")) return commentaries(rest, out, err, network);
+    if (name == QStringLiteral("commentaries install")) return changeCommentaries(true, rest, out, err, terminal, network);
+    if (name == QStringLiteral("commentaries remove")) return changeCommentaries(false, rest, out, err, terminal, network);
+    if (name == QStringLiteral("words show")) return words(rest, out, err, in, terminal, network);
+    if (name == QStringLiteral("words find")) return wordVerses(rest, out, err, terminal, network);
+    if (name == QStringLiteral("words install")) return changeWords(true, rest, out, err, terminal, network);
+    if (name == QStringLiteral("words remove")) return changeWords(false, rest, out, err, terminal, network);
     if (name == QStringLiteral("completion")) return completion(rest, out, err);
     if (name.startsWith(QStringLiteral("skill "))) return skill(name.mid(6), rest, out, err);
     // open or lookup with --help.

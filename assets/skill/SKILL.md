@@ -1,6 +1,6 @@
 ---
 name: omaword
-description: Read, quote, and search the Bible, and read the user's own highlights, notes, tags, and study page, through OmaWord's command line. Use when the user asks what a passage says, wants a verse quoted or compared across versions, searches Scripture for words or a phrase, asks for cross-references, wants a passage opened in OmaWord, or asks about their marks, notes, tags, Desk, ribbon, or reading history. Triggers: Bible, Scripture, verse, passage, chapter, John 3:16, KJV, NET, BSB, cross-reference, omaword.
+description: Read, quote, and search the Bible, read commentaries and the Greek and Hebrew behind a verse, and read the user's own highlights, notes, tags, and study page, through OmaWord's command line. Use when the user asks what a passage says or means, wants a verse quoted or compared across versions, searches Scripture for words or a phrase, asks for cross-references, a commentary, or the original-language word behind a translation, wants a passage opened in OmaWord, or asks about their marks, notes, tags, Desk, ribbon, or reading history. Triggers: Bible, Scripture, verse, passage, chapter, John 3:16, KJV, NET, BSB, cross-reference, commentary, Greek, Hebrew, Strong's, omaword.
 ---
 
 # OmaWord
@@ -17,7 +17,8 @@ they read.
   restart OmaWord: the user may be reading in it.
 - `omaword open` and `omaword lookup` show a window. Use them when the user
   asks to see a passage, not to read one yourself.
-- Install, remove, or import a version only when the user asks you to.
+- Install, remove, or import a version, a commentary, or the words only when
+  the user asks you to.
 - `omaword help` and `omaword help <command>` list every option; this page
   names the ones worth knowing.
 
@@ -49,6 +50,20 @@ omaword search shepherd --in ot --in John --limit 0
 omaword refs jn316 --quote             # cross-references, tagged alike
 ```
 
+## Study
+
+Commentaries and the original languages' words are installed apart from
+versions, so either may be missing: the command then says so, and how the
+user adds it. Say which commentary you quote; they are older works.
+
+```sh
+omaword commentaries list              # the commentaries installed
+omaword commentary jn316               # what the one read last says there
+omaword commentary "Romans 8" -c jfb   # a chapter, in a named commentary
+omaword words show jn316               # the verse's Greek or Hebrew words
+omaword words find G0025               # a word by Strong's number: its verses
+```
+
 ## The user's own study
 
 ```sh
@@ -72,7 +87,8 @@ omaword link jn316                     # an omaword: link, for notes and docs
 ## Output
 
 - `--json` prints structured output on `read`, `quote`, `refs`, `search`,
-  `books`, `marks`, `tags`, `history`, `ribbon`, and `versions`.
+  `books`, `marks`, `tags`, `history`, `ribbon`, `versions`, `commentary`,
+  `commentaries`, and `words`.
 - The exit status is 0 on success, 1 when nothing matches or the passage or
   version is unknown, and 2 for a usage error. Errors go to standard error.
 - When no version is installed, say so: the user adds one in OmaWord.

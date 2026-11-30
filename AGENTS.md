@@ -24,7 +24,7 @@ Notes for coding agents working on OmaWord, a keyboard-first Bible reader for Om
 
 - Omarchy (Hyprland on Arch) only; dependencies are in README's Requirements.
 - `bin/build` builds out of tree into `build/` (`BUILD_DIR`, `JOBS`); never run qmake in the source tree. The code is in two static libraries, `src/src.pro` (all C++ but `main.cpp` and the QML's types) and `qml/qml.pro` (`resources.qrc`, compiled ahead of time, and the `OmaWord.Reader` types): a new C++ source goes in one of them, never in a test project.
-- A new QML or JS file must be listed in `resources.qrc` or it won't load. Data the C++ core reads goes in `src/core.qrc`, so suites linking only the core have it.
+- A new QML or JS file must be listed in `resources.qrc` or it won't load. Data the C++ core reads goes in `src/core.qrc`, so suites linking only the core have it. Bundled data has its converter, which names its source and license: `bin/ao-catalog` (AO Lab's catalogs), `bin/crossrefs`, `bin/lexicon`.
 - Use `Brand::` (from `branding.env`) for the app's name and storage ID, never a literal.
 - Personal DB, text DB, and backup format versions are in `ARCHITECTURE.md`; bumping one needs a migration, tests, and an update there.
 - The user runs the installed app (`~/.local/bin/omaword`), not your builds. Once a feature, or a group that belongs together, passes its suites, run `bin/build` and `bin/install` and say so; install a fix the user is waiting on at once. OmaWord is single-instance (a launch opens a window in the running process). A process whose build an install has replaced hands over to the next launch: its windows close, drafts and places saved, and its readers open again in the new build (`ARCHITECTURE.md`). Never stop it yourself, and pass on `bin/install`'s notes naming a process on the previous build or another one, or another `omaword` first on PATH. Omarchy's PATH puts `~/.local/bin` after `/usr/bin`, so an `omaword` package there would take terminal and keybinding launches: keep the package off this machine.
@@ -42,7 +42,7 @@ Notes for coding agents working on OmaWord, a keyboard-first Bible reader for Om
 
 - Commands are the `commands()` table in `src/commandline.cpp`; a group (`marks`) names the command its name alone runs. `tst_cli` checks that every help page fits 80 columns.
 - Nothing generates the man page or completions: a command change updates `assets/omaword.1` and all three scripts in `assets/completions/` by hand.
-- The command line only reads the user's data, except the library (`versions install`, `remove`, `import`): keep it so, or settle with the user how a running app would learn of the change (`ARCHITECTURE.md`). `skill install` and `remove` write only the agent skill, outside the data.
+- The command line only reads the user's data, except the library (`versions install`, `remove`, `import`; `commentaries` and `words install` and `remove`): keep it so, or settle with the user how a running app would learn of the change (`ARCHITECTURE.md`). `skill install` and `remove` write only the agent skill, outside the data.
 - The agent skill is `assets/skill/SKILL.md`, in the binary: a command or option a coding agent should know of goes there too (`tst_cli`'s `agentSkill` checks that what it shows exists).
 
 ## Keybindings

@@ -17,6 +17,7 @@
 #include <QTimer>
 #include <cstring>
 #include "aofixture.h"
+#include "studyfixture.h"
 
 // AO Lab, served from memory: each path's body, or 404.
 class FakeReply : public QNetworkReply
@@ -753,6 +754,71 @@ private slots:
         QVERIFY(!QFileInfo::exists(home + "/.agents/skills/omaword"));
         QCOMPARE(run({"skill", "remove"}).status, 1);
         QVERIFY(QDir(home + "/.claude").removeRecursively());
+    }
+    // Commentaries and the original languages' words: listed, installed
+    // from AO Lab, read by passage, and removed.
+    void commentariesAndWords() {
+        install(kjv); install(net);
+        StudyFixture::Network network; StudyFixture::commentary(network); StudyFixture::words(network);
+        VersionCatalog::Dependencies ao; ao.manager = &network;
+        const auto study = [&](const QStringList &arguments) { return run(arguments, {}, false, ao); };
+        // Nothing installed yet: said, with what to do.
+        auto none = study({"commentary", "jn316"});
+        QCOMPARE(none.status, 1); QVERIFY2(none.err.contains("no commentary is installed yet") && none.err.contains("omaword commentaries install"), qPrintable(none.err));
+        QCOMPARE(study({"commentaries"}).out, QString()); QVERIFY(study({"commentaries"}).err.contains("No commentary is installed yet"));
+        QCOMPARE(study({"words", "jn316"}).status, 1); QVERIFY(study({"words", "jn316"}).err.contains("omaword words install"));
+        // What AO Lab offers, the ones to begin with first.
+        const auto offered = study({"commentaries", "--all"});
+        QVERIFY2(offered.out.startsWith("  Matthew Henry") && offered.out.contains("Matthew Henry Bible Commentary  (matthew-henry)\n")
+                 && offered.out.contains("(john-gill)") && !offered.out.contains("bsb-interlinear"), qPrintable(offered.out));
+        // Installed by ID or short name; one unknown fails alone.
+        const auto installed = study({"commentaries", "install", "Matthew Henry", "nope"});
+        QCOMPARE(installed.status, 1); QCOMPARE(installed.out, QString("Installed Matthew Henry (matthew-henry).\n"));
+        QVERIFY2(installed.err.contains(QStringLiteral("no commentary \u201cnope\u201d")), qPrintable(installed.err));
+        QCOMPARE(study({"commentaries", "install", "matthew-henry"}).out, QString("Replaced Matthew Henry (matthew-henry).\n"));
+        QCOMPARE(study({"commentaries", "install"}).status, 2);
+        QCOMPARE(study({"commentaries"}).out, QString("* Matthew Henry  Matthew Henry Bible Commentary  (matthew-henry)\n"));
+        QVERIFY(study({"commentaries", "--all"}).out.contains(QStringLiteral("(matthew-henry) \u00b7 installed\n")));
+        const auto listed = QJsonDocument::fromJson(study({"commentaries", "--json"}).out.toUtf8()).array();
+        QCOMPARE(listed.size(), 1); QCOMPARE(listed[0].toObject()["id"].toString(), QString("matthew-henry")); QVERIFY(listed[0].toObject()["installed"].toBool());
+        // A verse: the entry on it, under the verses it runs over (to the one before the next entry's).
+        QCOMPARE(study({"commentary", "jn316"}).out, QStringLiteral("John 3:16 \u00b7 Matthew Henry\n\nJohn 3:16\u201321\nOn the love of God (see Rom 5:8).\n"));
+        QCOMPARE(study({"commentary", "Genesis 1:2", "-c", "MATTHEW-HENRY"}).out,
+                 QStringLiteral("Genesis 1:2 \u00b7 Matthew Henry\n\nGenesis 1:1\u20132\nOn the beginning, in original words.\n\nA second paragraph on it.\n"));
+        // A chapter: its introduction, then every entry (the last to the chapter's end, as the version read has it).
+        const auto chapter = study({"commentary", "John 3"});
+        QCOMPARE(chapter.status, 0);
+        QVERIFY2(chapter.out.startsWith(QStringLiteral("John 3 \u00b7 Matthew Henry\n\nThe fixture's John 3: a ruler by night.\n\nJohn 3:1\u201315\nOn Nicodemus"))
+                 && chapter.out.endsWith("\nJohn 3:22\nOn John's witness, to the chapter's end.\n"), qPrintable(chapter.out));
+        const auto json = QJsonDocument::fromJson(study({"commentary", "jn316", "gen1:1", "--json"}).out.toUtf8()).array();
+        QCOMPARE(json.size(), 2); QCOMPARE(json[0].toObject()["commentaryId"].toString(), QString("matthew-henry"));
+        QCOMPARE(json[0].toObject()["entries"].toArray()[0].toObject()["endVerse"].toInt(), 21);
+        QCOMPARE(json[1].toObject()["entries"].toArray()[0].toObject()["reference"].toString(), QStringLiteral("Genesis 1:1\u20132"));
+        // Not installed, no such passage, and usage.
+        const auto other = study({"commentary", "jn316", "-c", "jfb"});
+        QCOMPARE(other.status, 1); QVERIFY2(other.err.contains(QStringLiteral("no installed commentary \u201cjfb\u201d (installed: matthew-henry)")), qPrintable(other.err));
+        QCOMPARE(study({"commentary", "John 99"}).status, 1); QCOMPARE(run({"commentary"}, {}, true, ao).status, 2);
+        // The words: installed, a verse's in their order, and the verses with one.
+        QCOMPARE(study({"words", "install"}).out, QString("Installed the words.\n")); QCOMPARE(study({"words", "install"}).out, QString("Replaced the words.\n"));
+        const auto words = study({"words", "jn316"});
+        QCOMPARE(words.status, 0);
+        QVERIFY2(words.out.startsWith(QStringLiteral("John 3:16\n  \u039f\u1f55\u03c4\u03c9\u03c2 \u00b7 Hout\u014ds \u00b7 so \u00b7 Adverb \u00b7 G3779 "))
+                 && words.out.contains(QStringLiteral("loved \u00b7 Verb - Aorist Indicative Active - 3rd Person Singular \u00b7 G0025 \u1f00\u03b3\u03b1\u03c0\u03ac\u03c9 (to love)\n")),
+                 qPrintable(words.out));
+        const auto wordsJson = QJsonDocument::fromJson(study({"words", "show", "jn316", "--json"}).out.toUtf8()).array();
+        QCOMPARE(wordsJson[0].toObject()["verses"].toArray()[0].toObject()["words"].toArray().size(), 3);
+        QCOMPARE(study({"words", "John 3:17"}).status, 1);
+        // By its number (G25 is G0025): the word, its meaning, and the verses, as the version read has them.
+        const auto found = study({"words", "find", "g25"});
+        QCOMPARE(found.status, 0);
+        QVERIFY2(found.out.startsWith(QStringLiteral("G0025 \u1f00\u03b3\u03b1\u03c0\u03ac\u03c9 (agapa\u014d): to love\n")) && found.out.contains("\n2 times in 2 verses\n")
+                 && found.out.contains("\nJohn 3:16\n  For God so loved the world.\n") && found.out.endsWith("\nJohn 3:35\n"), qPrintable(found.out));
+        QCOMPARE(QJsonDocument::fromJson(study({"words", "find", "G0025", "--json", "--limit", "1"}).out.toUtf8()).object()["verses"].toArray().size(), 1);
+        QCOMPARE(study({"words", "find", "G99999"}).status, 1); QCOMPARE(study({"words", "find", "love"}).status, 2);
+        // Removed.
+        QCOMPARE(study({"words", "remove"}).out, QString("Removed the words.\n")); QCOMPARE(study({"words", "remove"}).status, 1);
+        QCOMPARE(study({"commentaries", "remove", "Matthew Henry"}).out, QString("Removed Matthew Henry (matthew-henry).\n"));
+        QCOMPARE(study({"commentaries", "remove", "matthew-henry"}).status, 1);
     }
     void requestsForTheRunningApp() {
         QVERIFY(!CommandLine::headless({})); QVERIFY(!CommandLine::headless({"jn316"})); QVERIFY(!CommandLine::headless({"open", "jn316"}));

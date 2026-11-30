@@ -5,4 +5,4 @@ TEMPLATE = app
 TARGET = tst_catalog
 include(../src/core.pri)
 SOURCES += tst_catalog.cpp
-HEADERS += testenvironment.h
+HEADERS += testenvironment.h studyfixture.h

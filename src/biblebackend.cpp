@@ -1256,6 +1256,36 @@ bool BibleBackend::cleanDesk()
     clearError(); publishDesk(); return true;
 }
 
+bool BibleBackend::appendQuoteToDesk(QString text, QString source)
+{
+    text = text.trimmed(); source = source.simplified();
+    if (text.isEmpty() || source.isEmpty()) return setError("Nothing to add to the Desk.");
+    if (!m_storeReady || sharedMutationBusy()) return setError("The personal store is unavailable or busy.");
+    if (!flushDrafts()) return false;
+    m_mutating = true;
+    const auto guard = qScopeGuard([this] { m_store.rollback(); m_mutating = false; });
+    if (!m_store.transaction()) return setError(m_store.lastError().text());
+    QSqlQuery q(m_store);
+    if (!q.exec("SELECT text FROM desk_page WHERE id=1") || !q.next()) return setError("Cannot read the Desk: " + q.lastError().text());
+    const QString before = q.value(0).toString();
+    q.finish();
+    QStringList lines;
+    static const QRegularExpression breaks(QStringLiteral("\\n+"));
+    for (const QString &paragraph : text.split(breaks, Qt::SkipEmptyParts)) lines << "> " + paragraph.trimmed() << ">";
+    lines << "> \u2014 " + source;
+    QString page = before;
+    while (page.endsWith('\n')) page.chop(1);
+    page += (page.isEmpty() ? QString() : QStringLiteral("\n\n")) + lines.join('\n') + '\n';
+    if (page.size() > MaximumDeskSize) return setError("The Desk is full. Clear some of it first.");
+    if (!writeDeskPage(page)) return false;
+    if (!m_store.commit()) return setError("Cannot save the Desk: " + m_store.lastError().text());
+    UndoStep step("addition of " + source + " to the Desk",{},{});
+    step.desk = true; step.deskBefore = before; step.deskAfter = page;
+    recordUndo(step);
+    clearError(); publishDesk();
+    return true;
+}
+
 bool BibleBackend::setDeskPage(QString text, QString expected)
 {
     // Like a note save, this runs while other windows flush their drafts.
@@ -2285,6 +2315,16 @@ bool BibleBackend::readVersion(const QString &id)
     return changeVersion(id,{},{},false,false,true);
 }
 
+QObject *BibleBackend::study()
+{
+    if (!m_study) {
+        auto dependencies = m_studyDependencies;
+        if (dependencies.dataDirectory.isEmpty()) dependencies.dataDirectory = m_directory;
+        m_study = new StudyLibrary(dependencies, this);
+    }
+    return m_study;
+}
+
 QObject *BibleBackend::columnBackend(const QString &id, QObject *owner)
 {
     if (id.isEmpty() || installedPath(id).isEmpty() || !owner) return nullptr;
@@ -2313,6 +2353,17 @@ void BibleBackend::saveColumns(const QStringList &ids)
 {
     if (m_storeReady && ids != savedColumns())
         savePreference("columns", QString::fromUtf8(QJsonDocument(QJsonArray::fromStringList(ids)).toJson(QJsonDocument::Compact)));
+}
+
+QString BibleBackend::savedCommentary() const
+{
+    QSqlQuery q(m_store);
+    return m_storeReady && q.exec("SELECT value FROM preferences WHERE key='commentary'") && q.next() ? q.value(0).toString() : QString();
+}
+
+void BibleBackend::saveCommentary(const QString &id)
+{
+    if (m_storeReady && StudyLibrary::validId(id) && id != savedCommentary()) savePreference("commentary", id);
 }
 
 bool BibleBackend::switchVersion(QString id)

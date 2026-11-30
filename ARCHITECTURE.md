@@ -47,6 +47,7 @@ user's real data for development or tests.
 | `personal.sqlite` | `PRAGMA user_version = 11` | Transactional migrations; newer schemas refuse to open |
 | Text generations (`bible-<UUID>.sqlite`) | Schema 8 (`ao-standard`), 7 where no verses are joined | Superseded USFM generations reject; replace through an explicit AO installation |
 | JSON backup | `format: "omaword-backup"`, version 7 | Imports versions 3–7; maximum 32 MiB |
+| Study files (`study-<id>.sqlite`) | `format: "omaword-study"`, schema 1 | Another format, ID, or schema is not installed; installing again replaces the file whole |
 
 - Personal DB uses WAL and `synchronous=FULL`. Schema 9 migrated bookmarks to
   the global Bookmarked tag and added timestamps; schema 10 converted ordered
@@ -507,8 +508,9 @@ user's real data for development or tests.
   OpenBible.info data; About, README, and packaging retain attribution/license.
   Imported version rights come from its source, not the catalog summary.
 - Headless CLI uses `QCoreApplication`, no window or clipboard. It reads only,
-  except the library (`versions install`/`remove`/`import`), which it
-  changes as Versions does, an import read in its backend alone
+  except the study library (`commentaries` and `words` `install`/`remove`,
+  as the app's own library does) and the library (`versions
+  install`/`remove`/`import`), which it changes as Versions does, an import read in its backend alone
   (`importAo(..., reading=false)`, as `readVersion` reads), so the version you
   read stays unless none is installed. Running readers follow (`noticeLibrary`).
   Bare passages open new readers; `omaword:` links use the active reader, even
@@ -539,6 +541,43 @@ user's real data for development or tests.
   launch, and Follow links and the Look up window are not carried. A process
   from before this (1.0 builds to November 2026) has no handover: its windows
   must all be closed.
+
+## Study library
+
+- `StudyLibrary` (one for each `BibleBackend`, made on first use: `bible.study`)
+  holds what is studied beside the text, a file each in the data directory:
+  commentaries, and the original languages' words (AO Lab's dataset
+  `bsb-interlinear`, the Berean Standard Bible's interlinear tables). Nothing
+  in them is the reader's: they are in no backup, and removal deletes the file.
+- AO Lab serves these a chapter a file, with no complete download:
+  `books.json`, then every chapter from a book's first number to its last. A
+  404 is a chapter it has nothing on; each book's count is checked at the end
+  against the one AO Lab gives, so a partial copy never installs. HTTPS only,
+  same-origin redirects, 8 requests at once, 8 MiB a response, 512 MiB and 20
+  minutes in all, 30 seconds without progress.
+- A download is staged beside its place (`.study-<id>.<uuid>.tmp`) and renamed
+  over it. Every library watches the directory (`scan`, by names, sizes, and
+  times) and closes its connections when it changes, so windows and the
+  command line follow each other; a reader of a replaced file keeps the old
+  one until then.
+- The catalog is `resources/commentaries.json` (`bin/ao-catalog commentaries`),
+  English ones only, with no refresh at run time; an installed copy is
+  `current` while its `revision` is the catalog's `sha256`.
+- A commentary's entry is keyed by the verse it starts at and runs to the one
+  before the next (the last to the chapter's end, as the version read numbers
+  it). Verse numbers are the sources' own (commentaries mostly the KJV's, the
+  words the BSB's): no versification conversion, as with cross-references.
+- `resources/lexicon.bin` (`bin/lexicon`) is STEPBible's brief lexicons,
+  **CC BY 4.0, not MIT**: one entry a Strong's number, text in NFC. The Hebrew
+  definitions are left out on purpose: they are Online Bible's abridged BDB,
+  which the source asks not to be used without Online Bible's permission.
+  About, README, and the library's own entry keep the attribution.
+- Commentary is a panel of the Margin (`marginMode` "commentary") following
+  the cursor's verse while the reader has the keyboard; the commentary read is
+  a shared preference (`savedCommentary`), the command line's default too.
+  The word peek is `PeekCard` kinds "words" and "wordVerses"; character
+  selection survives it (`onReaderBaseChanged`), and begins it at the word the
+  cursor is in where the BSB has that word for one.
 
 ## Desktop integration traps
 

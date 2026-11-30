@@ -12,13 +12,15 @@ _omaword_subcommands()
         translations | versions) echo "list show install remove import" ;;
         catalog) echo "list show refresh" ;;
         skill) echo "show install remove" ;;
+        commentaries) echo "list install remove" ;;
+        words) echo "show find install remove" ;;
     esac
 }
 
 _omaword()
 {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[COMP_CWORD-1]}
-    local commands="open lookup read quote refs search link books marks tags desk history ribbon versions catalog completion skill help"
+    local commands="open lookup read quote refs search link books marks tags desk history ribbon versions catalog commentary commentaries words completion skill help"
     case $prev in
         -t | --translation)
             COMPREPLY=($(compgen -W "$(omaword versions --names 2>/dev/null)" -- "$cur"))
@@ -29,7 +31,7 @@ _omaword()
         --in)
             COMPREPLY=($(compgen -W "ot nt apocrypha" -- "$cur"))
             return ;;
-        --limit | --tag | --language)
+        --limit | --tag | --language | -c | --commentary)
             return ;;
         --import | -o | --output)
             compopt -o filenames 2>/dev/null
@@ -75,6 +77,11 @@ _omaword()
         "translations show" | "versions show") options="--json --help" words=$(omaword versions --names 2>/dev/null) ;;
         "translations remove" | "versions remove") options="--delete-marks --help" words=$(omaword versions --names 2>/dev/null) ;;
         completion) ((COMP_CWORD == 2)) && words="bash zsh fish" ;;
+        commentary) options="--commentary --json --translation --help" ;;
+        "commentaries list") options="--all --json --help" ;;
+        "commentaries install" | "commentaries remove" | "words install" | "words remove") options="--help" ;;
+        "words show") options="--json --translation --help" ;;
+        "words find") options="--limit --json --translation --help" ;;
         "skill show") options="--help" ;;
         "skill install" | "skill remove") options="--dir --help" ;;
         help) ((COMP_CWORD == 2)) && words="$commands"

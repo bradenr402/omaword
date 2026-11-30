@@ -24,6 +24,9 @@ _omaword_subcommands() {
         catalog) reply=('list:list the versions AO Lab offers' "show:show a version in AO Lab's catalog"
                         "refresh:download AO Lab's current catalog") ;;
         skill) reply=('show:print the agent skill' 'install:install the agent skill' 'remove:remove the agent skill') ;;
+        commentaries) reply=('list:list the commentaries installed' 'install:install commentaries from AO Lab' 'remove:remove installed commentaries') ;;
+        words) reply=("show:print passages' words in their languages" 'find:list the verses with a word'
+                      'install:install the words from AO Lab' 'remove:remove the words') ;;
         *) reply=() ;;
     esac
 }
@@ -46,6 +49,9 @@ _omaword() {
         'ribbon:print where the ribbon lies'
         'versions:list, show, install, and remove versions'
         "catalog:browse AO Lab's catalog of versions"
+        'commentary:print a commentary on passages'
+        'commentaries:list, install, and remove commentaries'
+        'words:print the Greek and Hebrew words of passages'
         'completion:print a shell completion script'
         'skill:print, install, and remove the agent skill'
         'help:show help for OmaWord or a command'
@@ -107,6 +113,14 @@ _omaword() {
         link) _arguments $translation '(- *)'{-h,--help}'[show help]' '*:passage:' ;;
         import) _arguments '(- *)'{-h,--help}'[show help]' ':file:_files' ;;
         completion) _arguments ':shell:(bash zsh fish)' ;;
+        commentary) _arguments $translation '(-c --commentary)'{-c+,--commentary=}'[this commentary (ID or short name)]:commentary:' \
+                        '--json[JSON output]' '(- *)'{-h,--help}'[show help]' '*:passage:' ;;
+        'commentaries list') _arguments '--all[every one AO Lab offers]' '--json[JSON output]' '(- *)'{-h,--help}'[show help]' ;;
+        'commentaries install'|'commentaries remove') _arguments '(- *)'{-h,--help}'[show help]' '*:commentary ID:' ;;
+        'words show') _arguments $translation '--json[JSON output]' '(- *)'{-h,--help}'[show help]' '*:passage:' ;;
+        'words find') _arguments $translation '--limit=[at most this many verses]:count:' '--json[JSON output]' '(- *)'{-h,--help}'[show help]' \
+                          ":Strong's number:" ;;
+        'words install'|'words remove') _arguments '(- *)'{-h,--help}'[show help]' ;;
         'skill show') _arguments '(- *)'{-h,--help}'[show help]' ;;
         'skill install'|'skill remove') _arguments '*--dir=[this skills directory instead]:directory:_files -/' '(- *)'{-h,--help}'[show help]' ;;
         help) if (( CURRENT == 2 )); then

@@ -3,6 +3,7 @@
 
 #include "versioncatalog.h"
 #include "aofixture.h"
+#include "studyfixture.h"
 
 #include <QDir>
 #include <QFile>
@@ -494,6 +495,155 @@ private slots:
         QCOMPARE(requests, 2);
         QCOMPARE(finished.size(), 1);
         QCOMPARE(readFile(finished[0][0].toUrl().toLocalFile()), archive);
+    }
+    // The study library: what AO Lab's catalog offers, a commentary
+    // downloaded a chapter at a time and read by chapter, replaced, and removed.
+    void studyCommentaryInstallsAndReads()
+    {
+        QTemporaryDir directory; StudyFixture::Network network; StudyFixture::commentary(network);
+        StudyLibrary library(StudyFixture::dependencies(network, directory.path()));
+        // The words first, then the commentaries to begin with, then the rest by name; English ones only.
+        const auto catalog = library.catalog();
+        QVERIFY(catalog.size() > 15);
+        QCOMPARE(catalog[0].toMap()["id"].toString(), StudyLibrary::wordsId()); QCOMPARE(catalog[0].toMap()["kind"].toString(), QString("words"));
+        QCOMPARE(catalog[1].toMap()["id"].toString(), QString("matthew-henry")); QCOMPARE(catalog[1].toMap()["shortName"].toString(), QString("Matthew Henry"));
+        QVERIFY(!catalog[1].toMap()["blurb"].toString().isEmpty()); QVERIFY(!catalog[1].toMap()["installed"].toBool());
+        for (const auto &entry : catalog) { QVERIFY(entry.toMap()["id"].toString() != "dutkant"); QVERIFY(StudyLibrary::validId(entry.toMap()["id"].toString())); }
+        QCOMPARE(library.entry("MATTHEW HENRY")["id"].toString(), QString("matthew-henry")); QCOMPARE(library.entry("jfb")["id"].toString(), QString("jamieson-fausset-brown"));
+        QVERIFY(library.entry("nothing").isEmpty());
+        QVERIFY(library.commentaries().isEmpty()); QVERIFY(library.commentary("matthew-henry", 43, 3).isEmpty());
+        // Something not in the catalog is not asked for.
+        library.install("not-listed"); QVERIFY(!library.busy()); QVERIFY(library.error().contains("not-listed")); QVERIFY(network.paths.isEmpty());
+        QSignalSpy installed(&library, &StudyLibrary::installed), changed(&library, &StudyLibrary::installedChanged);
+        library.install("matthew-henry"); QVERIFY(library.busy()); QCOMPARE(library.installing(), QString("matthew-henry")); QVERIFY(library.error().isEmpty());
+        QTRY_VERIFY(!library.busy());
+        QVERIFY2(library.error().isEmpty(), qPrintable(library.error())); QCOMPARE(installed.size(), 1); QCOMPARE(changed.size(), 1);
+        QCOMPARE(library.progress(), 1.0); QVERIFY(library.installing().isEmpty());
+        // Its books, then each book's chapters from first to last: John 2, which it lacks, asked for too.
+        QCOMPARE(network.paths.first(), QString("/api/c/matthew-henry/books.json")); QCOMPARE(network.paths.size(), 5);
+        QVERIFY(network.paths.contains("/api/c/matthew-henry/JHN/2.json"));
+        QVERIFY(QFileInfo::exists(directory.filePath("study-matthew-henry.sqlite")));
+        QCOMPARE(QDir(directory.path()).entryList(QDir::Files | QDir::Hidden).size(), 1); // Nothing staged is left.
+        QCOMPARE(library.commentaries().size(), 1); QVERIFY(library.entry("matthew-henry")["installed"].toBool()); QVERIFY(library.entry("matthew-henry")["current"].toBool());
+        // A chapter: its introduction, the book's in its first chapter, and its entries in order, their paragraphs kept.
+        auto john = library.commentary("matthew-henry", 43, 3);
+        QCOMPARE(john["shortName"].toString(), QString("Matthew Henry")); QCOMPARE(john["introduction"].toString(), QString("The fixture's John 3: a ruler by night."));
+        QVERIFY(john["bookIntroduction"].toString().isEmpty());
+        const auto entries = john["entries"].toList();
+        QCOMPARE(entries.size(), 3); QCOMPARE(entries[1].toMap()["verse"].toInt(), 16); QCOMPARE(entries[1].toMap()["text"].toString(), QString("On the love of God (see Rom 5:8)."));
+        QCOMPARE(library.commentary("matthew-henry", 43, 1)["bookIntroduction"].toString(), QString("An original introduction to John."));
+        QCOMPARE(library.commentary("matthew-henry", 1, 1)["entries"].toList()[0].toMap()["text"].toString(), QString("On the beginning, in original words.\n\nA second paragraph on it."));
+        // Where it has nothing: no entries, and nothing for a commentary not installed.
+        QVERIFY(library.commentary("matthew-henry", 43, 2)["entries"].toList().isEmpty()); QVERIFY(library.commentary("john-gill", 43, 3).isEmpty());
+        // Another library of the directory notices: one made later, and one that was there.
+        StudyLibrary peer(StudyFixture::dependencies(network, directory.path()));
+        QCOMPARE(peer.commentaries().size(), 1); QCOMPARE(peer.commentary("matthew-henry", 43, 3)["entries"].toList().size(), 3);
+        QSignalSpy peerChanged(&peer, &StudyLibrary::installedChanged);
+        // Installed again, AO Lab's copy changed: replaced whole.
+        StudyFixture::commentary(network);
+        network.bodies["/api/c/matthew-henry/JHN/1.json"].replace("On the Word, in original words.", "On the Word, revised.");
+        library.install("matthew-henry"); QTRY_VERIFY(!library.busy()); QVERIFY2(library.error().isEmpty(), qPrintable(library.error()));
+        QCOMPARE(library.commentary("matthew-henry", 43, 1)["entries"].toList()[0].toMap()["text"].toString(), QString("On the Word, revised."));
+        QTRY_VERIFY(peerChanged.size() > 0);
+        QCOMPARE(peer.commentary("matthew-henry", 43, 1)["entries"].toList()[0].toMap()["text"].toString(), QString("On the Word, revised."));
+        // Removed: gone for both.
+        peerChanged.clear();
+        QVERIFY(library.remove("matthew-henry")); QVERIFY(library.commentaries().isEmpty()); QVERIFY(!QFileInfo::exists(directory.filePath("study-matthew-henry.sqlite")));
+        QVERIFY(!library.remove("matthew-henry")); QVERIFY(library.error().contains("not installed"));
+        QTRY_VERIFY(peerChanged.size() > 0); QVERIFY(peer.commentaries().isEmpty()); QVERIFY(peer.commentary("matthew-henry", 43, 3).isEmpty());
+    }
+    void studyFailuresLeaveNothing()
+    {
+        QTemporaryDir directory; StudyFixture::Network network; StudyFixture::commentary(network);
+        const auto files = [&] { return QDir(directory.path()).entryList(QDir::Files | QDir::Hidden); };
+        const auto attempt = [&](StudyLibrary &library) { library.install("matthew-henry"); QTRY_VERIFY(!library.busy()); QVERIFY(library.commentaries().isEmpty()); QVERIFY2(files().isEmpty(), qPrintable(files().join(' '))); };
+        // A chapter AO Lab counts but does not serve: incomplete, and said so.
+        {
+            const auto kept = network.bodies.take("/api/c/matthew-henry/JHN/3.json");
+            StudyLibrary library(StudyFixture::dependencies(network, directory.path())); attempt(library);
+            QVERIFY2(library.error().contains("incomplete (JHN: 1 of 2 chapters)"), qPrintable(library.error())); QCOMPARE(library.progress(), 0.0);
+            network.bodies.insert("/api/c/matthew-henry/JHN/3.json", kept);
+        }
+        // Another chapter's file, another commentary's list, a book unknown, a list that is none.
+        {
+            auto &body = network.bodies["/api/c/matthew-henry/GEN/1.json"]; const auto kept = body;
+            QVERIFY(body.contains("\"number\":1},\"commentary\"")); body.replace("\"number\":1},\"commentary\"", "\"number\":2},\"commentary\"");
+            StudyLibrary library(StudyFixture::dependencies(network, directory.path())); attempt(library);
+            QVERIFY2(library.error().contains("GEN 1 is not that chapter"), qPrintable(library.error()));
+            body = kept;
+        }
+        {
+            auto &body = network.bodies["/api/c/matthew-henry/books.json"]; const auto kept = body;
+            StudyLibrary library(StudyFixture::dependencies(network, directory.path()));
+            body = QByteArray(kept).replace("\"id\":\"matthew-henry\"", "\"id\":\"john-gill\""); attempt(library); QVERIFY(library.error().contains("not what AO Lab's catalog names"));
+            body = QByteArray(kept).replace("\"id\":\"GEN\"", "\"id\":\"XYZ\""); attempt(library); QVERIFY2(library.error().contains("does not know: XYZ"), qPrintable(library.error()));
+            body = QByteArray(kept).replace("\"lastChapterNumber\":3", "\"lastChapterNumber\":0"); attempt(library); QVERIFY2(library.error().contains("not valid (JHN)"), qPrintable(library.error()));
+            body = "<html>not found</html>"; attempt(library); QVERIFY(library.error().contains("not what AO Lab's catalog names"));
+            network.bodies.remove("/api/c/matthew-henry/books.json"); attempt(library); QVERIFY2(library.error().contains("HTTP 404"), qPrintable(library.error()));
+            network.bodies.insert("/api/c/matthew-henry/books.json", kept);
+        }
+        // Limits: a response too large, everything too large, a download that stalls.
+        {
+            auto small = StudyFixture::dependencies(network, directory.path()); small.maximumResponseBytes = 100;
+            StudyLibrary library(small); attempt(library); QVERIFY2(library.error().contains("exceeds the size limit"), qPrintable(library.error()));
+            auto total = StudyFixture::dependencies(network, directory.path()); total.maximumBytes = 600;
+            StudyLibrary whole(total); attempt(whole); QVERIFY2(whole.error().contains("exceeds the size limit"), qPrintable(whole.error()));
+            network.hold = true;
+            StudyLibrary stalled(StudyFixture::dependencies(network, directory.path())); stalled.install("matthew-henry");
+            QTRY_VERIFY_WITH_TIMEOUT(!stalled.busy(), 3000); QVERIFY(stalled.error().contains("stalled")); QVERIFY(files().isEmpty());
+            // Cancelled: no error, nothing left; and it installs after.
+            stalled.install("matthew-henry"); QVERIFY(stalled.busy()); stalled.cancel(); QVERIFY(!stalled.busy()); QVERIFY(stalled.error().isEmpty()); QVERIFY(files().isEmpty());
+            network.hold = false;
+            stalled.install("matthew-henry"); QTRY_VERIFY(!stalled.busy()); QVERIFY2(stalled.error().isEmpty(), qPrintable(stalled.error()));
+            QCOMPARE(stalled.commentaries().size(), 1);
+            // One at a time, and never more requests at once than allowed.
+            QVERIFY(network.mostActive <= 8);
+        }
+        // An address that is not HTTPS is refused before anything is asked.
+        {
+            auto plain = StudyFixture::dependencies(network, directory.path());
+            plain.urlTransform = [](const QUrl &) { return QUrl("ftp://example.invalid/books.json"); };
+            const int asked = network.paths.size();
+            StudyLibrary library(plain); library.install("john-gill"); QVERIFY(!library.busy()); QVERIFY(library.error().contains("HTTPS")); QCOMPARE(network.paths.size(), asked);
+        }
+        // A file of another making is not an installed commentary.
+        { QFile other(directory.filePath("study-john-gill.sqlite")); QVERIFY(other.open(QIODevice::WriteOnly)); other.write("not a database"); }
+        StudyLibrary library(StudyFixture::dependencies(network, directory.path()));
+        QCOMPARE(library.commentaries().size(), 1); QVERIFY(!library.entry("john-gill")["installed"].toBool());
+    }
+    // The original languages' words: each verse's, in their own order, with
+    // the bundled lexicon's word for each; and the verses a word is in.
+    void studyWordsAndLexicon()
+    {
+        QTemporaryDir directory; StudyFixture::Network network; StudyFixture::words(network);
+        StudyLibrary library(StudyFixture::dependencies(network, directory.path()));
+        QVERIFY(!library.wordsInstalled()); QVERIFY(library.words(43, 3, 16).isEmpty()); QVERIFY(library.wordVerses("G0025").isEmpty());
+        // The lexicon is bundled: there without the words.
+        auto love = library.lexeme("g0025");
+        QCOMPARE(love["strongs"].toString(), QString("G0025")); QCOMPARE(love["lemma"].toString(), QStringLiteral("ἀγαπάω")); QCOMPARE(love["meaning"].toString(), QString("to love"));
+        QVERIFY(love["definition"].toString().contains("to love")); QVERIFY(!love["definition"].toString().contains('<')); QCOMPARE(love["occurrences"].toInt(), 0);
+        auto beginning = library.lexeme("H7225");
+        QCOMPARE(beginning["lemma"].toString(), QStringLiteral("רֵאשִׁית")); QVERIFY(!beginning["meaning"].toString().isEmpty()); QVERIFY(beginning["definition"].toString().isEmpty());
+        QVERIFY(library.lexeme("G99999").isEmpty());
+        library.install(StudyLibrary::wordsId()); QTRY_VERIFY(!library.busy()); QVERIFY2(library.error().isEmpty(), qPrintable(library.error()));
+        QVERIFY(library.wordsInstalled()); QVERIFY(library.commentaries().isEmpty()); QVERIFY(library.entry(StudyLibrary::wordsId())["installed"].toBool());
+        QCOMPARE(network.paths.first(), QString("/api/d/bsb-interlinear/books.json"));
+        const auto words = library.words(43, 3, 16);
+        QCOMPARE(words.size(), 3);
+        const auto third = words[2].toMap();
+        QCOMPARE(third["text"].toString(), QStringLiteral("ἠγάπησεν")); QCOMPARE(third["position"].toInt(), 3); QCOMPARE(third["place"].toInt(), 5);
+        QCOMPARE(third["gloss"].toString(), QString("loved")); QCOMPARE(third["strongs"].toString(), QString("G0025")); QCOMPARE(third["language"].toString(), QString("greek"));
+        QCOMPARE(third["parsingFull"].toString(), QString("Verb - Aorist Indicative Active - 3rd Person Singular"));
+        QCOMPARE(third["lemma"].toString(), QStringLiteral("ἀγαπάω")); QCOMPARE(third["meaning"].toString(), QString("to love"));
+        QCOMPARE(library.words(1, 1, 1)[0].toMap()["text"].toString(), QStringLiteral("בְּרֵאשִׁ֖ית")); QVERIFY(library.words(43, 3, 17).isEmpty());
+        // A word without a gloss of its own has none.
+        QCOMPARE(library.words(43, 3, 35)[1].toMap()["gloss"].toString(), QString());
+        // The verses with a word, in Bible order; counted in the lexicon's entry.
+        const auto verses = library.wordVerses("G0025");
+        QCOMPARE(verses.size(), 2); QCOMPARE(verses[0].toMap()["verse"].toInt(), 16); QCOMPARE(verses[1].toMap()["verse"].toInt(), 35); QCOMPARE(verses[0].toMap()["book"].toInt(), 43);
+        QCOMPARE(library.wordVerses("G0025", 1).size(), 1); QVERIFY(library.wordVerses("H9999").isEmpty());
+        love = library.lexeme("G0025"); QCOMPARE(love["occurrences"].toInt(), 2); QCOMPARE(love["verses"].toInt(), 2);
+        QVERIFY(library.remove(StudyLibrary::wordsId())); QVERIFY(!library.wordsInstalled()); QVERIFY(library.words(43, 3, 16).isEmpty());
     }
 };
 
