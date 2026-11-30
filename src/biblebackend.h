@@ -121,6 +121,18 @@ public:
     // switchVersion, it records neither the version as the one you read nor
     // a place in it.
     Q_INVOKABLE bool readVersion(const QString &id);
+    // Another installed version read beside this one in its window (Main's
+    // columns): a backend of its own, reading that version as readVersion
+    // reads it; null for one not installed. Its chapterRows give the chapters
+    // shown, so it reads no place of its own. `owner` (its column) owns it,
+    // so it outlives the text that reads it; closeColumn lets go of one its
+    // column has replaced.
+    Q_INVOKABLE QObject *columnBackend(const QString &id, QObject *owner);
+    Q_INVOKABLE void closeColumn(QObject *backend);
+    // The versions read beside, as the window that changed them last left
+    // them: what a new window opens with. No window follows another's.
+    Q_INVOKABLE QStringList savedColumns() const;
+    Q_INVOKABLE void saveColumns(const QStringList &ids);
     int book() const { return m_book; }
     int chapter() const { return m_chapter; }
     int selectedStart() const { return m_start; }

@@ -170,7 +170,9 @@ Generated from the action catalog by `bin/shortcuts`; alternatives are separated
 - `tab` · `shift tab`: Next tab, previous tab
 - `i`: Peek at the verse's footnotes
 - `c`: Compare the selection across versions
-- `o`: Compare: open the highlighted version in a window beside, following this one
+- `o`: Compare: open the highlighted version beside
+- `shift enter`: Open beside: the highlighted version in a window, following this one
+- `delete`: Open beside: close the highlighted version's column
 
 ### Palettes and windows
 
@@ -180,7 +182,7 @@ Generated from the action catalog by `bin/shortcuts`; alternatives are separated
 - `space`: Resume last palette
 - `ctrl ,`: Settings
 - `ctrl v`: Switch version
-- `shift C`: Open a version beside this window
+- `shift C`: Open a version beside this one
 - `?`: Keybindings
 - `ctrl n`: New window
 - `ctrl i`: Add version from Versions
@@ -237,6 +239,7 @@ Generated from the action catalog by `bin/shortcuts`; alternatives are separated
 
 ### Commands only
 
+- Close the versions beside
 - Add version
 - Remove version
 - Export your marks as Markdown
@@ -265,7 +268,7 @@ Read in the Paragraph, Verse, or Block layout; **Aa** in the footer sets the tex
 
 Bible search (`ctrl /`) finds the verses holding all your words, and "an exact phrase" even across verses; `alt a` searches every version you installed. A query in slashes (`/lov(e|ed) the/`) is a regular expression, as every find in the chapter (`/`) is. Case works as in Neovim, words and all: lowercase ignores it, a capital matches it, and `\c` / `\C` force either.
 
-Notes are Markdown with passage links: `[[` suggests a passage, and `alt v` previews the note (an image shows as a link to it, so nothing loads from the web). **Marks** gathers every highlight, note, and tag; **See also** follows your reading with cross-references, parallel passages, and the passages you tagged alike. `c` compares a passage across your versions, the words each says otherwise standing out (`enter` there switches to one), and `shift C` opens another version beside yours, the two scrolling together.
+Notes are Markdown with passage links: `[[` suggests a passage, and `alt v` previews the note (an image shows as a link to it, so nothing loads from the web). **Marks** gathers every highlight, note, and tag; **See also** follows your reading with cross-references, parallel passages, and the passages you tagged alike. `c` compares a passage across your versions, the words each says otherwise standing out (`enter` there switches to one), and `shift C` opens another version beside yours: in a column of the same window while it has room for one (as many as fit), else in a window of its own, the versions scrolling together.
 
 The **Desk** is one Markdown page shared by every window: `d` quotes the passage you read on it, with a link back, and you write around the quotations.
 

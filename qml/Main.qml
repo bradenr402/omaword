@@ -3591,6 +3591,7 @@ ApplicationWindow {
         if (action.id === "undo" && !bible.canUndo) return "Nothing to undo"
         if (action.id === "redo" && !bible.canRedo) return "Nothing to redo"
         if (action.id === "openBeside" && bible.ready && bible.versions.length < 2) return "Add another version to read beside"
+        if (action.id === "closeColumns" && bible.ready) return "No version is beside · " + keyText("openBeside") + " opens one"
         if (action.id === "switchPane" && bible.ready && !sidePanel.length) return "No side panel is open · " + keyText("annotations") + ", " + keyText("related") + ", " + keyText("desk") + ", or " + keyText("notes") + " opens one"
         if (action.id === "unfollow" && !following) return "No window follows this one · " + keyText("openBeside") + " opens a version beside it"
         if (action.id === "ribbon" && bible.ready && !bible.ribbon.versionId) return "No ribbon yet · " + keyText("placeRibbon") + " places it"
@@ -3727,13 +3728,130 @@ ApplicationWindow {
         readerMetrics.font // A function call alone would not follow the font.
         return Math.round(TypeScale.measure * readerMetrics.advanceWidth("0"))
     }
-    readonly property real readerColumnWidth: Math.min(readerMeasure + verseGutter + 9, reading.width - readerLeftInset - readerRightInset)
-    readonly property real readerNaturalX: Math.min((reading.width - readerColumnWidth) / 2, reading.width - readerRightInset - readerColumnWidth)
+    readonly property real readerColumnWidth: columnsActive ? columnTextWidth + verseGutter + 9
+        : Math.min(readerMeasure + verseGutter + 9, reading.width - readerLeftInset - readerRightInset)
+    readonly property real readerNaturalX: columnsActive ? columnsX
+        : Math.min((reading.width - readerColumnWidth) / 2, reading.width - readerRightInset - readerColumnWidth)
+    // Versions read beside the one read, each in a column to its right
+    // (ReaderColumn), while the window has room: `columnIds` are the versions
+    // wanted (saved: what a new window opens with), `columnsShown` those of
+    // them shown, as many as fit at half the measure each. Every column's
+    // text is as wide, a gutter apart, the group centered; the outline and
+    // margin notes give their room up (marginsAllowed).
+    property var columnIds: []
+    readonly property real columnGutter: Math.round(2.2 * readerBodySize)
+    readonly property real columnMinText: Math.round(readerMeasure / 2)
+    // Each text's width with `count` columns in all.
+    function columnText(count) {
+        return Math.floor((reading.width - readerLeftInset - readerRightInset - verseGutter - (count - 1) * columnGutter) / count)
+    }
+    readonly property var columnsWanted: {
+        if (!bible.ready || !columnIds.length) return []
+        const installed = Array.from(bible.versions).map(function(entry) { return entry.id })
+        return columnIds.filter(function(id) { return id !== bible.versionId && installed.includes(id) })
+    }
+    readonly property var columnsShown: {
+        let count = columnsWanted.length
+        while (count > 0 && columnText(count + 1) < columnMinText) --count
+        return columnsWanted.slice(0, count)
+    }
+    readonly property bool columnsActive: columnsShown.length > 0
+    // The columns made: one kept for each place, whatever version comes to
+    // it, so a change makes or unmakes only the columns it adds or takes.
+    ListModel { id: columnModel }
+    onColumnsShownChanged: {
+        for (let i = 0; i < columnsShown.length; ++i) {
+            if (i >= columnModel.count) columnModel.append({ version: columnsShown[i] })
+            else if (columnModel.get(i).version !== columnsShown[i]) columnModel.setProperty(i, "version", columnsShown[i])
+        }
+        if (columnModel.count > columnsShown.length) columnModel.remove(columnsShown.length, columnModel.count - columnsShown.length)
+    }
+    readonly property real columnTextWidth: Math.min(readerMeasure, columnText(columnsShown.length + 1))
+    readonly property real columnsWidth: verseGutter + (columnsShown.length + 1) * columnTextWidth + columnsShown.length * columnGutter
+    readonly property real columnsX: readerLeftInset + Math.max(0, (reading.width - readerLeftInset - readerRightInset - columnsWidth) / 2)
+    // Whether one more column would fit beside those wanted (all of them shown).
+    readonly property bool columnFits: columnsShown.length === columnsWanted.length && columnText(columnsShown.length + 2) >= columnMinText
+    function setColumns(ids) {
+        const installed = Array.from(bible.versions).map(function(entry) { return entry.id })
+        const wanted = ids.filter(function(id, i) { return installed.includes(id) && ids.indexOf(id) === i })
+        // Saved first: saving tells every backend, those of columns about to go too.
+        bible.saveColumns(wanted)
+        columnIds = wanted
+    }
+    function closeColumn(id, quiet) {
+        if (!columnIds.includes(id)) return
+        const name = versionShortName(id)
+        setColumns(columnIds.filter(function(other) { return other !== id }))
+        if (!quiet) notify("Closed " + name, true)
+    }
+    function closeColumns() {
+        if (!columnsWanted.length) { rejected(unavailableReason("closeColumns")); return }
+        setColumns([])
+        notify("Closed the versions beside", true)
+    }
+    // A window opened beside another (WindowManager) reads its one version.
+    function withoutColumns() { columnIds = [] }
+    // The version read changed to one shown beside: the two change places.
+    property string columnVersion: ""
+    function swapColumn() {
+        const before = columnVersion
+        columnVersion = bible.versionId
+        if (!before || before === bible.versionId || !columnIds.includes(bible.versionId)) return
+        setColumns(columnIds.map(function(id) { return id === bible.versionId ? before : id }))
+    }
+    // A column's version name: Read here (the two change places) · Close · Open in a window.
+    function openColumnMenu(id, sceneX, sceneY) {
+        const name = versionShortName(id)
+        contextMenu.show("column", [
+            { id: "readHere", text: "Read " + name + " here", enabled: !bible.busy, run: function() { app.switchVersion(id) } },
+            { id: "columnWindow", text: "Open in a window", enabled: !bible.busy, run: function() { app.openBeside(id, true) } },
+            menuDivider,
+            { id: "closeColumn", text: "Close", run: function() { app.closeColumn(id) } }
+        ], sceneX, sceneY)
+    }
+    // A column's markers are its version's. A footnote is peeked at where it
+    // is; a note or a tag opens with its version read here, at its passage.
+    function openColumnMark(column, entry, sceneX, sceneY, lineHeight) {
+        if (modalOpen || bible.busy) return
+        if (entry.kind === "footnote") {
+            const point = sceneX === undefined ? verseMenuPoint(entry.verse) : Qt.point(sceneX, sceneY)
+            peekKind = "column"
+            peekIndex = -1
+            peekCard.rows = []
+            peekCard.title = "Footnote " + footnoteMark(entry.caller) + " · " + column.backend.passageReference(bible.book, bible.chapter, entry.verse)
+                + " · " + column.abbreviation
+            peekCard.body = entry.text
+            peekCard.show(point.x, point.y, lineHeight || 0)
+            return
+        }
+        const scope = entry.scope
+        if (!scope || !openLocation(Object.assign({}, scope, { versionId: column.versionId, position: -1 }))) return
+        if (entry.kind === "tag") openPassageTags(bible.tagScope())
+        else openNotes(true)
+    }
+    // The reading line: a line across the view that goes down it as the
+    // chapter read is scrolled through, at the view's top at the chapter's
+    // top and at its end at the chapter's end. Each version beside keeps the
+    // same verse at it (ReaderColumn.place), so the verses there stand side
+    // by side and both ends of every version can be reached, however much
+    // longer one runs. {verse, fraction (how far into it), head (how far
+    // through the header above the first verse; 1 from there on), share (how
+    // far down the view the line is)}.
+    property var readingLine: null
+    function updateReadingLine() {
+        if (!columnsActive) { if (readingLine) readingLine = null; return }
+        const top = chapterTopY(), travel = chapterTravel()
+        const share = travel > 0 ? Math.max(0, Math.min(1, (reading.contentY - top) / travel)) : 0
+        const at = verseAtLine(reading.contentY + share * reading.height)
+        const head = at.above > 0 ? Math.max(0, Math.min(1, 1 - at.above / Math.max(1, at.first - top))) : 1
+        readingLine = { verse: at.verse, fraction: at.fraction, head: at.verse ? head : 0, share: share }
+    }
+    onColumnsActiveChanged: Qt.callLater(app.updateReadingLine)
     property bool marginsLeaving: false
     // The split the leaving margins keep (focus mode's layout has no
     // scrollbar or footer room to reserve).
     property var leavingSpace: null
-    readonly property bool marginsAllowed: bible.ready && (!focusLayout || marginsLeaving)
+    readonly property bool marginsAllowed: bible.ready && !columnsActive && (!focusLayout || marginsLeaving)
     // bible.marginNotes as the margins show it: toggling off lags by the notes'
     // fade-out (applyMarginNotes) so they leave before the reader slides back.
     property bool marginNotesOn: false // set from bible.marginNotes on completion, then by applyMarginNotes
@@ -4265,10 +4383,12 @@ ApplicationWindow {
             const row = compareRows[compareRow]
             const ready = peekCard.opened && !!row && !bible.busy
             const copy = hasSelection ? ["Y", "copy", function() { app.copyCompared(false) }, ready && row.available] : null
-            if (compareForBeside) return [["Return", "open beside", app.compareBeside, ready && !row.active], copy]
+            if (compareForBeside) return [["Return", "open beside", app.compareBeside, ready && !row.active],
+                ["Shift+Return", "in a window", function() { app.compareBeside(true) }, ready && !row.active], copy]
             return [["Return", "switch", app.switchToCompared, ready && row.available && !row.active], copy,
                 ["O", "beside", app.compareBeside, ready && !row.active]]
         }
+        if (peekKind === "column") return [["Y", "copy", app.copyPeek, peekCard.opened && !bible.busy]]
         const ready = peekCard.opened && !!peekNote && !bible.busy
         return [["Return", "see also", app.seeAlsoFromPeek, ready], ["Y", "copy", app.copyPeek, ready],
             chapterFootnotes.length > 1 ? [["Up", "Down"], "notes"] : null]
@@ -4295,14 +4415,17 @@ ApplicationWindow {
             })
         compareRows = beside ? rows.filter(function(row) { return !row.active }) : rows
         if (compareRows.length < (beside ? 1 : 2)) { rejected(unavailableReason(beside ? "openBeside" : "compare")); return }
-        const first = compareRows.findIndex(function(row) { return !row.active && row.available })
+        // (To read one beside: the first not beside yet.)
+        const fresh = beside ? compareRows.findIndex(function(row) { return row.available && !app.columnsShown.includes(row.versionId) }) : -1
+        const first = fresh >= 0 ? fresh : compareRows.findIndex(function(row) { return !row.active && row.available })
         compareRow = first >= 0 ? first : 0
         peekKind = "compare"
         peekCard.title = beside ? "Open beside" + (hasSelection ? " · " + bible.selectionReference : "")
             : "Compare · " + bible.selectionReference + " · " + compareRows.length + " versions"
         peekCard.body = ""
         peekCard.rows = compareRows.map(function(row) {
-            return { title: row.abbreviation + (row.active ? " · reading" : "") + (row.available && row.reference && row.reference !== bible.selectionReference ? " · " + row.reference : ""),
+            return { title: row.abbreviation + (row.active ? " · reading" : app.columnsShown.includes(row.versionId) ? " · beside" : "")
+                    + (row.available && row.reference && row.reference !== bible.selectionReference ? " · " + row.reference : ""),
                 text: row.available ? row.text : "Not in this version", muted: !row.available,
                 differs: row.differs === undefined ? undefined : Array.from(row.differs) }
         })
@@ -4326,11 +4449,20 @@ ApplicationWindow {
         sounds.play("chime")
     }
     // o: the highlighted version in a window beside this one, following it.
-    function compareBeside() {
+    // (shift enter, inWindow: in a window whatever room this one has.)
+    function compareBeside(inWindow) {
         const row = compareRows[compareRow]
         if (!row || row.active) { rejected(row ? "Already reading " + row.abbreviation + " here" : ""); return }
+        if (inWindow !== true && columnsShown.includes(row.versionId)) { rejected(row.abbreviation + " is already beside · " + KeyNotation.format("Delete") + " closes it"); return }
         peekCard.close()
-        openBeside(row.versionId)
+        openBeside(row.versionId, inWindow === true)
+    }
+    // delete: the highlighted version's column closes.
+    function closeCompared() {
+        const row = compareRows[compareRow]
+        if (!row || !columnsShown.includes(row.versionId)) { rejected(row ? row.abbreviation + " is not beside" : ""); return }
+        peekCard.close()
+        closeColumn(row.versionId)
     }
     function switchToCompared() {
         const row = compareRows[compareRow]
@@ -4351,6 +4483,8 @@ ApplicationWindow {
         seeAlsoForVerse(note.verse)
     }
     function copyPeek() {
+        // (A footnote of a version beside: the card has its text.)
+        if (peekKind === "column") { const text = peekCard.body; peekCard.close(); copyText(text, "Footnote"); return }
         const note = peekNote
         if (!note) return
         peekCard.close()
@@ -4361,11 +4495,20 @@ ApplicationWindow {
         const plain = (event.modifiers & ~Qt.KeypadModifier) === Qt.NoModifier
         if (peekKind === "compare") {
             if (plain && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) { if (compareForBeside) compareBeside(); else switchToCompared() }
+            else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) compareBeside(true)
+            else if (plain && event.key === Qt.Key_Delete) closeCompared()
             else if (event.key === Qt.Key_Y) copyCompared(!!(event.modifiers & Qt.ShiftModifier))
             else if (plain && event.key === Qt.Key_O) compareBeside()
             else if (plain && (event.key === Qt.Key_Down || event.key === Qt.Key_J)) stepCompared(1)
             else if (plain && (event.key === Qt.Key_Up || event.key === Qt.Key_K)) stepCompared(-1)
             else if (event.key !== Qt.Key_Escape) { rejected("Not a key in Compare · " + KeyNotation.format("Escape") + " closes it") }
+            else return
+            event.accepted = true
+            return
+        }
+        if (peekKind === "column") {
+            if (event.key === Qt.Key_Y) copyPeek()
+            else if (event.key !== Qt.Key_Escape) rejected("Not a key in the peek · " + KeyNotation.format("Escape") + " closes it")
             else return
             event.accepted = true
             return
@@ -4879,7 +5022,8 @@ ApplicationWindow {
     function followReading(now) {
         restTimer.stop()
         if (!bible.ready || bible.busy || restoringPosition || viewAnchor !== null || followApplying || closingWindow) return
-        if (hasSelection && (notesOpen || modalOpen)) return
+        // (Nor while chapter find shows a match: esc puts the view back, enter moves the cursor to it.)
+        if (hasSelection && (notesOpen || modalOpen || findPromptOpen)) return
         const range = hasSelection && (bible.crossChapterSelection || bible.selectedStart !== bible.selectedEnd || verseMode || charMode)
         if (!bookWindow && (range || !hasSelection)) return
         // (Measured for this alone: the margins' own extents are theirs to keep.)
@@ -6271,6 +6415,8 @@ ApplicationWindow {
     // more, the Compare card asks which (with the selection's text in each).
     function openBesideVersions() {
         const others = besideCandidates()
+        // (The one other version, beside already: closed again.)
+        if (others.length === 1 && columnsShown.includes(others[0].id)) { closeColumn(others[0].id); return }
         if (others.length === 1) { openBeside(others[0].id); return }
         if (bible.busy || !flushNote()) return
         clearCount()
@@ -6561,12 +6707,15 @@ ApplicationWindow {
         // A window beside this one reading another version (WindowManager links
         // the two): the one other version at once, else the Compare card to choose
         // one in; o in Compare and ctrl enter in Versions open the highlighted one.
-        { id: "openBeside", group: "Palettes and windows", title: "Open a version beside this window", sequences: ["Shift+C"], command: true, keywords: "parallel side split translation window" },
+        { id: "openBeside", group: "Palettes and windows", title: "Open a version beside this one", sequences: ["Shift+C"], command: true, keywords: "parallel side split translation window column" },
+        { id: "closeColumns", group: "Commands only", title: "Close the versions beside", command: true, keywords: "parallel column side split" },
         // The selection's text in each version, in a peek under it (PeekCard):
         // enter reads the highlighted one here, o beside, y copies it.
         { id: "compare", group: "Panels", title: "Compare the selection across versions", sequences: ["C"], command: true, keywords: "translations parallel" },
         // Bound by the Compare card itself (peekKey).
-        { id: "compareBeside", group: "Panels", title: "Compare: open the highlighted version in a window beside, following this one", sequences: ["O"], scope: "compare", explanation: true },
+        { id: "compareBeside", group: "Panels", title: "Compare: open the highlighted version beside", sequences: ["O"], scope: "compare", explanation: true },
+        { id: "compareWindow", group: "Panels", title: "Open beside: the highlighted version in a window, following this one", sequences: ["Shift+Return"], scope: "compare", explanation: true },
+        { id: "compareClose", group: "Panels", title: "Open beside: close the highlighted version's column", sequences: ["Delete"], scope: "compare", explanation: true },
         { id: "help", group: "Palettes and windows", title: "Keybindings", sequences: ["?"], aliases: ["F1"], aliasReason: "the help key in most desktop apps.", scope: "global", command: true, keywords: "shortcuts keys keyboard" },
         { id: "newWindow", group: "Palettes and windows", title: "New window", sequences: ["Ctrl+N"], scope: "global", command: true, keywords: "open" },
         // Bound by the Versions dialog itself.
@@ -6831,6 +6980,7 @@ ApplicationWindow {
         if (action.id === "swapEnds") return hasSelection && (bible.selectedStart !== bible.selectedEnd || bible.crossChapterSelection)
         if (action.id === "compare") return hasSelection && bible.versions.length > 1
         if (action.id === "openBeside") return bible.ready && bible.versions.length > 1
+        if (action.id === "closeColumns") return bible.ready && columnsWanted.length > 0
         if (action.id === "switchPane") return bible.ready && sidePanel.length > 0
         if (action.id === "unfollow") return following
         if (action.id === "peek") return hasSelection && chapterFootnotes.some(function(note) { return note.verse === bible.cursorVerse })
@@ -7430,6 +7580,7 @@ ApplicationWindow {
         case "import": importGuide.open(); break
         case "switchVersion": openVersions(false); break
         case "openBeside": openBesideVersions(); break
+        case "closeColumns": closeColumns(); break
         case "compare": openCompareCard(); break
         case "peek": peekVerseFootnotes(); break
         case "removeVersion": openVersions(true); break
@@ -7604,6 +7755,7 @@ ApplicationWindow {
     component SquareSlider: Shared.SquareSlider { controller: app; theme: desktop }
     component ContextChapter: Shared.ContextChapter { controller: app; theme: desktop }
     component ChapterHeader: Shared.ChapterHeader { controller: app; theme: desktop }
+    component ReaderColumn: Shared.ReaderColumn {}
     component VerseTint: Shared.VerseTint { controller: app; theme: desktop }
     component VerseHighlights: Shared.VerseHighlights { controller: app }
     component SelectionMarks: Shared.SelectionMarks { ink: desktop.accent; dot: app.underlineDot; dotTop: app.underlineTop }
@@ -7757,6 +7909,7 @@ ApplicationWindow {
                     }
                     onContentYChanged: {
                         positionSaveTimer.restart(); app.queueFollow(); restTimer.restart()
+                        if (app.columnsActive) app.updateReadingLine()
                         if (app.bookWindow && !(Math.abs(contentY - app.extendedAt) < height / 4)) Qt.callLater(app.extendBook)
                     }
                     onMovementStarted: readerSlide.stop()
@@ -7875,6 +8028,7 @@ ApplicationWindow {
                         transform: Translate { y: app.columnHold }
                         onHeightChanged: {
                             app.scheduleMargins()
+                            if (app.columnsActive) Qt.callLater(app.updateReadingLine)
                             if (app.selectionBarWanted) Qt.callLater(app.placeSelectionBar)
                             if (app.bookWindow) Qt.callLater(app.extendBook)
                         }
@@ -7905,6 +8059,8 @@ ApplicationWindow {
                             opacity: app.focusDimmedOpacity
                             width: parent.width
                             book: bible.book; chapterNumber: bible.chapter; title: bible.passage
+                            // Named, with versions beside it.
+                            version: app.columnsActive ? bible.versionAbbreviation : ""
                             // A link: a click opens the Passage palette at this book's chapter list.
                             link: bible.ready
                             tip: bible.focusMode ? "" : "Choose another chapter · " + app.menuKey("chapterList")
@@ -8087,6 +8243,27 @@ ApplicationWindow {
                                 }
                             }
                         }
+                    }
+                }
+                // The versions read beside, each in a column to the right of the
+                // one read, over the reader (which scrolls under them: the
+                // wheel and the touchpad reach it through them).
+                Repeater {
+                    id: columnRepeater
+                    model: columnModel
+                    delegate: ReaderColumn {
+                        required property int index
+                        required property string version
+                        objectName: "besideColumn:" + index
+                        controller: app; theme: desktop; primary: app.tagBackend
+                        versionId: version
+                        readonly property real textLeft: app.columnsX + app.verseGutter + (index + 1) * (app.columnTextWidth + app.columnGutter)
+                        x: textLeft - app.columnGutter / 2
+                        width: index === app.columnsShown.length - 1 ? reading.width - x : app.columnTextWidth + app.columnGutter
+                        height: reading.height
+                        textX: app.columnGutter / 2
+                        textWidth: app.columnTextWidth
+                        line: app.readingLine
                     }
                 }
                 ChapterOutline {
@@ -11828,13 +12005,16 @@ ApplicationWindow {
     // The verse at the top of the view and how far into it (0 to 1) the view
     // begins, as it is now (mid-slide too: the window beside slides along);
     // above the first verse (the chapter title), how far above it.
-    function followTop() {
-        const top = reading.contentY, count = verseRows.length
-        if (!count) return { verse: 0, fraction: 0, above: 0 }
+    function followTop() { return verseAtLine(reading.contentY) }
+    // The same at any line of the text (readerColumn's y); `first`: where
+    // the first verse begins.
+    function verseAtLine(top) {
+        const count = verseRows.length
+        if (!count) return { verse: 0, fraction: 0, above: 0, first: 0 }
         // (Among the rows made, in a long chapter still making them.)
         const lowest = continuousReader ? 0 : Math.min(rowsFirst, count - 1), highest = continuousReader ? count - 1 : Math.max(lowest, Math.min(rowsEnd, count) - 1)
         const first = verseStartAt(lowest)
-        if (!(first <= top)) return { verse: verseRows[lowest], fraction: 0, above: isNaN(first) ? 0 : first - top }
+        if (!(first <= top)) return { verse: verseRows[lowest], fraction: 0, above: isNaN(first) ? 0 : first - top, first: isNaN(first) ? 0 : first }
         // The last verse that begins at or above the top: verses begin in order.
         let low = lowest, high = highest
         while (low < high) {
@@ -11843,7 +12023,7 @@ ApplicationWindow {
             else high = middle - 1
         }
         const span = verseSpanAt(low)
-        return { verse: verseRows[low], fraction: Math.max(0, Math.min(1, (top - span.top) / Math.max(1, span.bottom - span.top))), above: 0 }
+        return { verse: verseRows[low], fraction: Math.max(0, Math.min(1, (top - span.top) / Math.max(1, span.bottom - span.top))), above: 0, first: first }
     }
     function followLocation() {
         const top = followTop()
@@ -11922,8 +12102,19 @@ ApplicationWindow {
             : span.top + location.topFraction * Math.max(0, span.bottom - span.top))
         if (Math.abs(target - reading.contentY) >= 1) setReaderY(target)
     }
-    function openBeside(versionId) {
+    // A version beside the one read: in a column of this window while it
+    // has room for one more, else (or asked for: inWindow) in a window
+    // beside this one, the two following each other.
+    function openBeside(versionId, inWindow) {
         if (!bible.ready || bible.busy || !flushNote()) { rejected(); return }
+        const name = versionShortName(versionId)
+        if (!inWindow && columnsShown.includes(versionId)) { rejected(name + " is already beside"); return }
+        if (!inWindow && columnFits) {
+            setColumns(columnIds.filter(function(id) { return id !== versionId }).concat([versionId]))
+            notify("Opened " + name + " beside", true)
+            return
+        }
+        closeColumn(versionId, true)
         besideRequested(versionId)
     }
     Connections {
@@ -11937,6 +12128,7 @@ ApplicationWindow {
     Connections {
         target: bible
         function onVersionChanged() {
+            app.swapColumn()
             if (app.paletteTextMode) app.scheduleBibleSearch()
         }
         function onSearchChanged() { Qt.callLater(app.restoreSearchPalette) }
@@ -11997,6 +12189,7 @@ ApplicationWindow {
     Component.onCompleted: {
         syncVerseRows()
         focusLayout = bible.focusMode; marginFocusLevel = focusLayout ? 0 : 1; marginNotesOn = bible.marginNotes; outlineOn = bible.chapterOutline
+        columnVersion = bible.versionId; columnIds = Array.from(bible.savedColumns())
         readerInitialized = true; syncNote(); loadSavedDesk(); updateContextChapters(); trackRange(); restorePosition(); restartDwell(); scheduleMargins()
     }
     onClosing: function(close) {

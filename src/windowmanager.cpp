@@ -240,6 +240,8 @@ bool WindowManager::openBeside(QWindow *window, const QString &versionId)
     auto *reader = createWindow();
     if (!reader) return false;
     QPointer<QWindow> follower(reader->window);
+    // It reads its one version: no columns of its own.
+    QMetaObject::invokeMethod(follower, "withoutColumns");
     // Read there without making it the version you read (as a peer would).
     if (!reader->bible->readVersion(bible->versionIdFor(versionId))) { follower->close(); return false; }
     QMetaObject::invokeMethod(follower, "followTo", Q_ARG(QVariant, location));

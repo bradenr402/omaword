@@ -2285,6 +2285,36 @@ bool BibleBackend::readVersion(const QString &id)
     return changeVersion(id,{},{},false,false,true);
 }
 
+QObject *BibleBackend::columnBackend(const QString &id, QObject *owner)
+{
+    if (id.isEmpty() || installedPath(id).isEmpty() || !owner) return nullptr;
+    // (With a parent, it stays C++'s own when QML is handed it.)
+    auto *column = new BibleBackend(owner);
+    if (!column->readVersion(id) || !column->ready()) { delete column; return nullptr; }
+    return column;
+}
+
+void BibleBackend::closeColumn(QObject *backend)
+{
+    if (backend != this && qobject_cast<BibleBackend *>(backend)) backend->deleteLater();
+}
+
+QStringList BibleBackend::savedColumns() const
+{
+    QSqlQuery q(m_store);
+    if (!m_storeReady || !q.exec("SELECT value FROM preferences WHERE key='columns'") || !q.next()) return {};
+    QStringList ids;
+    for (const auto &value : QJsonDocument::fromJson(q.value(0).toString().toUtf8()).array())
+        if (!value.toString().isEmpty() && !ids.contains(value.toString())) ids << value.toString();
+    return ids;
+}
+
+void BibleBackend::saveColumns(const QStringList &ids)
+{
+    if (m_storeReady && ids != savedColumns())
+        savePreference("columns", QString::fromUtf8(QJsonDocument(QJsonArray::fromStringList(ids)).toJson(QJsonDocument::Compact)));
+}
+
 bool BibleBackend::switchVersion(QString id)
 {
     if (m_busy) return setError("Wait for the AO import to finish before switching versions.");

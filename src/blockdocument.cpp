@@ -136,9 +136,10 @@ bool BlockDocument::beginBuild(QQuickTextDocument *target, const QVariantList &v
     // Qt's baseline image box includes the font descent. Reserve the font
     // height plus two pixels, not an extra em of ascent.
     b.cellHeight = bodyMetrics.height() + 2;
-    // Paragraph layout sets poetry lines as indented blocks; Block stays
-    // dense, running a poem's lines on as prose.
-    b.poetry = mode == QStringLiteral("paragraph");
+    // Paragraph layout sets poetry lines as indented blocks, as does Verse
+    // (a version read beside, in the Verse layout: each verse begins a
+    // line); Block stays dense, running a poem's lines on as prose.
+    b.poetry = mode == QStringLiteral("paragraph") || mode == QStringLiteral("verse");
     b.dense = mode == QStringLiteral("block");
     b.indentUnit = b.poetry ? spacing.value("poetryIndent").toDouble() : 0;
     b.paragraph.setLineHeight(lineHeight * 100, QTextBlockFormat::ProportionalHeight);
@@ -233,7 +234,8 @@ void BlockDocument::buildVerse(int verseIndex)
         cursor.insertText(heading, title);
         cursor.insertBlock(lineFormat(0), normal);
     } else if (cursor.position()) {
-        if (mode == QStringLiteral("paragraph") && (verse.value("paragraphStart").toBool() || poemStart || b.poemEnd))
+        if (mode == QStringLiteral("verse")
+                || (mode == QStringLiteral("paragraph") && (verse.value("paragraphStart").toBool() || poemStart || b.poemEnd)))
             cursor.insertBlock(lineFormat(0), normal);
         else cursor.insertText(" ", separator);
     } else cursor.setBlockFormat(lineFormat(0));

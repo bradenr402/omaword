@@ -40,7 +40,13 @@ Item {
     // tinted as a focused verse (Main's cursorTinted, rangeUnderlined, and
     // charCursor; controllers without them, tests: a selection of several
     // verses is a range).
-    readonly property int tintedVerse: beside || controller.cursorTinted === false ? 0 : backend.cursorVerse || 0
+    readonly property int tintedVerse: controller.cursorTinted === false ? 0 : beside ? besideTint : backend.cursorVerse || 0
+    // Beside, in a column of another version (ReaderColumn): the verse the
+    // cursor is on in the version read, tinted here too; and what opens its
+    // markers (a footnote, a note, a tag: opener(entry, sceneX, sceneY,
+    // height)), which are that version's, not the one read's.
+    property int besideTint: 0
+    property var opener: null
     readonly property bool rangeUnderlined: controller.rangeUnderlined === undefined ? selectedLast > selectedFirst : !!controller.rangeUnderlined
     readonly property var charCursor: beside || !controller.charMode ? null : controller.charCursor
     readonly property color focusTint: controller.focusTint !== undefined ? controller.focusTint : controller.tint(theme.accent, 0.22)
@@ -116,6 +122,7 @@ Item {
         }
     }
     function openAnnotation(entry) {
+        if (opener) { opener(entry); return }
         if (entry.kind === "footnote") { controller.peekFootnote(entry.verse, entry.seq); return }
         if (entry.kind === "tag") controller.openPassageTags(entry.scope || entry.reference)
         else {
@@ -877,6 +884,7 @@ Item {
                         // Beside, its verse is selected first (its chapter becoming the one read).
                         if (root.beside) root.controller.selectContextVerse(root.book, root.chapterNumber, note.verse, false)
                         if (mouse.button === Qt.RightButton) root.controller.openPassageMenu(note.verse, p.x, p.y)
+                        else if (root.opener) root.opener(note, at.x, at.y, height)
                         else root.controller.peekFootnote(note.verse, note.seq, at.x, at.y, height)
                     } else if (mouse.button === Qt.RightButton) {
                         const entry = inlineMarker.marker

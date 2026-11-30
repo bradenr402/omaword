@@ -30,6 +30,7 @@ libraries shared by the app and tests:
 | Windows, IPC, CLI | `src/windowmanager.*`, `src/singleinstance.*`, `src/commandline.*`, `src/main.cpp` |
 | Reader and action dispatch | `qml/Main.qml` |
 | Adjacent chapters | `qml/ContextChapter.qml` |
+| Versions beside, in columns | `qml/ReaderColumn.qml`, Main's `columnIds` |
 | Tags and See also | `qml/TagsPanel.qml` |
 | Margin layout and outline | `qml/Margins.js`, `qml/ChapterOutline.qml` |
 | Annotation painting | `src/annotationpaint.*`, `qml/HandDrawn.js` |
@@ -180,6 +181,26 @@ user's real data for development or tests.
   what `readVersions` last saw, a reader reloads as for a peer's commit, its
   version again if replaced, another if removed. Until then Linux keeps an
   unlinked generation readable for the reader that has it open.
+- Versions beside (`shift C`) open as columns of the window while it has room
+  (`columnFits`: half the measure for each text, the texts equally wide), else
+  as a window that follows. `columnIds` are the versions wanted, a shared
+  preference (`columns`, read once as a window opens: no window follows
+  another's; a window opened beside starts without); `columnsShown` are those
+  that fit, so a narrow window folds them away and a wide one brings them
+  back. The outline and margin notes give their room up to them.
+- A column (`ReaderColumn`) only shows: a `BlockReader` (`beside`) of the
+  chapter read, from a backend of its own (`BibleBackend::columnBackend`, as
+  `readVersion` reads: its `chapterRows`, so it keeps no place), which the
+  column owns (QML deletes a delegate a turn after releasing it, and its text
+  reads the backend until then). The cursor, selections, and notes are the
+  version read's: a click selects there (`besideClick`), and reading a
+  column's version changes places with it (`swapColumn`). The reader fills the
+  window under the columns, which pass the wheel through to it.
+- Columns scroll by the reading line (`readingLine`): a line that goes down
+  the view as the chapter read is scrolled through, from its top to its end,
+  with the same verse kept at it in every column, so both ends of each version
+  are reached however much longer one runs. With the Span past Chapter a
+  column still shows only the chapter read.
 - Follow relays logical location plus top verse/offset, not raw scroll pixels.
   Updates coalesce once per frame and are suppressed while applying a peer's
   update or restoring. Same-chapter selection changes must not reload text.

@@ -2,6 +2,7 @@
 #include <QtTest/QTest>
 #include <QApplication>
 #include <QClipboard>
+#include <functional>
 #include <QCryptographicHash>
 #include <QSqlRecord>
 #include <QFile>
@@ -372,12 +373,23 @@ private slots:
         key(Qt::Key_J); QCOMPARE(card->property("currentRow").toInt(), 1);
         QVERIFY(object("peekHints")->property("plainText").toString().contains("enter switch"));
         QVERIFY(object("peekHints")->property("plainText").toString().contains("o beside"));
-        // o opens the highlighted version beside (WindowManager takes the request); not the one read here.
+        // o opens the highlighted version beside, in a column here (the
+        // window has room for one); not the one read here.
         {
             QSignalSpy beside(window, SIGNAL(besideRequested(QString)));
-            key(Qt::Key_K); key(Qt::Key_O); QVERIFY(card->property("opened").toBool()); QCOMPARE(beside.count(), 0);
+            const auto shown = [&] { return prop("columnsShown").toStringList(); };
+            key(Qt::Key_K); key(Qt::Key_O); QVERIFY(card->property("opened").toBool()); QVERIFY(shown().isEmpty());
             key(Qt::Key_J); key(Qt::Key_O); QTRY_VERIFY(!card->property("visible").toBool());
-            QCOMPARE(beside.count(), 1); QCOMPARE(beside.first().first().toString(), studyId);
+            QCOMPARE(beside.count(), 0); QCOMPARE(shown(), QStringList{studyId});
+            QCOMPARE(object("toast")->property("text").toString(), QString("Opened OSF beside"));
+            // shift C, with one other version: beside already, it closes; again, it opens.
+            call("readerFocus"); key(Qt::Key_C, Qt::ShiftModifier);
+            QVERIFY(shown().isEmpty()); QCOMPARE(object("toast")->property("text").toString(), QString("Closed OSF"));
+            key(Qt::Key_C, Qt::ShiftModifier); QCOMPARE(shown(), QStringList{studyId});
+            QVERIFY(QMetaObject::invokeMethod(window, "runCommand", Q_ARG(QVariant, "closeColumns"))); QVERIFY(shown().isEmpty());
+            QVERIFY(bible->savedColumns().isEmpty()); QCOMPARE(beside.count(), 0);
+            QVERIFY(QMetaObject::invokeMethod(window, "runCommand", Q_ARG(QVariant, "closeColumns")));
+            QVERIFY(object("toast")->property("text").toString().startsWith("No version is beside"));
             key(Qt::Key_C); QTRY_VERIFY(card->property("opened").toBool());
         }
         // y copies its quotation and closes; shift Y the plain text.
@@ -430,11 +442,178 @@ private slots:
         QVERIFY(!card->property("visible").toBool());
         QCOMPARE(object("toast")->property("text").toString(), QString("Select a verse first"));
     }
+    // Versions beside in columns of this window, while it has room: each
+    // reads the chapter read with its own marks and follows the reading
+    // line, the cursor's verse tinted in each; a click there selects in the
+    // version read, which changes places with one it is switched to; and a
+    // window without room folds them away.
+    void besideColumns() {
+        const auto edition = [&](const QString &id, int verses, const QString &text) {
+            QJsonArray content;
+            for (int v = 1; v <= verses; ++v) content.append(AoFixture::verse(v, {text.arg(v)}));
+            const QString path = fixtures.filePath(id + ".json");
+            QVERIFY(AoFixture::write(path, AoFixture::complete(id, {AoFixture::book("JHN", 1, {AoFixture::chapter(3, content)})}, id)));
+            install(path);
+        };
+        edition("wide", 36, "A longer original wording of verse %1, which runs on for several lines of the column it is read in, and then for a few more, so that this version is the taller of the two.");
+        edition("brief", 30, "Verse %1, briefly.");
+        const auto read = [&](const QString &id) {
+            QVERIFY(QMetaObject::invokeMethod(window, "switchVersion", Q_ARG(QVariant, id))); QCOMPARE(bible->versionId(), id);
+            QTRY_VERIFY(!prop("restoringPosition").toBool());
+        };
+        read("study");
+        window->resize(1500, 800); navigate("John 3:3");
+        QSignalSpy beside(window, SIGNAL(besideRequested(QString)));
+        auto card = object("peekCard");
+        const auto shown = [&] { return prop("columnsShown").toStringList(); };
+        const auto toast = [&] { return object("toast")->property("text").toString(); };
+        // shift C's card, on a version's row.
+        const auto choose = [&](const QString &id) {
+            call("readerFocus"); key(Qt::Key_C, Qt::ShiftModifier);
+            QTRY_VERIFY(card->property("opened").toBool());
+            const auto rows = value(window->property("compareRows")).toList();
+            int at = -1;
+            for (int i = 0; i < rows.size(); ++i) if (rows[i].toMap()["versionId"].toString() == id) at = i;
+            QVERIFY2(at >= 0, qPrintable(id));
+            while (window->property("compareRow").toInt() < at) key(Qt::Key_Down);
+            while (window->property("compareRow").toInt() > at) key(Qt::Key_Up);
+        };
+        // enter opens it in a column: no window, and it is remembered.
+        choose("wide"); key(Qt::Key_Return); QTRY_VERIFY(!card->property("visible").toBool());
+        QCOMPARE(shown(), QStringList{"wide"}); QCOMPARE(beside.count(), 0); QCOMPARE(toast(), QString("Opened wide beside"));
+        QCOMPARE(bible->savedColumns(), QStringList{"wide"});
+        QTRY_VERIFY(item("besideColumn:0") && value(item("besideColumn:0")->property("rows")).toList().size() == 36);
+        auto column = item("besideColumn:0"); auto reader = object("columnReader:wide"); auto view = item("columnView:wide");
+        QVERIFY(reader && view);
+        QTRY_VERIFY(!reader->property("building").toBool());
+        // The two texts are as wide, the column to the right of the text read; each header names its version.
+        const double text = prop("columnTextWidth").toDouble();
+        QVERIFY(text >= prop("columnMinText").toDouble());
+        QCOMPARE(reader->property("width").toDouble(), text);
+        QCOMPARE(item("readerColumn")->width(), text + prop("verseGutter").toDouble() + 9);
+        QVERIFY(column->x() > item("readerColumn")->x() + item("readerColumn")->width() - 10);
+        QVERIFY(column->x() + column->width() <= window->width());
+        QTRY_COMPARE(object("chapterTitleVersion")->property("text").toString(), QString("OSF"));
+        QVERIFY(item("chapterTitleVersion")->isVisible());
+        QCOMPARE(object("columnTitle:wideVersion")->property("text").toString(), QString("wide"));
+        // The outline and margin notes give their room up.
+        QVERIFY(!prop("marginsAllowed").toBool());
+        // The cursor's verse is tinted there too, and follows it.
+        QCOMPARE(reader->property("tintedVerse").toInt(), 3);
+        key(Qt::Key_J); QCOMPARE(bible->cursorVerse(), 4); QCOMPARE(reader->property("tintedVerse").toInt(), 4);
+        // The reading line: both at their tops together, both at their ends
+        // together (the column's text is the longer), and between in between.
+        auto reading = item("reading");
+        const auto columnEnd = [&] { return view->property("contentHeight").toDouble() - view->height(); };
+        QVERIFY(columnEnd() > reading->property("contentHeight").toDouble() - reading->height());
+        reading->setProperty("contentY", 0); QTRY_COMPARE(view->property("contentY").toDouble(), 0.0);
+        reading->setProperty("contentY", reading->property("contentHeight").toDouble() - reading->height());
+        QTRY_VERIFY2(qAbs(view->property("contentY").toDouble() - columnEnd()) <= 1,
+                     qPrintable(QString("%1 of %2").arg(view->property("contentY").toDouble()).arg(columnEnd())));
+        reading->setProperty("contentY", (reading->property("contentHeight").toDouble() - reading->height()) / 2);
+        QTRY_VERIFY(view->property("contentY").toDouble() > 100 && view->property("contentY").toDouble() < columnEnd() - 100);
+        // The verse at the line is the same in both, to within its own height.
+        {
+            const auto line = value(window->property("readingLine")).toMap();
+            QVERIFY(line["verse"].toInt() > 3 && line["verse"].toInt() < 36); QCOMPARE(line["head"].toDouble(), 1.0);
+            QVariant rect;
+            QVERIFY(QMetaObject::invokeMethod(reader, "verseRect", Q_RETURN_ARG(QVariant, rect), Q_ARG(QVariant, line["verse"])));
+            auto body = item("column:wide:blockBody"); QVERIFY(body);
+            const double top = body->mapToItem(view, QPointF(0, rect.toRectF().y())).y(), at = line["share"].toDouble() * view->height();
+            QVERIFY2(top <= at + 1 && top > at - 400, qPrintable(QString("verse %1 at %2, line at %3").arg(line["verse"].toInt()).arg(top).arg(at)));
+        }
+        // A click on a verse there selects it in the version read.
+        reading->setProperty("contentY", 0); QTRY_COMPARE(view->property("contentY").toDouble(), 0.0);
+        {
+            QVariant rect;
+            QVERIFY(QMetaObject::invokeMethod(reader, "verseRect", Q_RETURN_ARG(QVariant, rect), Q_ARG(QVariant, 2)));
+            auto body = item("column:wide:blockBody");
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, body->mapToScene(QPointF(60, rect.toRectF().y() + 6)).toPoint());
+            QTRY_COMPARE(bible->cursorVerse(), 2); QCOMPARE(bible->versionId(), QString("study"));
+        }
+        // A second column, while there is room; the card says which are beside,
+        // and starts on one that is not.
+        choose("brief");
+        {
+            const auto rows = value(card->property("rows")).toList();
+            int marked = 0;
+            for (const auto &row : rows) marked += row.toMap()["title"].toString().contains(QString::fromUtf8(" · beside"));
+            QCOMPARE(marked, 1);
+        }
+        key(Qt::Key_Return); QTRY_VERIFY(!card->property("visible").toBool());
+        QCOMPARE(shown(), QStringList({"wide", "brief"})); QCOMPARE(bible->savedColumns(), QStringList({"wide", "brief"}));
+        QTRY_VERIFY(item("besideColumn:1") && value(item("besideColumn:1")->property("rows")).toList().size() == 30);
+        QCOMPARE(object("columnReader:brief")->property("width").toDouble(), prop("columnTextWidth").toDouble());
+        QVERIFY(item("besideColumn:1")->x() >= column->x() + column->width() - 1);
+        // A verse one of them lacks leaves it standing.
+        navigate("John 3:36"); QCOMPARE(object("columnReader:brief")->property("tintedVerse").toInt(), 36);
+        navigate("John 3:3");
+        // enter on one beside already says so; delete closes its column.
+        choose("wide"); key(Qt::Key_Return); QVERIFY(card->property("opened").toBool());
+        QVERIFY2(toast().startsWith("wide is already beside"), qPrintable(toast()));
+        key(Qt::Key_Delete); QTRY_VERIFY(!card->property("visible").toBool());
+        QCOMPARE(shown(), QStringList{"brief"}); QCOMPARE(toast(), QString("Closed wide"));
+        choose("wide"); key(Qt::Key_Delete); QVERIFY(card->property("opened").toBool()); QCOMPARE(toast(), QString("wide is not beside"));
+        key(Qt::Key_Escape); QTRY_VERIFY(!card->property("visible").toBool());
+        // Reading a version that is beside: the two change places.
+        read("brief"); QCOMPARE(shown(), QStringList{"study"}); QCOMPARE(bible->savedColumns(), QStringList{"study"});
+        QTRY_VERIFY(object("columnReader:study") && !object("columnReader:study")->property("building").toBool());
+        QTRY_COMPARE(object("chapterTitleVersion")->property("text").toString(), QString("brief"));
+        // A footnote there is that version's: peeked at where it is, y copies it.
+        {
+            // (Its markers come a frame after its text.)
+            const std::function<QQuickItem *(QQuickItem *)> marker = [&](QQuickItem *root) -> QQuickItem * {
+                if (root->objectName().startsWith("column:study:blockInlineHit:footnote:footnote:3.")) return root;
+                for (auto child : root->childItems()) if (auto found = marker(child)) return found;
+                return nullptr;
+            };
+            QTRY_VERIFY(marker(window->contentItem()));
+            auto mark = marker(window->contentItem());
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, mark->mapToScene(QPointF(mark->width() / 2, mark->height() / 2)).toPoint());
+            QTRY_VERIFY(card->property("opened").toBool());
+            QVERIFY2(object("peekTitle")->property("text").toString().endsWith(QString::fromUtf8("John 3:3 · OSF")), qPrintable(object("peekTitle")->property("text").toString()));
+            QCOMPARE(object("peekBody")->property("text").toString(), QString("3:3 Or from above"));
+            QGuiApplication::clipboard()->clear();
+            key(Qt::Key_Y); QTRY_VERIFY(!card->property("visible").toBool());
+            QCOMPARE(QGuiApplication::clipboard()->text(), QString("3:3 Or from above"));
+        }
+        // A window without room folds the columns away, keeping what is
+        // wanted; a version opened beside then opens in a window.
+        window->resize(820, 800);
+        QTRY_VERIFY(shown().isEmpty()); QCOMPARE(prop("columnIds").toStringList(), QStringList{"study"});
+        QTRY_VERIFY(!item("chapterTitleVersion")->isVisible());
+        choose("wide"); key(Qt::Key_Return); QTRY_VERIFY(!card->property("visible").toBool());
+        QCOMPARE(beside.count(), 1); QCOMPARE(beside.last().first().toString(), QString("wide"));
+        window->resize(1500, 800); QTRY_COMPARE(shown(), QStringList{"study"});
+        // shift enter: in a window, whatever room there is.
+        choose("wide"); key(Qt::Key_Return, Qt::ShiftModifier); QTRY_VERIFY(!card->property("visible").toBool());
+        QCOMPARE(beside.count(), 2); QCOMPARE(shown(), QStringList{"study"});
+        // A column's version name opens its menu: Read here, Open in a window, Close.
+        {
+            QTRY_VERIFY(item("columnTitle:studyVersionMouse"));
+            // (At the chapter's top, where the headers are.)
+            reading->setProperty("contentY", 0); QTRY_COMPARE(item("columnView:study")->property("contentY").toDouble(), 0.0);
+            auto name = item("columnTitle:studyVersionMouse"); auto menu = object("contextMenu");
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, name->mapToScene(QPointF(name->width() / 2, name->height() / 2)).toPoint());
+            QTRY_VERIFY(menu->property("visible").toBool());
+            QStringList ids;
+            for (const auto &entry : value(menu->property("layout")).toList()) if (!entry.toMap()["separator"].toBool()) ids << entry.toMap()["id"].toString();
+            QCOMPARE(ids, QStringList({"readHere", "columnWindow", "closeColumn"}));
+            QVERIFY(QMetaObject::invokeMethod(menu, "triggerId", Q_ARG(QVariant, QString("closeColumn"))));
+            QTRY_VERIFY(shown().isEmpty()); QVERIFY(bible->savedColumns().isEmpty());
+        }
+        // What was saved is what a window opens with.
+        bible->saveColumns({"study", "wide"});
+        QCOMPARE(bible->savedColumns(), QStringList({"study", "wide"}));
+    }
     // Open beside: shift C (Commands, the version button's menu) opens the one
     // other version beside this window at once, or the Compare card to choose
     // one in; enter opens it there. In Versions, ctrl enter opens the
     // highlighted one beside.
     void openBesideFromVersions() {
+        // (Too narrow a window for a column beside the text: a version beside
+        // opens in a window of its own. besideColumns has the columns.)
+        window->resize(820, 800); QCoreApplication::processEvents();
         // With one version there is nothing to read beside: shift C says so.
         call("readerFocus"); key(Qt::Key_C, Qt::ShiftModifier);
         QVERIFY(!object("besideDialog")); QVERIFY(!object("peekCard")->property("visible").toBool());
@@ -487,7 +666,7 @@ private slots:
         const auto choices = [&] { return value(window->property("compareRows")).toList(); };
         QTRY_VERIFY(card->property("opened").toBool()); QVERIFY(!dialog->property("visible").toBool());
         QCOMPARE(object("peekTitle")->property("text").toString(), QString("Open beside · John 1:1"));
-        QCOMPARE(object("peekHints")->property("plainText").toString(), QString("enter open beside    y copy"));
+        QCOMPARE(object("peekHints")->property("plainText").toString(), QString("enter open beside    shift enter in a window    y copy"));
         QCOMPARE(choices().size(), 2);
         for (const auto &row : choices()) QVERIFY(row.toMap()["versionId"].toString() != thirdHere);
         {
@@ -521,7 +700,7 @@ private slots:
         bible->clearSelection(); call("readerFocus"); key(Qt::Key_C, Qt::ShiftModifier);
         QTRY_VERIFY(card->property("opened").toBool());
         QCOMPARE(object("peekTitle")->property("text").toString(), QString("Open beside"));
-        QCOMPARE(object("peekHints")->property("plainText").toString(), QString("enter open beside"));
+        QCOMPARE(object("peekHints")->property("plainText").toString(), QString("enter open beside    shift enter in a window"));
         QCOMPARE(choices().size(), 2); QVERIFY(choices()[0].toMap()["text"].toString().isEmpty());
         key(Qt::Key_Escape); QTRY_VERIFY(!card->property("visible").toBool());
         // And c, with a selection, still lists every version, enter switching to the chosen one.

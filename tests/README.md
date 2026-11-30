@@ -25,7 +25,7 @@ run offscreen with software rendering. Logs: `$BUILD_DIR/test-logs/<suite>.log`
 | `searchrender` | Rendered match geometry and source/document mapping |
 | `deskui` | Shared Desk editing, conflicts, quotations, and Notes/Desk Markdown previews |
 | `historyui` | Jump stack, persisted History, ribbon, and multi-window behavior |
-| `studyui` | Comparison, OpenBible See also, footnote peeks, words of Jesus, and explicit replacement |
+| `studyui` | Comparison, versions beside in columns, OpenBible See also, footnote peeks, words of Jesus, and explicit replacement |
 | `a11yui` | Keyboard/mouse parity, focus hand-off, hints, and character selection |
 | `marginsui` | Outline, margin geometry, dock/focus transitions, steps through a whole book, chapter views moved across chapters, and panel-open selection centering |
 | `motion` | Stepped animations, pulses, dimming, repeat keys, wheel and touchpad scrolling, and reduced motion |

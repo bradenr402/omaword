@@ -597,8 +597,13 @@ private slots:
         QVERIFY(bible->navigate("John 3:16"));
         QTRY_VERIFY(!leader->property("restoringPosition").toBool());
         QVERIFY(!windows->openBeside(leader,"nothing")); QCOMPARE(windows->count(),2);
+        // (The versions beside in columns, as last left: what a new window opens with.)
+        bible->saveColumns({"window-original"});
+        const auto columns = [](QWindow *window) { return window->property("columnIds").value<QJSValue>().toVariant().toStringList(); };
         QVERIFY(windows->openBeside(leader,"window-original")); QCOMPARE(windows->count(),3);
         auto *follower = windows->windowAt(2); auto *beside = windows->backendAt(2);
+        // A window opened beside reads its one version: no columns of its own.
+        QVERIFY(columns(follower).isEmpty());
         QCOMPARE(windows->partnerOf(leader),follower); QCOMPARE(windows->partnerOf(follower),leader);
         // It reads the other version where this one is, without making it the version you read.
         QCOMPARE(beside->versionId(),QString("window-original"));
@@ -633,6 +638,10 @@ private slots:
         QCOMPARE(windows->partnerOf(leader),nullptr);
         QCOMPARE(leader->property("followPartner").toString(),QString());
         QVERIFY(bible->navigate("John 3:1")); QCOMPARE(bible->selectionReference(),QString("John 3:1"));
+        // A new window opens with the columns saved; nothing of them was lost.
+        windows->newWindow(); QCOMPARE(windows->count(),3);
+        QCOMPARE(columns(windows->windowAt(2)),QStringList{"window-original"});
+        windows->windowAt(2)->close(); QTRY_COMPARE(windows->count(),2);
     }
     // omaword lookup: a small window of its own, the text typed; enter shows
     // the passage, y copies it, enter again opens it in the reader used last.
