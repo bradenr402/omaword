@@ -31,7 +31,7 @@ Notes for coding agents working on OmaWord, a keyboard-first Bible reader for Om
 
 ## Tests
 
-- `bin/test` builds the libraries once, then runs every suite offscreen in a sandboxed home, logging to `build/test-logs/<suite>.log`. `--suite <name>` (repeatable) selects; test function names need exactly one suite (`bin/test --suite ranges noteConfirmationAndDestinationDrift`). While it runs, build elsewhere (`BUILD_DIR=/tmp/...`).
+- `bin/test` builds the libraries once, then runs every suite offscreen in a sandboxed home, logging to `build/test-logs/<suite>.log`. `--suite <name>` (repeatable) selects; test function names need exactly one suite (`bin/test --suite ranges noteConfirmationAndDestinationDrift`). While it runs, build elsewhere, on disk (`BUILD_DIR=/var/tmp/omaword-<name>`): `/tmp` is RAM here, and a complete build is about 300 MB. Remove each build directory and copy of the tree you made when you finish.
 - Run the suites your change touches, then all of them before calling work done: CI runs only on GitHub (`.github/workflows/ci.yml`).
 - A new suite needs `tests/<name>.pro` (with `../src/core.pri`, and `../qml/qml.pri` for QML), entries in `bin/test` and in both project lists of `tests/test-runner.sh`, a CI shard, and rows in `tests/README.md`.
 - Fixtures are small, original AO standard JSON made in temporary directories: never real Bible text or the network.
