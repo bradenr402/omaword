@@ -263,7 +263,7 @@ private slots:
         { QSqlQuery old(store()); QVERIFY(old.exec("DELETE FROM preferences WHERE key='readingSpan'")); QVERIFY(old.exec("INSERT INTO preferences VALUES('wholeBook',1)")); }
         bible.reset(); bible = std::make_unique<BibleBackend>(); QCOMPARE(bible->readingSpan(),QString("book"));
         QSqlQuery q(store());
-        QVERIFY(q.exec("PRAGMA user_version")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),11); q.finish();
+        QVERIFY(q.exec("PRAGMA user_version")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),12); q.finish();
         QVERIFY(q.exec("CREATE TRIGGER reject_preferences BEFORE UPDATE ON preferences BEGIN SELECT RAISE(ABORT,'preference failure'); END"));
         bible->setFontSize(19); QCOMPARE(bible->fontSize(),23); QVERIFY(bible->error().contains("preference failure"));
     }
@@ -848,7 +848,7 @@ private slots:
         QVERIFY(q.exec("SELECT note,version_id FROM annotations")); QVERIFY(q.next());
         QCOMPARE(q.value(0).toString(),QString("Archived note")); QCOMPARE(q.value(1).toString(),QString("net-2.1")); q.finish();
         QVERIFY(q.exec("SELECT position FROM reading WHERE version_id='net-2.1'")); QVERIFY(q.next()); QCOMPARE(q.value(0).toDouble(),0.42); q.finish();
-        QVERIFY(q.exec("PRAGMA user_version")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),11); q.finish();
+        QVERIFY(q.exec("PRAGMA user_version")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),12); q.finish();
         // The archived bookmark became the Bookmarked tag, in its own version.
         QVERIFY(q.exec("SELECT t.name,a.version_id FROM tag_assignments a JOIN tags t ON t.id=a.tag_id")); QVERIFY(q.next());
         QCOMPARE(q.value(0).toString(),QString("Bookmarked")); QCOMPARE(q.value(1).toString(),QString("net-2.1"));
@@ -871,7 +871,7 @@ private slots:
         QVERIFY(q.exec("DROP VIEW desk"));
         bible = std::make_unique<BibleBackend>(); QVERIFY2(bible->error().isEmpty(),qPrintable(bible->error()));
         QVERIFY(bible->ready()); QCOMPARE(bible->noteText(),QString("Pre-desk note"));
-        QVERIFY(q.exec("PRAGMA user_version")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),11); q.finish();
+        QVERIFY(q.exec("PRAGMA user_version")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),12); q.finish();
         QVERIFY(bible->deskPage().isEmpty()); QCOMPARE(bible->appendToDesk(),QString("John 3:16"));
         QCOMPARE(bible->deskPage(),deskQuote("John 3:16") + "\n");
     }
@@ -895,7 +895,7 @@ private slots:
         QVERIFY(q.exec("DROP VIEW recent_queries"));
         bible = std::make_unique<BibleBackend>(); QVERIFY2(bible->error().isEmpty(),qPrintable(bible->error()));
         QVERIFY(bible->ready()); QCOMPARE(bible->noteText(),QString("Pre-history note")); QCOMPARE(bible->deskPage(),quotation + "\n");
-        QVERIFY(q.exec("PRAGMA user_version")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),11); q.finish();
+        QVERIFY(q.exec("PRAGMA user_version")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),12); q.finish();
         QVERIFY(bible->historyEnabled()); QVERIFY(bible->history().isEmpty()); QVERIFY(bible->recentQueries().isEmpty());
         QVERIFY(bible->recordHistory()); QCOMPARE(bible->history().size(),1);
     }
@@ -912,7 +912,7 @@ private slots:
         QVERIFY(q.exec("PRAGMA user_version")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),7); q.finish();
         QVERIFY(q.exec("DROP VIEW ribbon"));
         bible = std::make_unique<BibleBackend>(); QVERIFY2(bible->error().isEmpty(),qPrintable(bible->error()));
-        QVERIFY(q.exec("PRAGMA user_version")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),11); q.finish();
+        QVERIFY(q.exec("PRAGMA user_version")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),12); q.finish();
         QCOMPARE(bible->history().size(),1); QVERIFY(bible->ribbon().isEmpty()); QVERIFY(bible->ribbonLocation().isEmpty());
         QVERIFY(bible->placeRibbon()); QCOMPARE(bible->ribbon()["reference"].toString(),QString("John 3:16"));
     }
@@ -939,7 +939,7 @@ private slots:
         QVERIFY(q.exec("SELECT COUNT(*) FROM tag_assignments")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),1); q.finish();
         QVERIFY(q.exec("DROP VIEW annotations_v8"));
         bible = std::make_unique<BibleBackend>(); QVERIFY2(bible->error().isEmpty(),qPrintable(bible->error()));
-        QVERIFY(q.exec("PRAGMA user_version")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),11); q.finish();
+        QVERIFY(q.exec("PRAGMA user_version")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),12); q.finish();
         QCOMPARE(bible->tags().size(),1); QCOMPARE(bible->tags().first().toMap()["name"].toString(),QString("bookmarked"));
         auto bookmarkedAt = [&](QVariantMap scope) {
             const auto tags = bible->tagsForScope(scope);
@@ -984,10 +984,98 @@ private slots:
         QVERIFY(q.exec("SELECT COUNT(*) FROM desk")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),3); q.finish();
         QVERIFY(q.exec("DROP VIEW desk_page"));
         bible = std::make_unique<BibleBackend>(); QVERIFY2(bible->error().isEmpty(),qPrintable(bible->error()));
-        QVERIFY(q.exec("PRAGMA user_version")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),11); q.finish();
+        QVERIFY(q.exec("PRAGMA user_version")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),12); q.finish();
         QVERIFY(q.exec("SELECT COUNT(*) FROM sqlite_master WHERE name='desk'")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),0); q.finish();
         QCOMPARE(bible->deskPage(),john + "\n\n" + genesis + QStringLiteral("\n\n> \u2014 Psalms 23:1–2 (eng-gone)\n"));
         QVERIFY(bible->navigate("John 3:17")); QCOMPARE(bible->noteText(),QString("Kept note"));
+    }
+    // Schema 12 lets a highlight say which color it is: those there are keep
+    // their rows and are the first color, and a failing step changes nothing.
+    void schemaElevenHighlightsGetColors() {
+        install(net); QVERIFY(bible->navigate("John 3:16")); QVERIFY(bible->toggleHighlight());
+        QVERIFY(bible->navigate("John 3:18")); bible->setNoteText("Kept note");
+        const QString path = bible->dataDirectory()+"/personal.sqlite";
+        bible.reset();
+        const auto cleanup = qScopeGuard([] { QSqlDatabase::removeDatabase("highlight-color-migration"); });
+        auto db = QSqlDatabase::addDatabase("QSQLITE","highlight-color-migration"); db.setDatabaseName(path); QVERIFY(db.open());
+        QSqlQuery q(db);
+        // Schema 11's table: a highlight is there or not.
+        for (const QString sql : {"ALTER TABLE annotations RENAME TO annotations_new",
+                "CREATE TABLE annotations(version_id TEXT NOT NULL,book INTEGER NOT NULL CHECK(book BETWEEN 1 AND 999),chapter INTEGER NOT NULL CHECK(chapter BETWEEN 1 AND 999),start INTEGER NOT NULL CHECK(start BETWEEN 1 AND 999),endBook INTEGER NOT NULL CHECK(endBook BETWEEN 1 AND 999),endChapter INTEGER NOT NULL CHECK(endChapter BETWEEN 1 AND 999),end INTEGER NOT NULL CHECK(end BETWEEN 1 AND 999),highlight INTEGER NOT NULL CHECK(highlight IN(0,1)),note TEXT NOT NULL,created TEXT NOT NULL DEFAULT '',updated TEXT NOT NULL DEFAULT '',PRIMARY KEY(version_id,book,chapter,start,endBook,endChapter,end),CHECK(highlight OR length(note)>0)) WITHOUT ROWID",
+                "INSERT INTO annotations SELECT * FROM annotations_new", "DROP TABLE annotations_new", "PRAGMA user_version=11"})
+            QVERIFY2(q.exec(sql),qPrintable(sql));
+        QVERIFY(!q.exec("UPDATE annotations SET highlight=2 WHERE highlight=1"));
+        const auto highlights = [&] {
+            QStringList found;
+            if (!q.exec("SELECT start,highlight,note FROM annotations ORDER BY start")) return QStringList{"unreadable"};
+            while (q.next()) found << q.value(0).toString() + ":" + q.value(1).toString() + ":" + q.value(2).toString();
+            q.finish();
+            return found;
+        };
+        const QStringList before{"16:1:","18:0:Kept note"};
+        QCOMPARE(highlights(),before);
+        // A failing step leaves schema 11 exactly as it was.
+        QVERIFY(q.exec("CREATE VIEW annotations_v11 AS SELECT 1 AS book"));
+        bible = std::make_unique<BibleBackend>(); QVERIFY(!bible->error().isEmpty()); bible.reset();
+        QVERIFY(q.exec("PRAGMA user_version")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),11); q.finish();
+        QCOMPARE(highlights(),before);
+        QVERIFY(q.exec("DROP VIEW annotations_v11"));
+        bible = std::make_unique<BibleBackend>(); QVERIFY2(bible->error().isEmpty(),qPrintable(bible->error()));
+        QVERIFY(q.exec("PRAGMA user_version")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),12); q.finish();
+        QCOMPARE(highlights(),before);
+        QVERIFY(q.exec("SELECT count(*) FROM sqlite_master WHERE name LIKE '%_v11'")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),0); q.finish();
+        QVERIFY(bible->navigate("John 3:16")); QVERIFY(bible->selectionHighlighted());
+        QCOMPARE(bible->verses()[15].toMap()["highlightRanges"].toList().first().toMap()["color"].toInt(),1);
+        QVERIFY(bible->navigate("John 3:18")); QCOMPARE(bible->noteText(),QString("Kept note"));
+        // And now a highlight may be another color.
+        QVERIFY(bible->toggleHighlight(3));
+        QCOMPARE(highlights(),QStringList({"16:1:","18:3:Kept note"}));
+    }
+    // x paints in the color last used, or the one asked for: over another color (cut back to
+    // what lies outside), joined to its own, erased where it is all the selection has.
+    void highlightColorsPaintJoinCutAndRestore() {
+        install(net);
+        const auto painted = [&] {
+            QStringList found;
+            for (const auto &entry : bible->collection()) {
+                const auto row = entry.toMap();
+                if (row["highlight"].toInt()) found << row["reference"].toString() + "=" + row["highlight"].toString();
+            }
+            return found;
+        };
+        QCOMPARE(bible->highlightColor(),1);
+        QVERIFY(bible->navigate("John 3:10-14")); QVERIFY(bible->toggleHighlight());
+        QCOMPARE(painted(),QStringList({QStringLiteral("John 3:10\u201314=1")}));
+        // Another color over its middle cuts it in two; that color is the one used from then on.
+        QVERIFY(bible->navigate("John 3:12")); QVERIFY(bible->toggleHighlight(2));
+        QCOMPARE(painted(),QStringList({QStringLiteral("John 3:10\u201311=1"),"John 3:12=2",QStringLiteral("John 3:13\u201314=1")}));
+        QCOMPARE(bible->highlightColor(),2);
+        QCOMPARE(bible->verses()[11].toMap()["highlightRanges"].toList().first().toMap()["color"].toInt(),2);
+        // The same color beside it joins it; x alone uses the color last used.
+        QVERIFY(bible->navigate("John 3:15")); QVERIFY(bible->toggleHighlight());
+        QCOMPARE(painted(),QStringList({QStringLiteral("John 3:10\u201311=1"),"John 3:12=2",QStringLiteral("John 3:13\u201314=1"),"John 3:15=2"}));
+        QVERIFY(bible->navigate("John 3:13-14")); QVERIFY(bible->toggleHighlight(2));
+        QCOMPARE(painted(),QStringList({QStringLiteral("John 3:10\u201311=1"),QStringLiteral("John 3:12\u201315=2")}));
+        // A color asked for where the selection is all another color paints it; where it is all that color, erases it.
+        QVERIFY(bible->navigate("John 3:10-11")); QVERIFY(bible->toggleHighlight(4));
+        QCOMPARE(painted(),QStringList({QStringLiteral("John 3:10\u201311=4"),QStringLiteral("John 3:12\u201315=2")}));
+        QVERIFY(bible->toggleHighlight(4));
+        QCOMPARE(painted(),QStringList({QStringLiteral("John 3:12\u201315=2")}));
+        // Undo brings it back in its color; x alone erases whatever color covers the selection.
+        QVERIFY(bible->undo());
+        QCOMPARE(painted(),QStringList({QStringLiteral("John 3:10\u201311=4"),QStringLiteral("John 3:12\u201315=2")}));
+        QVERIFY(bible->navigate("John 3:12-15")); QVERIFY(bible->toggleHighlight());
+        QCOMPARE(painted(),QStringList({QStringLiteral("John 3:10\u201311=4")}));
+        QVERIFY(!bible->toggleHighlight(5)); QVERIFY(!bible->error().isEmpty());
+        // A backup keeps the colors, and the color last used is remembered.
+        const auto backup = QUrl::fromLocalFile(QDir(bible->dataDirectory()).filePath("colors.json"));
+        QVERIFY(bible->exportBackup(backup));
+        QVERIFY(bible->navigate("John 3:10-11")); QVERIFY(bible->toggleHighlight());
+        QVERIFY(painted().isEmpty());
+        QVERIFY2(bible->importBackup(backup),qPrintable(bible->error()));
+        QCOMPARE(painted(),QStringList({QStringLiteral("John 3:10\u201311=4")}));
+        bible = std::make_unique<BibleBackend>();
+        QCOMPARE(bible->highlightColor(),4);
     }
     // Schema 11 takes book IDs past 80 (DAG 999:999 in dynamicBooksAndSourceOrder
     // proves one), keeping every mark, the ribbon, and History's ids.
@@ -1020,7 +1108,7 @@ private slots:
         QCOMPARE(bounds(),QStringList({"80","80","80"}));
         QVERIFY(q.exec("DROP VIEW ribbon_v10"));
         bible = std::make_unique<BibleBackend>(); QVERIFY2(bible->error().isEmpty(),qPrintable(bible->error()));
-        QVERIFY(q.exec("PRAGMA user_version")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),11); q.finish();
+        QVERIFY(q.exec("PRAGMA user_version")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),12); q.finish();
         QCOMPARE(bounds(),QStringList({"999","999","999"}));
         QVERIFY(q.exec("SELECT count(*) FROM sqlite_master WHERE name LIKE '%_v10'")); QVERIFY(q.next()); QCOMPARE(q.value(0).toInt(),0); q.finish();
         QVERIFY(bible->navigate("John 3:16")); QCOMPARE(bible->noteText(),QString("Kept note"));
@@ -1194,7 +1282,7 @@ private slots:
         auto withoutStamp = [](const QByteArray &bytes) { auto o = QJsonDocument::fromJson(bytes).object(); o.remove("created"); return o; };
         QVERIFY(!a.isEmpty()); QCOMPARE(withoutStamp(b),withoutStamp(a)); // Only the export time differs.
         const auto root = QJsonDocument::fromJson(b).object();
-        QCOMPARE(root["version"].toInt(),7); QVERIFY(!root.contains("history")); QVERIFY(!b.contains("light"));
+        QCOMPARE(root["version"].toInt(),8); QVERIFY(!root.contains("history")); QVERIFY(!b.contains("light"));
         // Restoring a backup leaves History alone.
         QVERIFY2(bible->importBackup(after),qPrintable(bible->error())); QCOMPARE(bible->history().size(),1);
         QCOMPARE(bible->recentQueries(),QStringList({"light"}));
@@ -1623,7 +1711,7 @@ private slots:
         const auto backup = QUrl::fromLocalFile(session->filePath("desk.json")); QVERIFY(bible->exportBackup(backup));
         QFile file(backup.toLocalFile()); QVERIFY(file.open(QIODevice::ReadOnly));
         const auto root = QJsonDocument::fromJson(file.readAll()).object(); file.close();
-        QCOMPARE(root["version"].toInt(),7); QCOMPARE(root["deskPage"].toString(),saved); QVERIFY(!root.contains("desk"));
+        QCOMPARE(root["version"].toInt(),8); QCOMPARE(root["deskPage"].toString(),saved); QVERIFY(!root.contains("desk"));
         // Restoring replaces the page, in every window.
         QVERIFY(bible->setDeskPage("Something else",saved));
         BibleBackend peer;
@@ -1636,7 +1724,7 @@ private slots:
         };
         auto withVersion = [](QJsonObject object) { object["versionId"] = "engnet"; return object; };
         const QString john = deskQuote("John 3:16"), genesisRange = deskQuote("GEN 1:1-2");
-        auto six = root; six["version"] = 6; six.remove("deskPage");
+        auto six = withoutHighlightColors(root); six["version"] = 6; six.remove("deskPage");
         six["desk"] = QJsonArray{withVersion(item(43,3,16,16)),withVersion(item(1,1,1,2))};
         const auto sixFile = QUrl::fromLocalFile(session->filePath("desk-v6.json"));
         QVERIFY(write(sixFile.toLocalFile(),QJsonDocument(six).toJson()));
@@ -1679,7 +1767,7 @@ private slots:
         QFile source(backup.toLocalFile()); QVERIFY(source.open(QIODevice::ReadOnly));
         const auto document = QJsonDocument::fromJson(source.readAll());
         const auto original = bible->collection();
-        QCOMPARE(document.object().value("version").toInt(),7);
+        QCOMPARE(document.object().value("version").toInt(),8);
         // Every check, in this format and in the format earlier versions wrote.
         for (const bool legacy : {false,true})
         for (const QString kind : {"signature","version","fractional","unknown-key","out-of-range","omitted","duplicate","reading","time"}) {
@@ -1688,7 +1776,7 @@ private slots:
             auto entry = legacy ? root : root["versions"].toArray().first().toObject();
             auto rows = entry["annotations"].toArray(); auto a = rows.first().toObject();
             if (kind == "signature") root["format"] = "unknown-backup";
-            if (kind == "version") root["version"] = legacy ? 2 : 8;
+            if (kind == "version") root["version"] = legacy ? 2 : 9;
             if (kind == "fractional") a["start"] = 16.5;
             if (kind == "unknown-key") a["unexpected"] = true;
             if (kind == "out-of-range") a["chapter"] = 1000;

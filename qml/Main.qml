@@ -969,6 +969,11 @@ ApplicationWindow {
     // at the top of its line box).
     readonly property color highlightInk: desktop.color3 !== undefined && desktop.color3.valid ? desktop.color3 : desktop.accent
     readonly property real highlightAlpha: desktop.dark ? 0.26 : 0.28
+    // The highlighters, in the theme's colors: yellow (the first), green, cyan, red.
+    // A count before x picks one (2x), and x alone uses the one used last.
+    readonly property var highlightInks: [highlightInk, desktop.color2, desktop.color6, desktop.color1]
+    readonly property var highlightNames: ["yellow", "green", "cyan", "red"]
+    function highlightInkFor(color) { return highlightInks[Math.max(1, Math.min(highlightInks.length, color || 1)) - 1] }
     readonly property var highlightBand: highlightBandFor(readerMetrics)
     function highlightBandFor(metrics) { return HandDrawn.highlightBand(metrics.ascent, metrics.descent, metrics.xHeight) }
     // The selection: the focused (cursor's) verse is tinted; the verses of a
@@ -5771,13 +5776,16 @@ ApplicationWindow {
         notify("Reference " + reference + " copied")
         sounds.play("chime")
     }
-    function highlightPassage() {
+    // x; with a count (2x), in that highlighter's color, the one x uses from then on.
+    function highlightPassage(color) {
         if (!hasSelection || !flushNote()) return
+        if (color > highlightInks.length) { rejected("The highlighters are 1 to " + highlightInks.length + ": " + highlightNames.join(", ")); return }
         const scope = actionScope()
         attempting(bible.selectionHighlighted ? "remove the highlight" : "highlight " + bible.selectionReference)
-        if (bible.toggleHighlight()) {
+        if (bible.toggleHighlight(color || 0)) {
             const added = bible.selectionHighlighted
             completeRangeAction(scope, false)
+            if (added && color) notify("Highlighted in " + highlightNames[color - 1])
             sounds.play(added ? "chime" : "remove")
         } else sounds.play("error")
     }
@@ -7059,7 +7067,7 @@ ApplicationWindow {
         { id: "searchScope", group: "Search", title: "Bible search: every version or the one you read", sequences: ["Alt+A"], scope: "search", command: true },
         // Bound by the palette's input itself.
         { id: "searchBookJump", group: "Search", title: "Bible search: next book, previous book", sequences: ["Ctrl+Down", "Ctrl+Up"], scope: "search", explanation: true },
-        { id: "highlight", group: "Annotate", title: "Highlight selection", sequences: ["X"], command: true, keywords: "mark color" },
+        { id: "highlight", group: "Annotate", title: "Highlight selection", sequences: ["X"], command: true, keywords: "mark color yellow green cyan red" },
         { id: "notes", group: "Annotate", title: "Write a note", sequences: ["W"], scope: "notes", command: true, keywords: "annotate comment" },
         { id: "lastNote", group: "Annotate", title: "Write on in the note last written", sequences: ["G, I"], command: true },
         { id: "tags", group: "Annotate", title: "Tag passage", sequences: ["T"], command: true, keywords: "label category bookmark" },
@@ -8000,6 +8008,7 @@ ApplicationWindow {
     function runCommand(action) {
         if (!actionAvailable(action)) { rejected(unavailableReason(action)); return }
         if (action === "first" || action === "last") { countedVerse(action === "last"); return }
+        const counted = verseCount.length > 0
         const count = Math.max(1, Math.min(999999, Number(verseCount) || 1))
         clearCount()
         // Text size never touches a Notes draft, so typing in Notes keeps going.
@@ -8124,7 +8133,7 @@ ApplicationWindow {
         case "annotations": case "notes": case "desk": turnMargin(action); break
         case "toggleDesk": addPassageToDesk(); break
         case "cleanDesk": requestCleanDesk(); break
-        case "highlight": highlightPassage(); break
+        case "highlight": highlightPassage(counted ? count : 0); break
         case "undo": undoChange(true); break
         case "redo": undoChange(false); break
         case "tags": openPassageTags(); break
@@ -9644,7 +9653,7 @@ ApplicationWindow {
                                 background: Item {}
                                 onLinkActivated: function(link) { app.activateNoteLink(link) }
                                 Accessible.name: "Note preview"
-                                QuoteBars { objectName: "noteQuoteBars"; target: notePreviewText; color: app.quoteBarColor; linkColor: desktop.accent; codeFill: app.codeFill; cornerRadius: desktop.cornerRadius; uiScale: app.scale }
+                                QuoteBars { objectName: "noteQuoteBars"; target: notePreviewText; color: app.quoteBarColor; quoteFill: app.tint(desktop.foreground, 0.04); linkColor: desktop.accent; codeFill: app.codeFill; cornerRadius: desktop.cornerRadius; uiScale: app.scale }
                             }
                         }
                         Label {
@@ -9721,10 +9730,12 @@ ApplicationWindow {
                                     }
                                     Label { text: linkedRow.modelData.excerpt; textFormat: Text.PlainText; color: desktop.muted; font.pixelSize: 12 * app.scale; Layout.fillWidth: true; elide: Text.ElideRight }
                                 }
-                                background: Rectangle {
+                                // The cursor row has the accent rule, as every list in the Margin.
+                                background: RowGround {
                                     objectName: "linkedFromRowBackground" + linkedRow.index
-                                    radius: Math.min(desktop.cornerRadius, width / 2, height / 2)
-                                    color: linkedRow.current ? app.tint(desktop.accent, 0.11) : linkedRow.hovered ? desktop.surface : "transparent"
+                                    current: linkedRow.current
+                                    hovered: linkedRow.hovered
+                                    keys: true
                                 }
                                 Accessible.name: "Linked from " + modelData.reference
                             }
@@ -9790,17 +9801,36 @@ ApplicationWindow {
                                 required property int index
                                 objectName: "noteLinkSuggestion" + index
                                 width: linkColumn.width
-                                height: suggestionLabel.implicitHeight + 10 * app.scale
+                                readonly property bool current: index === app.linkSuggestionIndex
+                                height: suggestionLabel.implicitHeight + 10 * app.scale + (suggestionWords.visible ? suggestionWords.implicitHeight + 2 * app.scale : 0)
                                 radius: Math.min(desktop.cornerRadius, width / 2, height / 2)
-                                color: index === app.linkSuggestionIndex ? app.tint(desktop.accent, 0.11) : "transparent"
+                                color: current ? app.tint(desktop.accent, 0.11) : "transparent"
                                 Label {
                                     id: suggestionLabel
-                                    anchors.verticalCenter: parent.verticalCenter
+                                    y: 5 * app.scale
                                     x: 6 * app.scale
                                     text: suggestion.modelData.reference
                                     textFormat: Text.PlainText
                                     color: desktop.foreground
                                     font.pixelSize: 13 * app.scale
+                                }
+                                // The first words of the passage the cursor is on: which one it is, before it is linked.
+                                Label {
+                                    id: suggestionWords
+                                    objectName: "noteLinkSuggestionWords" + suggestion.index
+                                    visible: suggestion.current && text.length > 0
+                                    x: 6 * app.scale
+                                    y: suggestionLabel.y + suggestionLabel.implicitHeight + 2 * app.scale
+                                    width: parent.width - 2 * x
+                                    text: {
+                                        if (!suggestion.current) return ""
+                                        const passage = bible.readPassage(suggestion.modelData.reference)
+                                        return passage.error ? "" : String(passage.plain || "").replace(/\s+/g, " ").slice(0, 160)
+                                    }
+                                    textFormat: Text.PlainText
+                                    elide: Text.ElideRight
+                                    color: desktop.muted
+                                    font.pixelSize: 12 * app.scale
                                 }
                                 // Hover chooses the row (its tint), like ↑ ↓; a click inserts it.
                                 MouseArea {
@@ -9954,7 +9984,7 @@ ApplicationWindow {
                                 background: Item {}
                                 onLinkActivated: function(link) { app.activateNoteLink(link) }
                                 Accessible.name: "Desk preview"
-                                QuoteBars { objectName: "deskQuoteBars"; target: deskPreviewText; color: app.quoteBarColor; linkColor: desktop.accent; codeFill: app.codeFill; cornerRadius: desktop.cornerRadius; uiScale: app.scale }
+                                QuoteBars { objectName: "deskQuoteBars"; target: deskPreviewText; color: app.quoteBarColor; quoteFill: app.tint(desktop.foreground, 0.04); linkColor: desktop.accent; codeFill: app.codeFill; cornerRadius: desktop.cornerRadius; uiScale: app.scale }
                             }
                         }
                         // The empty page, written on or previewed: what goes on it.
@@ -10188,7 +10218,8 @@ ApplicationWindow {
                                             visible: !!savedEntry.modelData.highlight
                                             y: Math.round(5 * app.scale)
                                             width: Math.round(14 * app.scale); height: Math.round(5 * app.scale)
-                                            color: Qt.rgba(app.highlightInk.r, app.highlightInk.g, app.highlightInk.b, Math.min(1, 2 * app.highlightAlpha))
+                                            readonly property color ink: app.highlightInkFor(Number(savedEntry.modelData.highlight) || 1)
+                                            color: Qt.rgba(ink.r, ink.g, ink.b, Math.min(1, 2 * app.highlightAlpha))
                                         }
                                     }
                                 ColumnLayout {

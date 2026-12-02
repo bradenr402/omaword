@@ -1300,13 +1300,22 @@ QString localTime(const QString &utc)
     return time.isValid() ? time.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm")) : utc;
 }
 
+// A highlight's color by its number (BibleBackend::toggleHighlight): the app's highlighters.
+QString highlightName(int color)
+{
+    static const QStringList names{QStringLiteral("yellow"), QStringLiteral("green"), QStringLiteral("cyan"), QStringLiteral("red")};
+    return color >= 1 && color <= names.size() ? names[color - 1] : QString();
+}
+
 // A mark as marks list and marks show print it, as Marks shows it: its
 // reference and translation, highlight, and tags, then its note (on one
 // line, or whole) or, without one, its opening words.
 QString markText(const QVariantMap &mark, bool whole)
 {
     QStringList head{mark.value("reference").toString() + " (" + mark.value("versionAbbreviation").toString() + ')'};
-    if (mark.value("highlight").toBool()) head << QStringLiteral("highlighted");
+    // (Its highlighter, where it is not the first: yellow.)
+    if (const int color = mark.value("highlight").toInt())
+        head << (color > 1 ? QStringLiteral("highlighted ") + highlightName(color) : QStringLiteral("highlighted"));
     QStringList tags;
     for (const auto &tag : mark.value("tags").toList()) tags << '#' + tag.toMap().value("name").toString();
     if (!tags.isEmpty()) head << tags.join(' ');
@@ -1322,6 +1331,7 @@ QJsonObject markJson(const QVariantMap &mark)
     for (const auto &tag : mark.value("tags").toList()) tags.append(tag.toMap().value("name").toString());
     return {{"reference", mark.value("reference").toString()}, {"translation", mark.value("versionAbbreviation").toString()},
             {"translationId", mark.value("versionId").toString()}, {"highlight", mark.value("highlight").toBool()},
+            {"highlightColor", highlightName(mark.value("highlight").toInt())},
             {"note", mark.value("note").toString()}, {"tags", tags}, {"text", mark.value("excerpt").toString()},
             {"created", mark.value("created").toString()}, {"updated", mark.value("updated").toString()}};
 }

@@ -855,6 +855,37 @@ private slots:
             QTRY_VERIFY(item("outlineChapter:3")->property("isCurrent").toBool());
         }
     }
+    // A count before x picks the highlighter (2x: green); x alone then uses it,
+    // and each stroke is painted in its own ink, in both ways the text is laid out.
+    void highlightersByCount_data() {
+        QTest::addColumn<QString>("mode");
+        QTest::newRow("verse") << "verse"; QTest::newRow("paragraph") << "paragraph";
+    }
+    void highlightersByCount() {
+        QFETCH(QString, mode);
+        bible->setReadingMode(mode); bible->setReadingSpan("chapter");
+        navigate("John 3:16"); QVERIFY(QMetaObject::invokeMethod(window, "readerFocus"));
+        const auto color = [&](int verse) {
+            const auto ranges = bible->verses()[verse - 1].toMap()["highlightRanges"].toList();
+            return ranges.isEmpty() ? 0 : ranges.first().toMap()["color"].toInt();
+        };
+        key(Qt::Key_2); key(Qt::Key_X);
+        QTRY_COMPARE(color(16), 2); QCOMPARE(bible->highlightColor(), 2);
+        QCOMPARE(object("toast")->property("text").toString(), QString("Highlighted in green"));
+        const auto inks = value(window->property("highlightInks")).toList();
+        QCOMPARE(inks.size(), 4); QCOMPARE(inks[1].value<QColor>(), desktop->property("color2").value<QColor>());
+        // x alone on another verse uses the same highlighter; on a highlight, it erases it.
+        key(Qt::Key_J); key(Qt::Key_X); QTRY_COMPARE(color(17), 2);
+        key(Qt::Key_X); QTRY_COMPARE(color(17), 0);
+        // A count past the highlighters says which there are, and changes nothing.
+        key(Qt::Key_9); key(Qt::Key_X);
+        QVERIFY(object("toast")->property("text").toString().startsWith("The highlighters are 1 to 4"));
+        QCOMPARE(color(17), 0);
+        key(Qt::Key_K); key(Qt::Key_X); QTRY_COMPARE(color(16), 0);
+        // (The first highlighter again, for the tests after this one.)
+        key(Qt::Key_1); key(Qt::Key_X); QTRY_COMPARE(color(16), 1); key(Qt::Key_X);
+        QCOMPARE(bible->highlightColor(), 1);
+    }
     // Whole book: a step into a chapter shown beside brings its view to the
     // reader, and the chapter left keeps its own beside: its text is not
     // laid out again, nor any of its paint repainted, either way.

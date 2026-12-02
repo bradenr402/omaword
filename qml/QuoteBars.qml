@@ -15,6 +15,8 @@ Item {
     required property color color
     required property color linkColor
     required property color codeFill
+    // The panel behind a quotation (none where it has no alpha).
+    property color quoteFill: Qt.rgba(0, 0, 0, 0)
     property real cornerRadius: 0
     property real uiScale: 1
     anchors.fill: parent
@@ -45,6 +47,23 @@ Item {
             height: modelData.height + 2 * reach
             radius: Math.min(root.cornerRadius, height / 2)
             color: root.codeFill
+        }
+    }
+    // A quotation is one block: a quiet panel behind it, from its bar to the text's right edge.
+    Repeater {
+        model: root.quoteFill.a > 0 ? quotes.bars : []
+        delegate: Rectangle {
+            required property var modelData
+            required property int index
+            readonly property real reach: Math.round(4 * root.uiScale)
+            objectName: root.objectName + ":panel:" + index
+            visible: modelData.level === undefined || modelData.level <= 1
+            x: root.target.leftPadding + modelData.x
+            y: root.target.topPadding + modelData.y - reach
+            width: Math.max(0, root.target.width - root.target.rightPadding - x)
+            height: modelData.height + 2 * reach
+            radius: Math.min(root.cornerRadius, height / 2)
+            color: root.quoteFill
         }
     }
     Repeater {

@@ -23,6 +23,9 @@ class Desktop : public QObject {
     Q_PROPERTY(QColor color1 MEMBER m_color1 NOTIFY changed)
     // Omarchy palette color3 (yellow, the highlighter ink); the accent when the theme has none.
     Q_PROPERTY(QColor color3 MEMBER m_color3 NOTIFY changed)
+    // Omarchy palette color2 (green) and color6 (cyan): two more highlighter inks; the accent when the theme has none.
+    Q_PROPERTY(QColor color2 MEMBER m_color2 NOTIFY changed)
+    Q_PROPERTY(QColor color6 MEMBER m_color6 NOTIFY changed)
     Q_PROPERTY(QColor border MEMBER m_border NOTIFY changed)
     // Errors: the theme's red (else color1, else the accent).
     Q_PROPERTY(QColor error MEMBER m_error NOTIFY changed)
@@ -67,7 +70,7 @@ private:
     void setCornerRadius(qreal radius);
     void readRoundingOutput();
     void failRoundingQuery();
-    QColor m_background, m_foreground, m_surface, m_muted, m_accent, m_border, m_color1, m_color3, m_error, m_selection;
+    QColor m_background, m_foreground, m_surface, m_muted, m_accent, m_border, m_color1, m_color2, m_color3, m_color6, m_error, m_selection;
     QString m_fontFamily, m_themePath, m_fontConfigPath;
     double m_textScale = 1.0;
     qreal m_cornerRadius = 0;

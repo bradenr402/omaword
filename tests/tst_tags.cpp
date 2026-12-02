@@ -195,13 +195,13 @@ private slots:
         bible->setNoteText("Saved note"); QVERIFY(bible->toggleHighlight());
         const QString unused = bible->createTag("Unused"); QVERIFY(!unused.isEmpty());
         const auto backup = QUrl::fromLocalFile(session->filePath("backup.json")); QVERIFY(bible->exportBackup(backup));
-        auto root = json(backup.toLocalFile()); QCOMPARE(root.value("version").toInt(),7);
+        auto root = json(backup.toLocalFile()); QCOMPARE(root.value("version").toInt(),8);
         QCOMPARE(root.value("tags").toArray().size(),1); QCOMPARE(root.value("versions").toArray().size(),1);
         const auto netEntry = versionIn(root,"engnet");
         QCOMPARE(netEntry.value("tagAssignments").toArray().size(),1); QCOMPARE(netEntry.value("annotations").toArray().size(),1);
         // Marks keep their times.
         const auto saved = netEntry.value("annotations").toArray().first().toObject();
-        QVERIFY(saved.value("highlight").toBool()); QCOMPARE(saved.value("note").toString(),QString("Saved note"));
+        QVERIFY(saved.value("highlight").toInt() > 0); QCOMPARE(saved.value("note").toString(),QString("Saved note"));
         QVERIFY(QDateTime::fromString(saved.value("created").toString(),Qt::ISODateWithMs).isValid());
         QVERIFY(QDateTime::fromString(netEntry.value("tagAssignments").toArray().first().toObject().value("created").toString(),Qt::ISODateWithMs).isValid());
         auto legacy = legacyBackup(root,"engnet"); legacy["version"] = 3; legacy.remove("tags"); legacy.remove("tagAssignments"); legacy.remove("desk");

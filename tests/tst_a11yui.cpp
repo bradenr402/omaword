@@ -1242,7 +1242,7 @@ private slots:
         key(Qt::Key_Down, Qt::ControlModifier); QTRY_VERIFY(item("linkedFrom")->hasActiveFocus());
         QCOMPARE(item("noteEditor")->property("text").toString(), QString());
         QVERIFY(item("linkedHints")->isVisible());
-        QCOMPARE(item("linkedFromRowBackground0")->property("color").value<QColor>().alphaF() > 0, true);
+        QVERIFY(item("linkedFromRowBackground0")->property("current").toBool());
         key(Qt::Key_J); QCOMPARE(item("linkedFrom")->property("currentIndex").toInt(), 1);
         key(Qt::Key_K); QCOMPARE(item("linkedFrom")->property("currentIndex").toInt(), 0);
         // esc returns to the note (Notes stays open); ctrl ↑ too.

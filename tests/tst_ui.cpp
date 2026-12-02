@@ -6517,7 +6517,7 @@ private slots:
         QFile file(path); QVERIFY(file.open(QIODevice::ReadOnly));
         const auto backup = QJsonDocument::fromJson(file.readAll()).object();
         // Format 7: every installed version; the Desk's page, empty here.
-        QCOMPARE(backup.value("version").toInt(),7);
+        QCOMPARE(backup.value("version").toInt(),8);
         QVERIFY(backup.value("deskPage").isString());
         QCOMPARE(backup.value("deskPage").toString(),QString());
         const auto versions = backup.value("versions").toArray();

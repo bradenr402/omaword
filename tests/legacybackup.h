@@ -9,6 +9,24 @@
 #include <QSet>
 #include <QString>
 
+// A backup's highlights as formats 6 and 7 wrote them: there or not, no color.
+inline QJsonObject withoutHighlightColors(QJsonObject root)
+{
+    QJsonArray versions;
+    for (const auto &value : root.value("versions").toArray()) {
+        auto version = value.toObject();
+        QJsonArray annotations;
+        for (const auto &entry : version.value("annotations").toArray()) {
+            auto annotation = entry.toObject();
+            annotation["highlight"] = annotation.value("highlight").toInt() != 0;
+            annotations.append(annotation);
+        }
+        version["annotations"] = annotations;
+        versions.append(version);
+    }
+    root["versions"] = versions;
+    return root;
+}
 inline QJsonObject legacyBackup(const QJsonObject &root, const QString &versionId)
 {
     QJsonObject version;
@@ -20,6 +38,8 @@ inline QJsonObject legacyBackup(const QJsonObject &root, const QString &versionI
         auto annotation = value.toObject();
         annotation.remove("created"); annotation.remove("updated");
         annotation["bookmark"] = false;
+        // (Before format 8 a highlight was there or not.)
+        annotation["highlight"] = annotation.value("highlight").toInt() != 0;
         annotations.append(annotation);
     }
     for (const auto &value : version.value("tagAssignments").toArray()) {

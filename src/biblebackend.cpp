@@ -623,7 +623,7 @@ QVariantMap BibleBackend::readRangeSnapshot(const QVariantMap &scope) const
     if (!q.exec()) return fail("Cannot read annotations: " + q.lastError().text());
     bool exists = false;
     if (q.next()) {
-        state["highlight"] = q.value(0).toBool(); state["note"] = q.value(1).toString();
+        state["highlight"] = q.value(0).toInt(); state["note"] = q.value(1).toString();
         exists = state.value("highlight").toBool() || !state.value("note").toString().isEmpty();
     }
     if (q.lastError().isValid()) return fail("Cannot read annotations: " + q.lastError().text());
@@ -750,7 +750,8 @@ bool BibleBackend::changeAnnotationRange(QVariantMap snapshot, QVariantMap desti
     if ((!destinationToken.isEmpty() && destinationToken != target.value("token").toString())
         || (preview.value("needsNoteMerge").toBool() && (!combineNotes || destinationToken.isEmpty())))
         return setError("Preview and explicitly confirm combining the current destination note before saving.");
-    if (components.value("highlight").toBool()) { source["highlight"] = false; target["highlight"] = true; }
+    // (The highlight goes over in its color.)
+    if (components.value("highlight").toBool()) { target["highlight"] = qMax(1,source.value("highlight").toInt()); source["highlight"] = 0; }
     if (components.value("note").toBool()) { source["note"] = QString(""); target["note"] = preview.value("combinedNote"); }
     const auto sourceScope = source.value("scope").toMap(), targetScope = target.value("scope").toMap();
     UndoStep step("range move to " + targetScope.value("reference").toString(),m_versionId,{sourceScope,targetScope});
@@ -864,7 +865,7 @@ QVariantList BibleBackend::tagRangeRows(const QString &id, bool excerpts) const
             QVariantMap row;
             if (!bible.scope(scope,&row)) continue;
             row["versionAbbreviation"] = q.value(8);
-            row["highlight"] = q.value(9).toBool(); row["note"] = q.value(10);
+            row["highlight"] = q.value(9).toInt(); row["note"] = q.value(10);
             row["sharedCount"] = 0;
             row["excerpt"] = excerpts ? bible.excerpt(row) : QString();
             ranges.insert(key,row);
@@ -1875,7 +1876,7 @@ bool BibleBackend::initializeStore()
     QSqlQuery q(m_store);
     if (!q.exec("PRAGMA user_version") || !q.next()) return setError("Cannot read notes database version.");
     const int version = q.value(0).toInt();
-    if (version > 11) { m_store.close(); return setError("Your notes database was created by a newer " + Brand::name() + " version."); }
+    if (version > 12) { m_store.close(); return setError("Your notes database was created by a newer " + Brand::name() + " version."); }
     if (!q.exec("PRAGMA journal_mode=WAL") || !q.exec("PRAGMA synchronous=FULL"))
         return setError("Cannot configure reliable note saving: " + q.lastError().text());
     if (!m_store.transaction()) return setError(m_store.lastError().text());
@@ -1954,6 +1955,7 @@ bool BibleBackend::initializeStore()
     if (version < 9 && !migrateBookmarks()) { m_store.rollback(); return false; }
     if (version < 10 && !migrateDeskPage()) { m_store.rollback(); return false; }
     if (version < 11 && !migrateBookRange()) { m_store.rollback(); return false; }
+    if (version < 12 && !migrateHighlightColors()) { m_store.rollback(); return false; }
     if (!m_store.commit()) { m_store.rollback(); return setError("Cannot save notes database schema: " + m_store.lastError().text()); }
     return loadPreferences();
 }
@@ -1987,6 +1989,24 @@ bool BibleBackend::migrateBookRange()
         QStringLiteral("DROP TABLE ribbon_v10"),
         QStringLiteral("PRAGMA user_version=11")})
         if (!q.exec(sql)) return setError("Cannot make room for more books in your notes: " + q.lastError().text());
+    return true;
+}
+
+// Schema 12: a highlight has a color. The `highlight` column, 0 or 1 until
+// now, holds which (0: none; 1 to 4, HighlightColors), so every statement
+// that carries a highlight carries its color; the highlights there are stay
+// the first color. Runs inside initializeStore's transaction, after schema 11.
+bool BibleBackend::migrateHighlightColors()
+{
+    QSqlQuery q(m_store);
+    for (const QString &sql : {
+        QStringLiteral("ALTER TABLE annotations RENAME TO annotations_v11"),
+        QStringLiteral("CREATE TABLE annotations(version_id TEXT NOT NULL,book INTEGER NOT NULL CHECK(book BETWEEN 1 AND 999),chapter INTEGER NOT NULL CHECK(chapter BETWEEN 1 AND 999),start INTEGER NOT NULL CHECK(start BETWEEN 1 AND 999),endBook INTEGER NOT NULL CHECK(endBook BETWEEN 1 AND 999),endChapter INTEGER NOT NULL CHECK(endChapter BETWEEN 1 AND 999),end INTEGER NOT NULL CHECK(end BETWEEN 1 AND 999),highlight INTEGER NOT NULL CHECK(highlight BETWEEN 0 AND 4),note TEXT NOT NULL,created TEXT NOT NULL DEFAULT '',updated TEXT NOT NULL DEFAULT '',PRIMARY KEY(version_id,book,chapter,start,endBook,endChapter,end),CHECK(highlight OR length(note)>0)) WITHOUT ROWID"),
+        QStringLiteral("INSERT INTO annotations(version_id,book,chapter,start,endBook,endChapter,end,highlight,note,created,updated) "
+                       "SELECT version_id,book,chapter,start,endBook,endChapter,end,highlight,note,created,updated FROM annotations_v11"),
+        QStringLiteral("DROP TABLE annotations_v11"),
+        QStringLiteral("PRAGMA user_version=12")})
+        if (!q.exec(sql)) return setError("Cannot give your highlights their colors: " + q.lastError().text());
     return true;
 }
 
@@ -2073,6 +2093,7 @@ bool BibleBackend::loadPreferences()
     m_readingMode = mode == "block" || mode == "verse" ? mode : "paragraph";
     const QString cursor = values.value("cursorStyle").toString();
     m_cursorStyle = cursor == "underline" || cursor == "ink" ? cursor : "tint";
+    m_highlightColor = qBound(1,values.value("highlightColor").toInt(),HighlightColors);
     m_verseNumberPlace = values.value("verseNumberPlace").toString() == "gutter" ? "gutter" : "text";
     // (Whole book was a switch, "wholeBook", before the whole Bible joined it.)
     const QString span = values.value("readingSpan").toString();
@@ -3467,7 +3488,7 @@ bool BibleBackend::loadAnnotations(QVector<Annotation> *result)
         const int start = absoluteVerse(q.value(0).toInt(),q.value(1).toInt(),q.value(2).toInt());
         const int end = absoluteVerse(q.value(6).toInt(),q.value(7).toInt(),q.value(3).toInt());
         if (!start || end < start) return setError("Cannot read your annotations: invalid range endpoints.");
-        rows.append({start,end,q.value(4).toBool(),q.value(5).toString(),q.value(8).toString(),q.value(9).toString()});
+        rows.append({start,end,q.value(4).toInt(),q.value(5).toString(),q.value(8).toString(),q.value(9).toString()});
     }
     if (q.lastError().isValid()) return setError("Cannot read your annotations: " + q.lastError().text());
     std::sort(rows.begin(),rows.end(),[](const Annotation &a, const Annotation &b) {
@@ -3486,12 +3507,12 @@ void BibleBackend::updateSelection()
     m_highlighted = highlightCovered(m_annotations);
     emit annotationChanged();
 }
-bool BibleBackend::highlightCovered(const QVector<Annotation> &annotations) const
+bool BibleBackend::highlightCovered(const QVector<Annotation> &annotations, int color) const
 {
     if (!m_anchor) return false;
     QVector<QPair<int,int>> ranges;
     for (const auto &a : annotations)
-        if (a.highlight) ranges.append({a.start,a.end});
+        if (a.highlight && (!color || a.highlight == color)) ranges.append({a.start,a.end});
     std::sort(ranges.begin(),ranges.end());
     int next = std::min(m_anchor,m_cursor);
     const int end = std::max(m_anchor,m_cursor);
@@ -3529,7 +3550,7 @@ void BibleBackend::markRows(QVariantList *rows, int book, int chapter, const QVa
                 if (a.highlight) {
                     highlightStart |= v == a.start; highlightEnd |= v == a.end;
                     highlightBefore |= v > a.start; highlightAfter |= v < a.end;
-                    highlightRanges.append(QVariantMap{{"reference",rangeReference(a.start,a.end)},
+                    highlightRanges.append(QVariantMap{{"reference",rangeReference(a.start,a.end)},{"color",a.highlight},
                         {"highlightStart",v == a.start},{"highlightEnd",v == a.end},
                         {"highlightContinuesBefore",v > a.start},{"highlightContinuesAfter",v < a.end}});
                 }
@@ -3610,7 +3631,7 @@ bool BibleBackend::saveAnnotations(const QVector<Annotation> &annotations)
         if (!merged.contains(key)) merged.insert(key,a);
         else {
             auto &target = merged[key];
-            target.highlight |= a.highlight;
+            if (a.highlight) target.highlight = a.highlight;
             if (!a.note.isEmpty()) target.note = a.note;
             if (!a.created.isEmpty() && (target.created.isEmpty() || a.created < target.created)) target.created = a.created;
             target.updated = std::max(target.updated,a.updated);
@@ -3641,52 +3662,64 @@ bool BibleBackend::saveAnnotations(const QVector<Annotation> &annotations)
     return true;
 }
 
-bool BibleBackend::toggleHighlight()
+bool BibleBackend::toggleHighlight(int color)
 {
     if (!requireReady()) return false;
     if (!m_start) return setError("Select one or more verses first.");
+    if (color < 0 || color > HighlightColors) return setError(QString("Highlight colors are 1 to %1.").arg(HighlightColors));
     if (!m_store.transaction()) return setError("Cannot start annotation save: " + m_store.lastError().text());
     QVector<Annotation> rows;
     if (!loadAnnotations(&rows)) { m_store.rollback(); return false; }
     const auto before = rows;
-    const bool covered = highlightCovered(rows);
+    // (A color asked for paints over another: only its own, all over the selection, is erased.)
+    const bool covered = highlightCovered(rows,color);
+    const int ink = color ? color : m_highlightColor;
     const int start = std::min(m_anchor,m_cursor), end = std::max(m_anchor,m_cursor);
     const QString now = timestamp();
     // Highlights are paint over verses. Where the selection is all painted,
     // x erases it, keeping what lies outside; otherwise it paints it, joining
-    // the highlights it overlaps or touches (and theirs in turn) into one.
-    // Notes keep their own ranges: a row only gains or loses its highlight.
+    // the highlights of its color that it overlaps or touches (and theirs in
+    // turn) into one, and cutting those of another color back to what lies
+    // outside. Notes keep their own ranges: a row only gains or loses its highlight.
     QSet<int> touched;
     int first = start, last = end;
     for (bool grew = true; grew;) {
         grew = false;
         for (int i = 0; i < rows.size(); ++i) {
             const auto &a = rows[i];
-            const bool reaches = covered ? a.end >= start && a.start <= end : a.end >= first - 1 && a.start <= last + 1;
+            const bool overlaps = a.end >= start && a.start <= end;
+            const bool reaches = covered || a.highlight != ink ? overlaps : a.end >= first - 1 && a.start <= last + 1;
             if (!a.highlight || touched.contains(i) || !reaches) continue;
             touched.insert(i);
             first = std::min(first,a.start); last = std::max(last,a.end);
-            grew = !covered;
+            grew = !covered && a.highlight == ink;
         }
     }
+    // The paint over the span they reach, verse by verse: theirs, then the selection's.
+    QVector<int> paint(last - first + 1,0);
     QString created = now;
     for (int i : std::as_const(touched)) {
         auto &a = rows[i];
         if (!a.created.isEmpty() && a.created < created) created = a.created;
-        a.highlight = false; a.updated = now;
+        for (int v = a.start; v <= a.end; ++v) paint[v - first] = a.highlight;
+        a.highlight = 0; a.updated = now;
     }
-    QVector<QPair<int,int>> runs;
-    if (!covered) runs.append({first,last});
-    else {
-        if (first < start) runs.append({first,start - 1});
-        if (last > end) runs.append({end + 1,last});
+    for (int v = start; v <= end; ++v) paint[v - first] = covered ? 0 : ink;
+    for (int v = first; v <= last;) {
+        int z = v;
+        while (z < last && paint[z + 1 - first] == paint[v - first]) ++z;
+        if (const int run = paint[v - first]) {
+            auto it = std::find_if(rows.begin(),rows.end(),[&](const Annotation &a) { return a.start == v && a.end == z; });
+            if (it == rows.end()) rows.append({v,z,run,{},created,now});
+            else { it->highlight = run; it->updated = now; }
+        }
+        v = z + 1;
     }
-    for (const auto &run : std::as_const(runs)) {
-        auto it = std::find_if(rows.begin(),rows.end(),[&](const Annotation &a) { return a.start == run.first && a.end == run.second; });
-        if (it == rows.end()) rows.append({run.first,run.second,true,{},created,now});
-        else if (!it->highlight) { it->highlight = true; it->updated = now; }
+    if (!commitAnnotations(rows,before,QString(covered ? "highlight removal on " : "highlight on ") + rangeReference(start,end))) return false;
+    if (color && color != m_highlightColor && savePreference("highlightColor",QString::number(color))) {
+        m_highlightColor = color; emit preferencesChanged();
     }
-    return commitAnnotations(rows,before,QString(covered ? "highlight removal on " : "highlight on ") + rangeReference(start,end));
+    return true;
 }
 bool BibleBackend::commitAnnotations(const QVector<Annotation> &rows, const QVector<Annotation> &before, const QString &label)
 {
@@ -3706,7 +3739,7 @@ bool BibleBackend::commitAnnotations(const QVector<Annotation> &rows, const QVec
         ScopeState after;
         if (!readScopeState(scope,&after)) { m_store.rollback(); return false; }
         auto prior = after;
-        prior.annotated = was != nullptr; prior.highlight = was && was->highlight;
+        prior.annotated = was != nullptr; prior.highlight = was ? was->highlight : 0;
         prior.note = was ? was->note : QString();
         prior.created = was ? was->created : QString(); prior.updated = was ? was->updated : QString();
         step.scopes << scope; step.before << prior; step.after << after;
@@ -3891,7 +3924,7 @@ QVariantList BibleBackend::marks() const
         if (!q.exec()) return {};
         while (q.next()) {
             auto *row = range(q);
-            (*row)["highlight"] = q.value(6).toBool(); (*row)["note"] = q.value(7).toString();
+            (*row)["highlight"] = q.value(6).toInt(); (*row)["note"] = q.value(7).toString();
             (*row)["created"] = q.value(8).toString(); (*row)["updated"] = q.value(9).toString();
         }
         q.prepare("SELECT a.book,a.chapter,a.start,a.endBook,a.endChapter,a.end,t.id,t.name FROM tag_assignments a "
@@ -3991,7 +4024,7 @@ bool BibleBackend::readScopeState(const QVariantMap &scope, ScopeState *state)
     if (!q.exec()) return setError("Cannot read annotations: " + q.lastError().text());
     if (q.next()) {
         state->annotated = true;
-        state->highlight = q.value(0).toBool(); state->note = q.value(1).toString();
+        state->highlight = q.value(0).toInt(); state->note = q.value(1).toString();
         state->created = q.value(2).toString(); state->updated = q.value(3).toString();
     }
     q.prepare("SELECT tag_id,created FROM tag_assignments WHERE " + scopeWhere + " ORDER BY tag_id"); bindScope(q,scope);
@@ -4581,7 +4614,7 @@ bool BibleBackend::backupJson(QByteArray *json)
         while (q.next()) {
             auto object = scopeJson(q);
             if (!valid(object)) return broken();
-            object["highlight"] = q.value(6).toBool(); object["note"] = q.value(7).toString();
+            object["highlight"] = q.value(6).toInt(); object["note"] = q.value(7).toString();
             object["created"] = q.value(8).toString(); object["updated"] = q.value(9).toString();
             annotations.append(object);
         }
@@ -4615,7 +4648,7 @@ bool BibleBackend::backupJson(QByteArray *json)
     while (q.next()) tags.append(QJsonObject{{"id",q.value(0).toString()},{"name",q.value(1).toString()}});
     if (q.lastError().isValid()) return setError("Cannot read complete backup tags.");
     q.finish();
-    const QJsonObject root{{"format","omaword-backup"},{"version",7},{"created",timestamp()},
+    const QJsonObject root{{"format","omaword-backup"},{"version",8},{"created",timestamp()},
         {"tags",tags},{"versions",versions},{"deskPage",deskPage}};
     const QByteArray bytes = QJsonDocument(root).toJson(QJsonDocument::Indented);
     if (bytes.size() > MaximumBackupSize) return setError("This backup exceeds the supported 32 MiB size. Export Markdown notes instead.");
@@ -4654,8 +4687,9 @@ bool BibleBackend::restoreEveryVersion(const QJsonObject &root)
 {
     const QString invalid = "Unsupported or invalid " + Brand::name() + " backup format.";
     // Format 7 holds the Desk page; format 6 held the Desk's passages, which
-    // come back as the page's quotations.
-    const bool page = root.value("version").toInt() == 7;
+    // come back as the page's quotations. Format 8 says which color a
+    // highlight is (0: none); before it a highlight was there or not.
+    const bool page = root.value("version").toInt() >= 7, colors = root.value("version").toInt() >= 8;
     if (!exactKeys(root,{"format","version","created","tags","versions",page ? "deskPage" : "desk"})
         || !root.value("versions").isArray() || root.value("versions").toArray().size() > 1000
         || (page ? !root.value("deskPage").isString() || root.value("deskPage").toString().size() > MaximumDeskSize
@@ -4698,15 +4732,17 @@ bool BibleBackend::restoreEveryVersion(const QJsonObject &root)
             const auto annotation = entry.toObject();
             QVariantMap scope;
             if (!entry.isObject() || !canonical(annotation,{"highlight","note","created","updated"},&scope)
-                || !annotation.value("highlight").isBool() || !annotation.value("note").isString()
+                || !(colors ? integer(annotation.value("highlight"),0,HighlightColors) : annotation.value("highlight").isBool())
+                || !annotation.value("note").isString()
                 || !backupTime(annotation.value("created")) || !backupTime(annotation.value("updated")))
                 return setError("The backup contains an invalid annotation reference or field type.");
             const QString note = annotation.value("note").toString();
-            if (note.size() > MaximumNoteSize || !safeString(note) || (!annotation.value("highlight").toBool() && note.isEmpty()))
+            const int highlight = colors ? annotation.value("highlight").toInt() : int(annotation.value("highlight").toBool());
+            if (note.size() > MaximumNoteSize || !safeString(note) || (!highlight && note.isEmpty()))
                 return setError("The backup contains an empty, oversized, or invalid annotation.");
             if (ranges.contains(rangeKey(scope))) return setError("The backup contains duplicate annotation ranges.");
             ranges.insert(rangeKey(scope)); version.marks.insert(rangeKey(scope));
-            scope["highlight"] = annotation.value("highlight").toBool(); scope["note"] = note;
+            scope["highlight"] = highlight; scope["note"] = note;
             scope["created"] = annotation.value("created").toString(); scope["updated"] = annotation.value("updated").toString();
             version.annotations.append(scope);
         }
@@ -4868,7 +4904,7 @@ bool BibleBackend::importBackup(QUrl file)
     if (parseError.error != QJsonParseError::NoError || !document.isObject()) return setError("Invalid backup JSON: " + parseError.errorString());
     if (!uniqueJsonKeys(bytes)) return setError("The backup contains duplicate JSON fields.");
     const auto root = document.object();
-    if (root.value("format") == "omaword-backup" && integer(root.value("version"),6,7)) {
+    if (root.value("format") == "omaword-backup" && integer(root.value("version"),6,8)) {
         if (!root.value("created").isString() || !QDateTime::fromString(root.value("created").toString(),Qt::ISODateWithMs).isValid())
             return setError("Unsupported or invalid " + Brand::name() + " backup format.");
         return restoreEveryVersion(root);
@@ -4926,7 +4962,7 @@ bool BibleBackend::importBackup(QUrl file)
             return setError("The backup contains an invalid annotation reference or field type.");
         const bool bookmark = object.value("bookmark").toBool();
         // Formats 3–5 carry no times.
-        Annotation a{start,end,object.value("highlight").toBool(),object.value("note").toString(),{},{}};
+        Annotation a{start,end,int(object.value("highlight").toBool()),object.value("note").toString(),{},{}};
         if (a.note.size() > MaximumNoteSize || !safeString(a.note) || (!bookmark && !a.highlight && a.note.isEmpty()))
             return setError("The backup contains an empty, oversized, or invalid annotation.");
         const QString key = rangeReference(a.start,a.end);

@@ -40,7 +40,7 @@ Repeater {
             objectName: highlights.namePrefix + "highlightPaint" + highlights.row.number + ":" + segment.modelData.reference
             anchors.fill: parent
             readonly property var range: segment.modelData
-            property color ink: highlights.controller.highlightInk
+            property color ink: range.color > 1 ? highlights.controller.highlightInkFor(range.color) : highlights.controller.highlightInk
             readonly property var paintKey: [highlights.controller.readerScale, width, height, highlights.body.width, highlights.body.height,
                 highlights.body.y, highlights.controller.highlightBand, highlights.controller.highlightAlpha, range.reference, highlights.versionId]
             onPaintKeyChanged: requestPaint()

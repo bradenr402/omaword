@@ -281,8 +281,11 @@ void AnnotationPaint::paint(QPainter *painter)
     for (const auto &value : std::as_const(m_strokes)) {
         const QRectF rect = shapeRect(value);
         if (!shown(rect)) continue;
-        for (const auto &[polygon, opacity] : HandDrawn::highlighterStroke(rect, value.toMap().value("seed").toUInt(), m_penScale)) {
-            QColor ink = m_ink;
+        const auto shape = value.toMap();
+        // (A stroke of its own color: a highlight that is not the first color.)
+        const auto own = shape.value("ink").value<QColor>();
+        for (const auto &[polygon, opacity] : HandDrawn::highlighterStroke(rect, shape.value("seed").toUInt(), m_penScale)) {
+            QColor ink = shape.contains("ink") && own.isValid() ? own : m_ink;
             ink.setAlphaF(float(m_inkAlpha * opacity));
             painter->setBrush(ink);
             fillSliced(painter, polygon);

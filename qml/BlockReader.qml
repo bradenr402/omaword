@@ -431,6 +431,8 @@ Item {
         FontMetrics { id: bandMetrics; font.family: root.theme.fontFamily; font.pixelSize: (root.controller.readerSize || 18) * root.readerScale }
         readonly property var highlightLook: [bandMetrics.ascent, bandMetrics.xHeight]
         onHighlightLookChanged: requestPaint()
+        readonly property var inks: root.controller.highlightInks || []
+        onInksChanged: requestPaint()
         onTintCountsChanged: requestPaint()
         onAnnotationsChanged: requestPaint()
         // A selection move repaints only the selection's own layer.
@@ -449,7 +451,7 @@ Item {
                 const span = spans[i], verse = annotations[i]
                 if (!verse) continue
                 for (const range of (verse.highlightRanges || [])) {
-                    if (!ranges[range.reference]) ranges[range.reference] = { start: span.start, end: span.end }
+                    if (!ranges[range.reference]) ranges[range.reference] = { start: span.start, end: span.end, color: range.color || 1 }
                     else ranges[range.reference].end = span.end
                 }
             }
@@ -472,8 +474,11 @@ Item {
                 // A highlighter stroke per line, about the x-height (Main.highlightBand).
                 for (let i = 0; i < rects.length; ++i) {
                     const r = rects[i]
-                    strokeShapes.push({ x: r.x, y: r.y + band.top, width: r.width, height: Math.min(band.height, r.height - band.top),
-                        seed: HandDrawn.seed("highlight", version, reference, i) })
+                    const stroke = { x: r.x, y: r.y + band.top, width: r.width, height: Math.min(band.height, r.height - band.top),
+                        seed: HandDrawn.seed("highlight", version, reference, i) }
+                    // (Its own ink where it is not the first color.)
+                    if (ranges[reference].color > 1 && typeof root.controller.highlightInkFor === "function") stroke.ink = root.controller.highlightInkFor(ranges[reference].color)
+                    strokeShapes.push(stroke)
                 }
             }
             bands = bandShapes

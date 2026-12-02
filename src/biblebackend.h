@@ -68,6 +68,7 @@ class BibleBackend : public QObject
     // How the verse the cursor is on shows: "tint" (a soft tint), "underline",
     // or "ink" (it alone in the full ink).
     Q_PROPERTY(QString cursorStyle READ cursorStyle WRITE setCursorStyle NOTIFY preferencesChanged)
+    Q_PROPERTY(int highlightColor READ highlightColor NOTIFY preferencesChanged)
     // Where shown verse numbers stand in the flowing layouts: "text" (before
     // each verse) or "gutter" (beside the line a verse starts on).
     Q_PROPERTY(QString verseNumberPlace READ verseNumberPlace WRITE setVerseNumberPlace NOTIFY preferencesChanged)
@@ -237,6 +238,7 @@ public:
     bool blockMode() const { return m_readingMode == "block"; }
     QString readingMode() const { return m_readingMode; }
     QString cursorStyle() const { return m_cursorStyle; }
+    int highlightColor() const { return m_highlightColor; }
     QString verseNumberPlace() const { return m_verseNumberPlace; }
     int fontSize() const { return m_fontSize; }
     bool hasParagraphs() const { return m_hasParagraphs; }
@@ -472,7 +474,11 @@ public:
     // Multi-verse steps stop at its edge; a subsequent step crosses by one verse.
     Q_INVOKABLE void moveByVerses(int delta, bool extend = false);
     // True only after persistence succeeds; false must not complete Visual mode.
-    Q_INVOKABLE bool toggleHighlight();
+    // x: paints the selection with a highlight, or erases one that covers it.
+    // Color 0 is the one last used (highlightColor); 1 to HighlightColors
+    // paints in that color, over any other, and is the one used from then on.
+    static constexpr int HighlightColors = 4;
+    Q_INVOKABLE bool toggleHighlight(int color = 0);
     Q_INVOKABLE void setNoteText(QString text);
     // Saved UI passes its captured range map; reference is display-only.
     // Deletes exact marks/note/tags in scope.versionId without navigating.
@@ -570,7 +576,8 @@ private:
     struct Annotation {
         // Inclusive indices in the active SQL verse keys; persisted as references.
         int start = 0, end = 0;
-        bool highlight = false;
+        // 0: none; 1 to HighlightColors: its color.
+        int highlight = 0;
         QString note;
         // UTC ISO 8601 with milliseconds; empty for rows saved before schema 9.
         QString created, updated;
@@ -651,7 +658,8 @@ private:
     bool chapterBounds(int book, int chapter, int *first, int *last) const;
     void intersectSelection();
     bool commitAnnotations(const QVector<Annotation> &annotations, const QVector<Annotation> &before, const QString &label);
-    bool highlightCovered(const QVector<Annotation> &annotations) const;
+    // Whether highlights cover the whole selection (color 0: of any color; else of that one).
+    bool highlightCovered(const QVector<Annotation> &annotations, int color = 0) const;
     QString rangeReference(int start, int end) const;
     // Absolute verses first..last as a mark's scope for QML (see markAround).
     QVariantMap markScope(int first, int last) const;
@@ -682,7 +690,8 @@ private:
     // highlight, no note) with its times, and its tag ids in SQLite order with
     // when each was assigned.
     struct ScopeState {
-        bool annotated = false, highlight = false;
+        bool annotated = false;
+        int highlight = 0;
         QString note, created, updated;
         QStringList tags, tagCreated;
         bool operator==(const ScopeState &other) const {
@@ -721,6 +730,7 @@ private:
     bool applyUndo(bool undo);
     bool migrateDeskPage();
     bool migrateBookRange();
+    bool migrateHighlightColors();
     // A scope's Desk quotation (see deskPage); a version that is not
     // installed, or no longer has the passage, gives just its reference.
     QString deskQuotation(const QVariantMap &scope) const;
@@ -765,6 +775,7 @@ private:
     bool m_chapterOutline = false, m_marginNotes = false, m_searchAllVersions = false;
     QString m_readingMode = "paragraph", m_readingSpan = "chapter";
     QString m_cursorStyle = "tint", m_verseNumberPlace = "text";
+    int m_highlightColor = 1;
     int m_fontSize = 18;
     bool m_hasParagraphs = false, m_hasWordsOfJesus = false, m_hasHeadings = false;
     int m_textSchema = 0;

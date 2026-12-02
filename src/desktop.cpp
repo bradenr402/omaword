@@ -212,7 +212,7 @@ void Desktop::refresh() {
     QColor accent = palette.color(QPalette::Highlight);
     QColor muted = palette.color(QPalette::PlaceholderText);
     QColor border = palette.color(QPalette::Mid);
-    QColor color1, color3, error, selection;
+    QColor color1, color2, color3, color6, error, selection;
     bool dark = background.lightnessF() < 0.5;
     QFile theme(m_themePath);
     const bool readable = theme.open(QIODevice::ReadOnly) && theme.size() < 65536;
@@ -220,7 +220,7 @@ void Desktop::refresh() {
         // Mid-swap: Omarchy has removed the old theme directory and is about
         // to move the new one in. Keep the last theme rather than flash Qt's.
         background = m_background; foreground = m_foreground; surface = m_surface; accent = m_accent;
-        muted = m_muted; border = m_border; color1 = m_color1; color3 = m_color3; dark = m_dark;
+        muted = m_muted; border = m_border; color1 = m_color1; color2 = m_color2; color3 = m_color3; color6 = m_color6; dark = m_dark;
         error = m_error; selection = m_selection;
     } else if (readable) {
         m_themeLoaded = true;
@@ -245,6 +245,9 @@ void Desktop::refresh() {
         color1 = colors.value(QStringLiteral("color1"), colors.value(QStringLiteral("red")));
         // Palette slot 3 (ANSI yellow): `color3`, or `yellow`.
         color3 = colors.value(QStringLiteral("color3"), colors.value(QStringLiteral("yellow")));
+        // Palette slots 2 and 6 (ANSI green and cyan): the other highlighters, with yellow and red.
+        color2 = colors.value(QStringLiteral("color2"), colors.value(QStringLiteral("green")));
+        color6 = colors.value(QStringLiteral("color6"), colors.value(QStringLiteral("cyan")));
         border = QColor::fromRgbF(background.redF() * .78 + foreground.redF() * .22,
             background.greenF() * .78 + foreground.greenF() * .22,
             background.blueF() * .78 + foreground.blueF() * .22);
@@ -264,16 +267,18 @@ void Desktop::refresh() {
     }
     if (!color1.isValid()) color1 = accent;
     if (!color3.isValid()) color3 = accent;
+    if (!color2.isValid()) color2 = accent;
+    if (!color6.isValid()) color6 = accent;
     if (!error.isValid()) error = color1;
     if (!selection.isValid())
         selection = QColor::fromRgbF(background.redF() * .65 + accent.redF() * .35,
             background.greenF() * .65 + accent.greenF() * .35, background.blueF() * .65 + accent.blueF() * .35);
     watch();
     if (background == m_background && foreground == m_foreground && surface == m_surface &&
-        accent == m_accent && muted == m_muted && border == m_border && color1 == m_color1 && color3 == m_color3 && family == m_fontFamily && dark == m_dark
+        accent == m_accent && muted == m_muted && border == m_border && color1 == m_color1 && color2 == m_color2 && color3 == m_color3 && color6 == m_color6 && family == m_fontFamily && dark == m_dark
         && error == m_error && selection == m_selection) return;
     m_background = background; m_foreground = foreground; m_surface = surface;
-    m_accent = accent; m_color1 = color1; m_color3 = color3; m_muted = muted; m_border = border; m_fontFamily = family; m_dark = dark;
+    m_accent = accent; m_color1 = color1; m_color2 = color2; m_color3 = color3; m_color6 = color6; m_muted = muted; m_border = border; m_fontFamily = family; m_dark = dark;
     m_error = error; m_selection = selection;
     emit changed();
 }
