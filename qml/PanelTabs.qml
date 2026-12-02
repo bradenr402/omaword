@@ -19,7 +19,16 @@ RowLayout {
     // Per-tab key letters, shown dim before the label ("M Marks": the letter
     // that opens the panel with shift); none where empty.
     property var keys: []
-    function shown(index) { return keys[index] ? keys[index] + " " + labels[index] : labels[index] }
+    // The letters show only where every tab still fits with them at a
+    // readable size (a narrow Margin keeps the whole names instead).
+    readonly property bool keysShown: {
+        const count = labels.length
+        if (!count || !Array.from(keys).some(function(key) { return !!key })) return false
+        tabMetrics.font
+        const text = Array.from(labels).reduce(function(sum, label, index) { return sum + tabMetrics.advanceWidth(keys[index] ? keys[index] + " " + label : label) }, 0)
+        return 14 * uiScale * (width - spacing * (count - 1) - (16 * uiScale + 2) * count) / Math.max(1, text) >= 12 * uiScale
+    }
+    function shown(index) { return keysShown && keys[index] ? keys[index] + " " + labels[index] : labels[index] }
     // Per-tab tooltips (a tab's key); none where empty.
     property var tips: []
     // Per-tab enabled flags; missing entries are enabled.
@@ -77,8 +86,8 @@ RowLayout {
             font.pixelSize: root.labelSize
             contentItem: Text {
                 id: label
-                text: root.keys[tab.index] ? '<font color="' + root.theme.muted + '">' + root.keys[tab.index] + "</font> " + tab.text : tab.text
-                textFormat: root.keys[tab.index] ? Text.StyledText : Text.PlainText
+                text: root.keysShown && root.keys[tab.index] ? '<font color="' + root.theme.muted + '">' + root.keys[tab.index] + "</font> " + tab.text : tab.text
+                textFormat: root.keysShown && root.keys[tab.index] ? Text.StyledText : Text.PlainText
                 font: tab.font
                 color: !tab.enabled ? Qt.rgba(root.theme.muted.r, root.theme.muted.g, root.theme.muted.b, 0.55)
                     : tab.emphasized ? root.theme.accent : root.theme.foreground

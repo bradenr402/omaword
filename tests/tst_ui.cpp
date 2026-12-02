@@ -2029,14 +2029,14 @@ private slots:
         type("marks panel"); key(Qt::Key_Return);
         QTRY_VERIFY(panelOpened("marks"));
         QTest::qWait(100);
-        // One row per passage shows everything on it: the highlight under the
+        // One row per passage shows everything on it: the highlight's bar beside the
         // reference and the note; the verse text only where there is no note.
         const auto shown = [&](const char *name, const QString &reference = "John 3:16") { auto found = item(qPrintable(QString(name) + reference)); return found && found->isVisible(); };
         QTRY_COMPARE(prop("collectionList","count").toInt(),2);
-        QVERIFY(shown("savedHighlight")); QVERIFY(item("savedHighlightJohn 3:16")->inherits("QQuickCanvasItem"));
+        QVERIFY(shown("savedHighlight")); QVERIFY(item("savedHighlightJohn 3:16")->inherits("QQuickRectangle"));
         QVERIFY(shown("savedNoteText")); QVERIFY(!shown("savedExcerpt"));
         QCOMPARE(item("savedNoteTextJohn 3:16")->property("text").toString(),QString("Delete this exact note"));
-        QVERIFY(!shown("savedHighlight",QString::fromUtf8("John 3:16–18"))); QVERIFY(!shown("savedTags"));
+        QVERIFY(!shown("savedHighlight",QString::fromUtf8("John 3:16–18"))); QVERIFY(!shown("savedTagGlyph"));
         QVERIFY(!shown("savedVersion")); QVERIFY(shown("savedHere"));
         if (qEnvironmentVariableIsSet("OMAWORD_SAVED_SCREENSHOT"))
             QVERIFY(window->grabWindow().save(qEnvironmentVariable("OMAWORD_SAVED_SCREENSHOT") + "-marks.png"));
@@ -7219,8 +7219,10 @@ private slots:
         QVERIFY(item("collectionList")->boundingRect().adjusted(-1,-1,1,1).contains(rowBounds));
         const auto background = qvariant_cast<QQuickItem *>(current->property("background"));
         QVERIFY(background);
-        QVERIFY(background->property("color").value<QColor>().alpha() > 0);
-        QCOMPARE(qvariant_cast<QObject *>(background->property("border"))->property("width").toReal(),0.0);
+        // The cursor row has the accent rule, and no tint block.
+        const auto rule = background->findChild<QQuickItem *>("rowRule");
+        QVERIFY(rule && rule->isVisible());
+        QCOMPARE(rule->property("color").value<QColor>(),desktop->property("accent").value<QColor>());
         for (const auto k : {Qt::Key_X,Qt::Key_N,Qt::Key_V,Qt::Key_G,Qt::Key_H,Qt::Key_L,Qt::Key_Left,Qt::Key_Right,
                             Qt::Key_BracketLeft,Qt::Key_BracketRight,Qt::Key_PageDown,Qt::Key_Space}) {
             key(k);
@@ -7462,10 +7464,14 @@ private slots:
         auto entryContent = item("savedEntryContentJohn 3:1");
         QVERIFY(entryContent);
         const auto inner = entryContent->mapRectToItem(entry,entryContent->boundingRect());
-        QVERIFY(qAbs(inner.left() - 12 * scale) < 0.1);
-        QVERIFY(qAbs(inner.top() - 12 * scale) < 0.1);
-        QVERIFY(qAbs(entry->width() - inner.right() - 12 * scale) < 0.1);
-        QVERIFY(qAbs(entry->height() - inner.bottom() - 12 * scale) < 0.1);
+        // The kinds column (the bar and the glyphs) is at the row's left, the passage after it.
+        auto kinds = item("savedKindsJohn 3:1"); QVERIFY(kinds);
+        const auto glyphs = kinds->mapRectToItem(entry,kinds->boundingRect());
+        QVERIFY(qAbs(glyphs.left() - 4 * scale) < 0.6);
+        QVERIFY(qAbs(inner.left() - glyphs.right() - 8 * scale) < 0.6);
+        QVERIFY(qAbs(inner.top() - 6 * scale) < 0.1);
+        QVERIFY(qAbs(entry->width() - inner.right() - 10 * scale) < 0.6);
+        QVERIFY(qAbs(entry->height() - inner.bottom() - 6 * scale) < 0.1);
         auto bar = item("savedScrollbar");
         QVERIFY(bar);
         // Rows reserve the scrollbar's width while it shows.

@@ -1487,10 +1487,12 @@ private slots:
             shot("highlight-" + theme.first + "-panel");
             if (!qEnvironmentVariableIsSet("OMAWORD_HIGHLIGHT_BEFORE")) {
                 auto mark = item("savedHighlightJohn 3:16"); QVERIFY(mark && mark->isVisible());
-                // Behind the row's reference, not a bar at the row's edge.
+                // In the column of kinds, left of the row's place: a short bar in the highlighter's ink.
                 auto label = item("savedReferenceJohn 3:16"); QVERIFY(label);
                 const auto m = mark->mapRectToScene(QRectF(0, 0, mark->width(), mark->height())), l = label->mapRectToScene(QRectF(0, 0, label->width(), label->height()));
-                QVERIFY(m.intersects(l)); QVERIFY(m.width() > 20);
+                QVERIFY(m.right() <= l.left()); QVERIFY(m.width() > m.height());
+                QCOMPARE(label->property("text").toString(), QString("3:16"));
+                QVERIFY(item("savedGroup:John") && item("savedGroup:John")->isVisible());
             }
             closeMargin();
         }

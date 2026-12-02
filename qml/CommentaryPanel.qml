@@ -194,6 +194,16 @@ ColumnLayout {
         }
         controller.selectVerse(section.first, false)
     }
+    // An entry as shown: paragraphs apart; the older commentaries' "words
+    // explained--their explanation" as the words in semi-bold, then a dash.
+    function entryHtml(text) {
+        return String(text).split(/\n+/).map(function(paragraph) {
+            const escaped = KeyNotation.escapeHtml(paragraph)
+            const lemma = /^([^\u2014]{1,80}?)--(?!-)/.exec(escaped)
+            const body = lemma ? "<b>" + lemma[1] + "</b> \u2014 " + escaped.slice(lemma[0].length) : escaped
+            return body.replace(/--(?!-)/g, " \u2014 ")
+        }).join("<br><br>")
+    }
     function sectionText(index) {
         const section = sections[index]
         return section ? section.title + " · " + current.name + "\n\n" + section.text : ""
@@ -217,8 +227,6 @@ ColumnLayout {
             controller.moreHint]
     }
     signal menuRequested(int index, real sceneX, real sceneY)
-    // The header's dropdown of the commentaries installed, under its left edge.
-    signal choicesRequested(real sceneX, real sceneY)
     // gg, and the menu key on the current entry (its other keys are Keys.onPressed's).
     Shortcut { sequence: "G, G"; enabled: panel.listKeys; onActivated: panel.moveSection(-panel.sections.length) }
     Shortcut {
@@ -233,69 +241,10 @@ ColumnLayout {
         theme: panel.theme
         Layout.fillWidth: true
         title: "Commentary"
-        // The commentary read, then the chapter: its name alone where it is
-        // the only one, a dropdown of them where there are others.
-        subtitle: !panel.current ? panel.backend.passage
-            : (panel.installed.length > 1 ? "" : panel.current.shortName + " ") + "· " + panel.backend.passage
-        leadShown: panel.installed.length > 1
-        lead: AbstractButton {
-            id: choice
-            objectName: "commentaryChoice"
-            text: panel.current ? panel.current.shortName : ""
-            padding: 0
-            hoverEnabled: true
-            // (h and l turn through them by key: this takes no keyboard.)
-            focusPolicy: Qt.NoFocus
-            implicitWidth: choiceRow.implicitWidth
-            implicitHeight: choiceRow.implicitHeight
-            readonly property color ink: hovered || down ? panel.theme.accent : panel.theme.muted
-            contentItem: Row {
-                id: choiceRow
-                spacing: 5 * panel.controller.scale
-                Text {
-                    objectName: "commentaryChoiceName"
-                    text: choice.text
-                    textFormat: Text.PlainText
-                    color: choice.ink
-                    font.family: panel.theme.fontFamily
-                    font.pixelSize: 13 * panel.controller.scale
-                }
-                // A chevron down: it opens a list.
-                Canvas {
-                    width: 9 * panel.controller.scale
-                    height: width
-                    anchors.verticalCenter: parent.verticalCenter
-                    property color ink: choice.ink
-                    onInkChanged: requestPaint()
-                    onPaint: {
-                        const ctx = getContext("2d")
-                        ctx.reset()
-                        ctx.scale(width / 9, height / 9)
-                        ctx.strokeStyle = ink
-                        ctx.lineWidth = 1.3
-                        ctx.lineCap = "square"
-                        ctx.lineJoin = "miter"
-                        ctx.beginPath()
-                        ctx.moveTo(1.5, 3.25); ctx.lineTo(4.5, 6.25); ctx.lineTo(7.5, 3.25)
-                        ctx.stroke()
-                    }
-                }
-            }
-            HoverHandler { cursorShape: Qt.PointingHandCursor }
-            AppToolTip {
-                theme: panel.theme
-                uiScale: panel.controller.scale
-                visible: choice.hovered
-                text: "Choose a commentary · " + choice.Accessible.description
-            }
-            Accessible.role: Accessible.ButtonMenu
-            Accessible.name: "Commentary: " + text
-            Accessible.description: KeyNotation.format("H") + " " + KeyNotation.format("L")
-            onClicked: {
-                const at = mapToItem(null, 0, height + 4 * panel.uiScale)
-                panel.choicesRequested(at.x, at.y)
-            }
-        }
+        // The commentary read, then the chapter; where there are others, they
+        // are tabs under this line and it names the chapter alone.
+        subtitle: !panel.current || panel.installed.length > 1 ? panel.backend.passage
+            : panel.current.shortName + " · " + panel.backend.passage
         titleName: "commentaryTitle"; subtitleName: "commentarySubtitle"; closeName: "commentaryClose"
         closeTip: "Close Commentary · " + panel.controller.escapeText
         onCloseRequested: panel.controller.closeNotes()
@@ -310,7 +259,23 @@ ColumnLayout {
             onClicked: panel.controller.openStudyLibrary()
         }
     }
-    Rule { theme: panel.theme; Layout.fillWidth: true }
+    // The commentaries installed, a tab each (h and l step through them).
+    PanelTabs {
+        id: choice
+        objectName: "commentaryChoice"
+        visible: panel.installed.length > 1
+        Layout.fillWidth: true
+        theme: panel.theme
+        uiScale: panel.controller.controlScale
+        labels: panel.installed.map(function(entry) { return entry.shortName })
+        names: panel.installed.map(function(entry) { return "commentaryTab:" + entry.id })
+        tips: panel.installed.map(function(entry) { return entry.name + " · " + KeyNotation.format("H") + " " + KeyNotation.format("L") })
+        currentIndex: panel.currentIndex
+        // (h and l turn through them by key: a click never takes the keyboard from the panel.)
+        focusable: false
+        onActivated: function(index) { panel.choose(panel.installed[index].id) }
+    }
+    Rule { theme: panel.theme; Layout.fillWidth: true; visible: !choice.visible }
     Item {
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -342,12 +307,14 @@ ColumnLayout {
                 objectName: "commentarySection:" + index
                 width: list.width - 10 * panel.uiScale
                 height: sectionBody.height + 2 * pad
-                Rectangle {
-                    objectName: "commentarySectionTint:" + section.index
+                // An accent rule beside it (an entry may fill the panel: no tint block).
+                RowGround {
+                    objectName: "commentarySectionGround:" + section.index
                     anchors.fill: parent
-                    visible: section.chosen
-                    color: Qt.rgba(panel.theme.accent.r, panel.theme.accent.g, panel.theme.accent.b, 0.11)
-                    radius: Math.min(panel.theme.cornerRadius, width / 2, height / 2)
+                    theme: panel.theme
+                    uiScale: panel.uiScale
+                    current: section.chosen
+                    hovered: sectionMouse.containsMouse
                 }
                 // A click makes it the current one (the panel's own press takes the
                 // keyboard); a right click opens its menu too.
@@ -403,11 +370,13 @@ ColumnLayout {
                     Text {
                         objectName: "commentarySectionText:" + section.index
                         width: parent.width
-                        // Its paragraphs stand apart (the sources break lines between them).
-                        text: section.modelData.text.replace(/\n+/g, "\n\n")
-                        textFormat: Text.PlainText
+                        // Its paragraphs stand apart (the sources break lines between them),
+                        // the words a paragraph explains in semi-bold before a dash.
+                        text: panel.entryHtml(section.modelData.text)
+                        textFormat: Text.StyledText
                         wrapMode: Text.Wrap
-                        color: panel.theme.foreground
+                        // The entries beside the current one step back.
+                        color: section.chosen || !panel.controller.marginKeys ? panel.theme.foreground : panel.theme.muted
                         font.family: panel.theme.fontFamily
                         font.pixelSize: 14 * panel.uiScale
                         lineHeight: 1.35

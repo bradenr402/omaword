@@ -5789,15 +5789,6 @@ ApplicationWindow {
         if (shown) commentaryUi.focusList()
         Qt.callLater(app.keepSelectionInView)
     }
-    // The commentaries installed, in a dropdown under the one read (the
-    // header's name of it), which is marked and where the menu begins.
-    function openCommentaryChoices(sceneX, sceneY) {
-        const reading = commentaryUi.current ? commentaryUi.current.id : ""
-        contextMenu.show("commentaries", commentaryUi.installed.map(function(entry) {
-            return { id: entry.id, text: (entry.id === reading ? "\u2713  " : "    ") + entry.shortName, run: function() { commentaryUi.choose(entry.id) } }
-        }), sceneX, sceneY)
-        contextMenu.currentIndex = Math.max(0, commentaryUi.currentIndex)
-    }
     // An entry's menu (its right click, its ⋯, the menu key): Select its verse · Copy · Add to Desk.
     function openCommentaryMenu(index, sceneX, sceneY) {
         const section = commentaryUi.sections[index]
@@ -6587,9 +6578,31 @@ ApplicationWindow {
             { id: "restore", text: "Restore a backup…", enabled: ready, run: run("restore") }
         ], p.x, p.y)
     }
+    // The rows shown, each under its book (`group`: the list's section).
     function filteredMarks() {
         const query = savedQuery.trim()
-        return marksRows.filter(function(entry) { return app.savedMatches(entry, query) })
+        return marksRows.filter(function(entry) { return app.savedMatches(entry, query) }).map(function(entry) {
+            return Object.assign({}, entry, { group: app.markGroup(entry) })
+        })
+    }
+    // A mark's book as its version names it: the start of its reference, before the chapter.
+    function markGroup(entry) {
+        const match = /^(.*?)\s+\d+(?::|$|[^\d])/.exec(String(entry.reference || ""))
+        return match ? match[1] : bookName(entry.book) || String(entry.reference || "")
+    }
+    // Its place within the book ("3:16–18"); the whole reference for a one-chapter book.
+    function markPlace(entry) {
+        const group = entry.group || "", reference = String(entry.reference || "")
+        return group.length && reference.startsWith(group + " ") ? reference.slice(group.length + 1) : reference
+    }
+    // When a mark was last written: the time today, the day this year, else the day and year.
+    function markDate(entry) {
+        const stamp = entry.updated || entry.created || ""
+        const date = stamp ? new Date(stamp.indexOf("T") < 0 ? stamp.replace(" ", "T") : stamp) : null
+        if (!date || isNaN(date.getTime())) return ""
+        const now = new Date()
+        if (date.toDateString() === now.toDateString()) return Qt.formatTime(date, "h:mm AP")
+        return Qt.formatDate(date, date.getFullYear() === now.getFullYear() ? "MMM d" : "MMM d, yyyy")
     }
     // A row's tag, clicked: show only that tag's marks.
     function filterMarksByTag(name) {
@@ -8255,6 +8268,7 @@ ApplicationWindow {
     component ModeHeader: Shared.ModeHeader { controller: app; theme: desktop }
     component SidePanel: Shared.SidePanel { controller: app; theme: desktop }
     component ModalCard: Shared.ModalCard { controller: app; theme: desktop }
+    component RowGround: Shared.RowGround { theme: desktop; uiScale: app.scale; keys: app.marginKeys }
     // One setting on one line: what it is, its value between the two steps
     // (‹ › through choices, − + through numbers), and its key. ← → (h l) and
     // a click on a step change it; enter and space step on.
@@ -9918,9 +9932,28 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true
-                        spacing: 6 * app.scale
+                        spacing: 2 * app.scale
                         model: app.filteredMarks()
                         onModelChanged: currentIndex = count > 0 ? Math.max(0, Math.min(currentIndex, count - 1)) : -1
+                        // Under their books, in the reader's order.
+                        section.property: "group"
+                        section.delegate: Item {
+                            id: markSection
+                            required property string section
+                            objectName: "savedGroup:" + section
+                            width: collectionList.width - app.scrollGutter(collectionList)
+                            height: Math.round(30 * app.scale)
+                            Label {
+                                x: 12 * app.scale
+                                anchors.bottom: parent.bottom; anchors.bottomMargin: 5 * app.scale
+                                text: markSection.section + " \u00b7 " + Array.from(collectionList.model).filter(function(row) { return row.group === markSection.section }).length
+                                textFormat: Text.PlainText
+                                color: desktop.muted
+                                font.pixelSize: 10 * app.scale
+                                font.capitalization: Font.AllUppercase
+                                font.letterSpacing: 1.4 * app.scale
+                            }
+                        }
                         ScrollBar.vertical: OverlayScrollbar { id: savedScrollbar; objectName: "savedScrollbar" }
                         // The row sits in a plain item: the list's current item takes the
                         // list's focus, and rows themselves never do (like Desk and History).
@@ -9941,7 +9974,8 @@ ApplicationWindow {
                                 // never stops on a row); the current row is the list's.
                                 focusPolicy: Qt.NoFocus
                                 width: collectionList.width - app.scrollGutter(collectionList)
-                                padding: 12 * app.scale
+                                padding: 6 * app.scale
+                                leftPadding: 4 * app.scale; rightPadding: 10 * app.scale
                                 height: savedContent.implicitHeight + topPadding + bottomPadding
                                 clip: true
                                 highlighted: collectionList.currentIndex === index
@@ -9954,45 +9988,71 @@ ApplicationWindow {
                                 property alias editor: markEditor
                                 // The reader's range (equal or overlapping) is "here".
                                 readonly property bool here: { app.savedHereKey; return app.savedHere(modelData) }
-                                contentItem: ColumnLayout {
+                                contentItem: RowLayout {
+                                    spacing: 8 * app.scale
+                                    // What kind of mark: a highlighter's bar, a pencil, a hash.
+                                    Row {
+                                        objectName: "savedKinds" + savedEntry.modelData.reference
+                                        Layout.alignment: Qt.AlignTop
+                                        Layout.topMargin: 3 * app.scale
+                                        Layout.preferredWidth: Math.round(40 * app.scale)
+                                        layoutDirection: Qt.RightToLeft
+                                        spacing: 3 * app.scale
+                                        AnnotationGlyph {
+                                            objectName: "savedTagGlyph" + savedEntry.modelData.reference
+                                            visible: Array.from(savedEntry.modelData.tags || []).length > 0
+                                            kind: "tag"; ink: desktop.accent
+                                            width: Math.round(12 * app.scale); height: width
+                                        }
+                                        AnnotationGlyph {
+                                            objectName: "savedNoteGlyph" + savedEntry.modelData.reference
+                                            visible: (savedEntry.modelData.note || "").length > 0
+                                            kind: "note"; ink: desktop.accent
+                                            width: Math.round(12 * app.scale); height: width
+                                        }
+                                        Rectangle {
+                                            objectName: "savedHighlight" + savedEntry.modelData.reference
+                                            visible: !!savedEntry.modelData.highlight
+                                            y: Math.round(5 * app.scale)
+                                            width: Math.round(14 * app.scale); height: Math.round(5 * app.scale)
+                                            color: Qt.rgba(app.highlightInk.r, app.highlightInk.g, app.highlightInk.b, Math.min(1, 2 * app.highlightAlpha))
+                                        }
+                                    }
+                                ColumnLayout {
                                     id: savedContent
                                     objectName: "savedEntryContent" + savedEntry.modelData.reference
-                                    spacing: 7 * app.scale
+                                    Layout.fillWidth: true
+                                    spacing: 4 * app.scale
                                     RowLayout {
                                         Layout.fillWidth: true
                                         spacing: 8 * app.scale
                                         Label {
                                             id: savedReference
                                             objectName: "savedReference" + savedEntry.modelData.reference
-                                            text: savedEntry.modelData.reference; textFormat: Text.PlainText; color: desktop.foreground
-                                            font.pixelSize: 16 * app.scale; font.weight: Font.Medium; Layout.fillWidth: true; wrapMode: Text.Wrap
-                                            FontMetrics { id: savedReferenceMetrics; font: savedReference.font }
-                                            // A highlighted mark: the reader's highlighter stroke (same ink and seed) under the reference.
-                                            Canvas {
-                                                id: savedHighlight
-                                                objectName: "savedHighlight" + savedEntry.modelData.reference
-                                                z: -1
-                                                visible: !!savedEntry.modelData.highlight
-                                                x: -4 * app.scale
-                                                width: Math.min(savedReference.width, savedReference.contentWidth) + 8 * app.scale
-                                                height: savedReference.height
-                                                property color ink: app.highlightInk
-                                                readonly property var paintKey: [visible, app.scale, width, height, app.highlightAlpha,
-                                                    savedEntry.modelData.reference, savedEntry.modelData.versionId, bible.versionId]
-                                                onPaintKeyChanged: requestPaint()
-                                                onInkChanged: requestPaint()
-                                                Connections { target: app; function onHighlightsRepaint() { savedHighlight.requestPaint() } }
-                                                onPaint: {
-                                                    const ctx = getContext("2d")
-                                                    ctx.reset()
-                                                    if (!visible) return
-                                                    const s = HandDrawn.seed("highlight", savedEntry.modelData.versionId || bible.versionId, savedEntry.modelData.reference)
-                                                    const band = app.highlightBandFor(savedReferenceMetrics)
-                                                    const lineHeight = savedReferenceMetrics.height
-                                                    const lines = Math.max(1, savedReference.lineCount)
-                                                    for (let i = 0; i < lines; ++i)
-                                                        HandDrawn.highlighterStroke(ctx, Qt.rect(0, i * lineHeight + band.top, width, band.height),
-                                                            ink, app.highlightAlpha, HandDrawn.seed(s, "row", i), app.scale)
+                                            // Its place in the book its group names.
+                                            text: app.markPlace(savedEntry.modelData); textFormat: Text.PlainText; color: desktop.foreground
+                                            font.pixelSize: 14 * app.scale; font.weight: Font.Medium
+                                            Accessible.name: savedEntry.modelData.reference
+                                        }
+                                        // Tags: click one to show only its marks.
+                                        Flow {
+                                            objectName: "savedTags" + savedEntry.modelData.reference
+                                            Layout.fillWidth: true
+                                            spacing: 8 * app.scale
+                                            Repeater {
+                                                model: Array.from(savedEntry.modelData.tags || [])
+                                                delegate: Label {
+                                                    required property var modelData
+                                                    objectName: "savedTag:" + modelData.name
+                                                    text: "#" + modelData.name
+                                                    textFormat: Text.PlainText
+                                                    color: desktop.accent
+                                                    font.pixelSize: 12 * app.scale
+                                                    MouseArea {
+                                                        anchors.fill: parent
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: app.filterMarksByTag(parent.modelData.name)
+                                                    }
                                                 }
                                             }
                                         }
@@ -10014,38 +10074,25 @@ ApplicationWindow {
                                             font.pixelSize: 11 * app.scale
                                             Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                                         }
+                                        Label {
+                                            objectName: "savedDate" + savedEntry.modelData.reference
+                                            text: app.markDate(savedEntry.modelData)
+                                            visible: text.length > 0 && !rowMore.shown
+                                            textFormat: Text.PlainText
+                                            color: app.tint(desktop.muted, 0.75)
+                                            font.pixelSize: 11 * app.scale
+                                            Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                        }
                                         RowMore {
+                                            id: rowMore
                                             objectName: "savedMore" + savedEntry.modelData.reference
                                             shown: (savedEntry.hovered || savedEntry.highlighted) && !savedEntry.editing
                                             Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                                             onMenuRequested: function(sceneX, sceneY) { app.openSavedMenu(savedEntry.index, sceneX, sceneY) }
                                         }
                                     }
-                                    // Tags: click one to show only its marks.
-                                    Flow {
-                                        objectName: "savedTags" + savedEntry.modelData.reference
-                                        Layout.fillWidth: true
-                                        visible: Array.from(savedEntry.modelData.tags || []).length > 0
-                                        spacing: 8 * app.scale
-                                        Repeater {
-                                            model: Array.from(savedEntry.modelData.tags || [])
-                                            delegate: Label {
-                                                required property var modelData
-                                                objectName: "savedTag:" + modelData.name
-                                                text: "#" + modelData.name
-                                                textFormat: Text.PlainText
-                                                color: desktop.accent
-                                                font.pixelSize: 12 * app.scale
-                                                MouseArea {
-                                                    anchors.fill: parent
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: app.filterMarksByTag(parent.modelData.name)
-                                                }
-                                            }
-                                        }
-                                    }
-                                    Label { objectName: "savedNoteText" + savedEntry.modelData.reference; text: savedEntry.editing ? "" : savedEntry.modelData.note.replace(/\s+/g, " "); textFormat: Text.PlainText; visible: text.length > 0; color: desktop.muted; font.pixelSize: 12 * app.scale; maximumLineCount: 3; elide: Text.ElideRight; wrapMode: Text.Wrap; Layout.fillWidth: true }
-                                    Label { objectName: "savedExcerpt" + savedEntry.modelData.reference; text: savedEntry.editing || savedEntry.modelData.note.length ? "" : app.leftToRightText(savedEntry.modelData.excerpt || ""); textFormat: Text.PlainText; visible: text.length > 0; color: desktop.muted; font.pixelSize: 13 * app.scale; maximumLineCount: 1; elide: Text.ElideRight; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                                    Label { objectName: "savedNoteText" + savedEntry.modelData.reference; text: savedEntry.editing ? "" : savedEntry.modelData.note.replace(/\s+/g, " "); textFormat: Text.PlainText; visible: text.length > 0; color: savedEntry.highlighted ? desktop.foreground : desktop.muted; font.italic: true; font.pixelSize: 12 * app.scale; maximumLineCount: savedEntry.highlighted ? 3 : 1; elide: Text.ElideRight; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                                    Label { objectName: "savedExcerpt" + savedEntry.modelData.reference; text: savedEntry.editing || savedEntry.modelData.note.length ? "" : app.leftToRightText(savedEntry.modelData.excerpt || ""); textFormat: Text.PlainText; visible: text.length > 0; color: savedEntry.highlighted ? desktop.foreground : desktop.muted; font.pixelSize: 12 * app.scale; maximumLineCount: 1; elide: Text.ElideRight; wrapMode: Text.Wrap; Layout.fillWidth: true }
                                     // The note, written in place (w); saves as you type, esc is done.
                                     TextArea {
                                         id: markEditor
@@ -10098,13 +10145,8 @@ ApplicationWindow {
                                         Layout.fillWidth: true
                                     }
                                 }
-                                background: Rectangle {
-                                    color: savedEntry.highlighted ? (app.marginKeys ? app.tint(desktop.accent, 0.11) : app.inactiveRowColor)
-                                        : savedEntry.hovered ? desktop.surface : "transparent"
-                                    radius: Math.min(desktop.cornerRadius, width / 2, height / 2)
-                                    // The current row is shown by its tinted fill alone, never an accent border.
-                                    border.width: 0
                                 }
+                                background: RowGround { current: savedEntry.highlighted; hovered: savedEntry.hovered }
                             }
                         }
                         EmptyState {
@@ -10148,7 +10190,6 @@ ApplicationWindow {
                     controller: app; theme: desktop; backend: app.tagBackend; library: app.study
                     onMenuRequested: function(index, sceneX, sceneY) { app.openCommentaryMenu(index, sceneX, sceneY) }
                     onBoundary: sounds.play("boundary")
-                    onChoicesRequested: function(sceneX, sceneY) { app.openCommentaryChoices(sceneX, sceneY) }
                 }
             }
             // See also in the Margin: TagsPanel lays its list out here (relatedHost).
@@ -11939,7 +11980,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.leftMargin: 10 * app.scale; Layout.rightMargin: 10 * app.scale
                         // (Two lines' room, so the dialog keeps its height from row to row.)
-                        Layout.preferredHeight: 2.6 * font.pixelSize
+                        Layout.preferredHeight: 3.2 * font.pixelSize
                         text: { for (let i = 0; i < textSettings.count; ++i) { const row = textSettings.itemAt(i); if (row && row.activeFocus) return row.help } return "" }
                         color: desktop.muted; font.pixelSize: 11 * app.scale
                         wrapMode: Text.Wrap

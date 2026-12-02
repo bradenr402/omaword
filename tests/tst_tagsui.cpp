@@ -590,16 +590,17 @@ private slots:
         QCOMPARE(refs().size(), 2);
         // ctrl w (switchPane) gives the keyboard to the reader instead, See also
         // staying: its keys wait, its hints say how to come back, and its
-        // current row is grey, an inactive selection.
+        // current row's rule is grey, an inactive selection.
         auto row = item("studyRow:0"); QVERIFY(row);
-        const auto rowColor = [&] { return qvariant_cast<QQuickItem *>(row->property("background"))->property("color").value<QColor>(); };
+        const auto rowColor = [&] { return qvariant_cast<QQuickItem *>(row->property("background"))->findChild<QQuickItem *>("rowRule")->property("color").value<QColor>(); };
         const QColor accent = rowColor();
+        QCOMPARE(accent, QColor("#88bbff"));
         QVERIFY(QMetaObject::invokeMethod(root.get(), "switchPane")); QTRY_VERIFY(item("reader")->hasActiveFocus());
         QVERIFY(seeAlsoOpen());
         key(Qt::Key_Slash); QVERIFY(!item("studySearch")->hasActiveFocus());
         QCOMPARE(item("studyHints")->property("plainText").toString(), QString("ctrl w keys here"));
         QTRY_VERIFY(rowColor() != accent);
-        QCOMPARE(rowColor(), root->property("inactiveRowColor").value<QColor>());
+        QCOMPARE(rowColor(), QColor("#aaaaaa"));
         QVERIFY(QMetaObject::invokeMethod(item("studyHints"), "activatePart", Q_ARG(QVariant, 0)));
         QTRY_VERIFY(item("studyList")->hasActiveFocus()); QVERIFY(root->property("marginKeys").toBool());
         // A tagged passage's row menu: the shared row menu, then Edit tags…, Move here. No delete.

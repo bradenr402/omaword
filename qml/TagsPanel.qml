@@ -41,6 +41,13 @@ Item {
     // cross-references (the bundled OpenBible.info community ones last).
     // The filter (/) narrows every section, and #name keeps a tag's passages.
     property var crossRows: []
+    // A cross-reference's strength, 1 to 4, by its votes among those shown
+    // (0: the version's own, which no one voted on, and tagged passages).
+    readonly property int mostVotes: Array.from(crossRows).reduce(function(most, row) { return Math.max(most, row.votes || 0) }, 0)
+    function strength(row) {
+        const votes = row && row.votes || 0
+        return votes > 0 && mostVotes > 0 ? Math.max(1, Math.ceil(4 * votes / mostVotes)) : 0
+    }
     property var tagRows: []
     // The passage's tags: its exact range's, then those of ranges over it.
     property var rootTags: []
@@ -811,13 +818,8 @@ Item {
                             acceptedButtons: Qt.RightButton
                             onTapped: function(eventPoint) { panel.openStudyMenu(studyBlock.index, eventPoint.scenePosition.x, eventPoint.scenePosition.y) }
                         }
-                        background: Rectangle {
-                            color: studyDelegate.chosen ? (studyDelegate.away ? panel.app.inactiveRowColor
-                                    : Qt.rgba(panel.desktop.accent.r, panel.desktop.accent.g, panel.desktop.accent.b, 0.11))
-                                : studyDelegate.hovered ? panel.desktop.surface : "transparent"
-                            border.width: 0
-                            radius: Math.min(panel.desktop.cornerRadius, width / 2, height / 2)
-                        }
+                        // The cursor row: an accent rule, and its passage in full.
+                        background: RowGround { theme: panel.desktop; uiScale: panel.uiScale; current: studyDelegate.chosen; hovered: studyDelegate.hovered; keys: !studyDelegate.away }
                         contentItem: Column {
                             spacing: 4 * panel.uiScale
                             Item {
@@ -826,9 +828,32 @@ Item {
                                 TagText {
                                     id: studyRowTitle
                                     objectName: "studyRowTitle:" + studyBlock.index
-                                    width: parent.width - studyRowMore.width - 8 * panel.uiScale
+                                    width: parent.width - studyRowMore.width - studyStrength.width - 16 * panel.uiScale
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: (studyBlock.modelData.reference || "") + (studyBlock.otherVersion ? " · from " + studyBlock.modelData.versionAbbreviation : "")
+                                }
+                                // How strongly its readers tie it to the passage (OpenBible.info's
+                                // votes, in four steps of the most voted here): why the order is as it is.
+                                Row {
+                                    id: studyStrength
+                                    objectName: "studyStrength:" + studyBlock.index
+                                    readonly property int steps: panel.strength(studyBlock.modelData)
+                                    visible: steps > 0
+                                    width: visible ? implicitWidth : 0
+                                    anchors.right: studyRowMore.left
+                                    anchors.rightMargin: 8 * panel.uiScale
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: Math.round(2 * panel.uiScale)
+                                    Repeater {
+                                        model: 4
+                                        delegate: Rectangle {
+                                            required property int index
+                                            width: Math.round(3 * panel.uiScale); height: Math.round(9 * panel.uiScale)
+                                            color: index < studyStrength.steps ? panel.desktop.accent : panel.desktop.border
+                                        }
+                                    }
+                                    Accessible.role: Accessible.StaticText
+                                    Accessible.name: "Strength " + steps + " of 4"
                                 }
                                 RowMore {
                                     id: studyRowMore
@@ -860,9 +885,10 @@ Item {
                                 text: studyBlock.modelData.excerpt || ""
                                 visible: text.length > 0
                                 lineHeight: panel.bible.lineHeight > 0 ? panel.bible.lineHeight / 1.5 * 1.25 : 1.25
-                                maximumLineCount: 3
+                                // One line a row; the cursor row's passage in full, in the full ink.
+                                maximumLineCount: studyDelegate.chosen ? 12 : 1
                                 elide: Text.ElideRight
-                                color: panel.desktop.muted
+                                color: studyDelegate.chosen ? panel.desktop.foreground : panel.desktop.muted
                             }
                         }
                     }
