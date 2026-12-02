@@ -8788,8 +8788,6 @@ ApplicationWindow {
                             opacity: app.focusDimmedOpacity
                             width: parent.width
                             book: bible.book; chapterNumber: bible.chapter; title: bible.passage
-                            // Named, with versions beside it.
-                            version: app.columnsActive ? bible.versionAbbreviation : ""
                             // A link: a click opens the Passage palette at this book's chapter list.
                             link: bible.ready
                             tip: bible.focusMode ? "" : "Choose another chapter · " + app.menuKey("chapterList")
@@ -11619,8 +11617,8 @@ ApplicationWindow {
                     height: (concordance ? 30 : app.paletteShortRows ? 36 : 44) * app.scale + groupHeight
                     topInset: groupHeight
                     topPadding: groupHeight + verticalPadding
-                    // A concordance line is as high as its "⋯", which the style's padding would push below the row's middle.
-                    Binding { target: paletteEntry; property: "verticalPadding"; value: Math.round(4 * app.scale); when: paletteEntry.concordance }
+                    // A short row is little higher than its "⋯", which the style's padding would push below the row's middle.
+                    Binding { target: paletteEntry; property: "verticalPadding"; value: Math.round((paletteEntry.concordance ? 4 : 7) * app.scale); when: paletteEntry.concordance || app.paletteShortRows }
                     highlighted: ListView.isCurrentItem
                     Label {
                         objectName: "paletteGroup" + paletteEntry.index

@@ -938,9 +938,8 @@ private slots:
         QCOMPARE(item("readerColumn")->width(), text + prop("verseGutter").toDouble() + 9);
         QVERIFY(column->x() > item("readerColumn")->x() + item("readerColumn")->width() - 10);
         QVERIFY(column->x() + column->width() <= window->width());
-        QTRY_COMPARE(object("chapterTitleVersion")->property("text").toString(), QString("OSF"));
-        QVERIFY(item("chapterTitleVersion")->isVisible());
-        QCOMPARE(object("columnTitle:wideVersion")->property("text").toString(), QString("wide"));
+        // (A version is named once, in the strip over its column: not over its chapter's title too.)
+        QVERIFY(!object("chapterTitleVersion")); QVERIFY(!object("columnTitle:wideVersion"));
         // The outline and margin notes give their room up.
         QVERIFY(!prop("marginsAllowed").toBool());
         // The cursor's verse is tinted there too, and follows it.
@@ -1023,7 +1022,7 @@ private slots:
         // Reading a version that is beside: the two change places.
         read("brief"); QCOMPARE(shown(), QStringList{"study"}); QCOMPARE(bible->savedColumns(), QStringList{"study"});
         QTRY_VERIFY(object("columnReader:study") && !object("columnReader:study")->property("building").toBool());
-        QTRY_COMPARE(object("chapterTitleVersion")->property("text").toString(), QString("brief"));
+        QTRY_COMPARE(item("columnLabel")->property("text").toString(), QStringLiteral("brief \u00b7 reading"));
         // A footnote there is that version's: peeked at where it is, y copies it.
         {
             // (Its markers come a frame after its text.)
@@ -1066,7 +1065,7 @@ private slots:
         // wanted; a version opened beside then opens in a window.
         window->resize(820, 800);
         QTRY_VERIFY(shown().isEmpty()); QCOMPARE(prop("columnIds").toStringList(), QStringList{"study"});
-        QTRY_VERIFY(!item("chapterTitleVersion")->isVisible());
+        QTRY_VERIFY(!item("columnLabelStrip")->isVisible());
         choose("wide"); key(Qt::Key_Return); QTRY_VERIFY(!card->property("visible").toBool());
         QCOMPARE(beside.count(), 1); QCOMPARE(beside.last().first().toString(), QString("wide"));
         window->resize(1500, 800); QTRY_COMPARE(shown(), QStringList{"study"});
@@ -1075,10 +1074,9 @@ private slots:
         QCOMPARE(beside.count(), 2); QCOMPARE(shown(), QStringList{"study"});
         // A column's version name opens its menu: Read here, Open in a window, Close.
         {
-            QTRY_VERIFY(item("columnTitle:studyVersionMouse"));
-            // (At the chapter's top, where the headers are.)
-            reading->setProperty("contentY", 0); QTRY_COMPARE(item("columnView:study")->property("contentY").toDouble(), 0.0);
-            auto name = item("columnTitle:studyVersionMouse"); auto menu = object("contextMenu");
+            // (In the strip that stays at the column's top, wherever the text is.)
+            QTRY_VERIFY(item("columnLabelMouse:study"));
+            auto name = item("columnLabelMouse:study"); auto menu = object("contextMenu");
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, name->mapToScene(QPointF(name->width() / 2, name->height() / 2)).toPoint());
             QTRY_VERIFY(menu->property("visible").toBool());
             QStringList ids;
@@ -1086,6 +1084,12 @@ private slots:
             QCOMPARE(ids, QStringList({"readHere", "columnWindow", "closeColumn"}));
             QVERIFY(QMetaObject::invokeMethod(menu, "triggerId", Q_ARG(QVariant, QString("closeColumn"))));
             QTRY_VERIFY(shown().isEmpty()); QVERIFY(bible->savedColumns().isEmpty());
+            // The strip's cross closes its column, too.
+            bible->saveColumns({"study"}); QVERIFY(QMetaObject::invokeMethod(window, "setColumns", Q_ARG(QVariant, QStringList{"study"})));
+            QTRY_COMPARE(shown(), QStringList{"study"}); QTRY_VERIFY(item("columnClose:study"));
+            auto cross = item("columnClose:study");
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, cross->mapToScene(QPointF(cross->width() / 2, cross->height() / 2)).toPoint());
+            QTRY_VERIFY(shown().isEmpty());
         }
         // What was saved is what a window opens with.
         bible->saveColumns({"study", "wide"});

@@ -109,10 +109,6 @@ Item {
                 chapterNumber: column.primary.chapter
                 entry: column.bookEntry
                 title: column.backend ? column.backend.passageReference(column.primary.book, column.primary.chapter) : ""
-                version: column.abbreviation
-                versionLink: true
-                versionTip: column.primary.focusMode ? "" : "More actions"
-                onVersionActivated: function(sceneX, sceneY) { column.controller.openColumnMenu(column.versionId, sceneX, sceneY) }
             }
             Item {
                 width: view.width
@@ -175,7 +171,8 @@ Item {
         }
     }
     // A hairline divides it from the column before, and its version's name
-    // stays at the top as the text scrolls.
+    // stays at the top as the text scrolls: a click on it is the column's menu
+    // (read it here, open it in a window, close it), and the cross closes it.
     Rectangle { width: 1; height: parent.height; color: column.theme.border; opacity: column.controller.focusDimmedOpacity }
     Rectangle {
         objectName: "columnLabelStrip:" + column.versionId
@@ -185,16 +182,52 @@ Item {
         color: column.theme.background
         opacity: column.controller.focusDimmedOpacity
         Text {
+            id: columnLabel
             objectName: "columnLabel:" + column.versionId
+            color: labelMouse.containsMouse ? column.theme.accent : column.theme.muted
             x: column.textX
             anchors.verticalCenter: parent.verticalCenter
             text: column.abbreviation
             textFormat: Text.PlainText
-            color: column.theme.muted
             font.family: column.theme.fontFamily
             font.pixelSize: 11 * column.controller.scale
             font.capitalization: Font.AllUppercase
             font.letterSpacing: 0.8 * column.controller.scale
+        }
+        MouseArea {
+            id: labelMouse
+            objectName: "columnLabelMouse:" + column.versionId
+            x: column.textX - 6 * column.controller.scale
+            width: columnLabel.width + 12 * column.controller.scale
+            height: parent.height
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onClicked: { const at = mapToItem(null, 0, height); column.controller.openColumnMenu(column.versionId, at.x, at.y) }
+            AppToolTip { theme: column.theme; uiScale: column.controller.scale; visible: labelMouse.containsMouse && !column.primary.focusMode; text: "More actions" }
+        }
+        Text {
+            objectName: "columnClose:" + column.versionId
+            // (At the end of its text's width: clear of the window's edge, where the reader's scrollbar is.)
+            x: column.textX + column.textWidth - width
+            anchors.verticalCenter: parent.verticalCenter
+            text: "\u2715"
+            textFormat: Text.PlainText
+            color: closeMouse.containsMouse ? column.theme.accent : column.theme.muted
+            font.family: column.theme.fontFamily
+            font.pixelSize: 11 * column.controller.scale
+            Accessible.role: Accessible.Button
+            Accessible.name: "Close " + column.abbreviation
+            Accessible.onPressAction: column.controller.closeColumn(column.versionId)
+            MouseArea {
+                id: closeMouse
+                anchors.fill: parent
+                anchors.margins: -6 * column.controller.scale
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: column.controller.closeColumn(column.versionId)
+                AppToolTip { theme: column.theme; uiScale: column.controller.scale; visible: closeMouse.containsMouse; text: "Close " + column.abbreviation }
+            }
         }
     }
     // Where the text of verse `number` begins, in the view's content; NaN

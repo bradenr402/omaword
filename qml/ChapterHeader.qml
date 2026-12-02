@@ -8,8 +8,7 @@ import "TypeScale.js" as TypeScale
 // and the verses start on): the book's name, the version's
 // own description of the book where it has one ("The Gospel According to
 // St. John"), and the chapter. In the whole book, a chapter after the first
-// has only its chapter: the book is named once, where it begins. With
-// versions read beside (columns), each column's names its version above.
+// has only its chapter: the book is named once, where it begins.
 Item {
     id: header
     // The reader window (Main) and the live theme.
@@ -25,12 +24,6 @@ Item {
     property string tip: ""
     signal activated()
 
-    // The version's abbreviation, over the header (columns); a link where a
-    // click is `versionActivated`, with a scene point under it for a menu.
-    property string version: ""
-    property bool versionLink: false
-    property string versionTip: ""
-    signal versionActivated(real sceneX, real sceneY)
     // The book as the version shown names it (the one read's, unless given).
     property var entry: controller.bookEntry(book)
     readonly property string name: entry ? entry.name : title
@@ -47,33 +40,6 @@ Item {
         x: header.controller.verseGutter
         width: header.width - x - 9
         bottomPadding: TypeScale.size(header.bodySize, TypeScale.titleBelow)
-        Label {
-            id: versionLabel
-            objectName: header.objectName + "Version"
-            visible: header.version.length > 0
-            text: header.version
-            textFormat: Text.PlainText
-            color: versionMouse.containsMouse ? header.theme.accent : header.theme.muted
-            readonly property real size: TypeScale.size(header.bodySize, TypeScale.chapterLabel)
-            font.pixelSize: size
-            font.weight: Font.DemiBold
-            font.letterSpacing: 0.16 * size
-            bottomPadding: TypeScale.size(header.bodySize, TypeScale.descriptionAbove)
-            width: block.width
-            horizontalAlignment: Text.AlignLeft
-            elide: Text.ElideRight
-            MouseArea {
-                id: versionMouse
-                objectName: header.objectName + "VersionMouse"
-                visible: header.versionLink
-                width: Math.min(parent.width, parent.contentWidth + 16 * header.controller.scale)
-                height: parent.height
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                onClicked: { const at = mapToItem(null, 0, height); header.versionActivated(at.x, at.y) }
-            }
-        }
         Label {
             id: nameLabel
             objectName: header.objectName + "Name"
@@ -126,7 +92,7 @@ Item {
         readonly property real span: Math.min(block.width, Math.max(nameLabel.visible ? nameLabel.contentWidth : 0,
             descriptionLabel.visible ? descriptionLabel.contentWidth : 0, chapterLabel.visible ? chapterLabel.contentWidth : 0))
         x: block.x
-        y: versionLabel.visible ? versionLabel.height : 0
+        y: 0
         width: span
         height: block.height - block.bottomPadding - y
         hoverEnabled: true
@@ -138,11 +104,5 @@ Item {
         uiScale: header.controller.scale
         visible: mouse.containsMouse && header.tip.length > 0
         text: header.tip
-    }
-    AppToolTip {
-        theme: header.theme
-        uiScale: header.controller.scale
-        visible: versionMouse.containsMouse && header.versionTip.length > 0
-        text: header.versionTip
     }
 }
