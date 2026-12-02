@@ -20,6 +20,8 @@ Item {
     property alias parts: hints.parts
     // Tests address the parts by name: "<names>Title", "<names>Hints".
     property string names: ""
+    // The chip and the passage: what the line keeps before its keys.
+    readonly property real leadWidth: chipBox.implicitWidth + (referenceLabel.visible ? content.spacing + referenceLabel.implicitWidth : 0)
     implicitHeight: content.implicitHeight
     height: parent ? parent.height : implicitHeight
     RowLayout {
@@ -27,6 +29,7 @@ Item {
         anchors.fill: parent
         spacing: 14 * root.controller.scale
         Rectangle {
+            id: chipBox
             Layout.alignment: Qt.AlignVCenter
             implicitWidth: chip.implicitWidth + 16 * root.controller.scale
             implicitHeight: chip.implicitHeight + 6 * root.controller.scale
@@ -60,6 +63,7 @@ Item {
             }
         }
         Label {
+            id: referenceLabel
             objectName: root.names + "Reference"
             visible: root.reference.length > 0
             Layout.alignment: Qt.AlignVCenter

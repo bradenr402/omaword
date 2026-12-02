@@ -982,14 +982,8 @@ private slots:
         key(Qt::Key_PageDown); QTRY_VERIFY(object("catalogResults")->property("contentY").toDouble() > 0);
         QVERIFY(item("catalogSearch")->hasActiveFocus());
         key(Qt::Key_PageUp); QTRY_VERIFY(qAbs(object("catalogResults")->property("contentY").toDouble() - object("catalogResults")->property("originY").toDouble()) < 1);
-        // A card (name, description, facts, buttons) can be taller than this short
-        // window's viewport: scroll its Details button into view, then click it.
-        auto guideFlick = item("catalogResults");
-        auto details = item("catalogDetails:v0");
-        const qreal buttonY = details->mapToItem(guideFlick->property("contentItem").value<QQuickItem *>(), QPointF()).y();
-        guideFlick->setProperty("contentY", qMax(0.0, buttonY + details->height() - guideFlick->height()));
-        QTRY_VERIFY(guideFlick->mapRectFromItem(details, details->boundingRect()).bottom() <= guideFlick->height());
-        click(details); QTRY_VERIFY(opened("catalogDetails")); QTRY_VERIFY(item("detailsScroll")->hasActiveFocus());
+        // shift enter: the details of the cursor's version.
+        key(Qt::Key_Return, Qt::ShiftModifier); QTRY_VERIFY(opened("catalogDetails")); QTRY_VERIFY(item("detailsScroll")->hasActiveFocus());
         QTRY_VERIFY(travel("detailsScroll") > 20);
         key(Qt::Key_End); QTRY_VERIFY(contentY("detailsScroll") > 0);
         key(Qt::Key_Escape); QTRY_VERIFY(!shown("catalogDetails"));
@@ -3145,8 +3139,8 @@ private slots:
         catalog->entries = {QVariantMap{{"id", "engkjv"}, {"language", "eng"}, {"name", "King James Version"}, {"abbreviation", "KJV"}, {"description", "A fixture edition."}},
                             QVariantMap{{"id", "engweb"}, {"language", "eng"}, {"name", "World English Bible"}, {"abbreviation", "WEB"}, {"description", "A fixture edition."}}};
         emit catalog->changed();
-        item("importCancel")->forceActiveFocus(); key(Qt::Key_Down);
-        QCOMPARE(object("importGuide")->property("catalogIndex").toInt(), 1); QVERIFY(item("importCancel")->hasActiveFocus());
+        item("importChoose")->forceActiveFocus(); key(Qt::Key_Down);
+        QCOMPARE(object("importGuide")->property("catalogIndex").toInt(), 1); QVERIFY(item("importChoose")->hasActiveFocus());
         key(Qt::Key_I, Qt::ControlModifier); QTRY_VERIFY(object("importDialog")->property("visible").toBool());
         QVERIFY(QMetaObject::invokeMethod(object("importDialog"), "close"));
         QTRY_VERIFY(!object("importDialog")->property("visible").toBool());

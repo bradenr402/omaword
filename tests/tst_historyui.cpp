@@ -303,6 +303,26 @@ private slots:
         QVERIFY(bible->setHistoryEnabled(false)); window->setProperty("historyDwellMs", 200);
         jumpTo("John 1:50"); QTest::qWait(500); QVERIFY(bible->history().isEmpty());
     }
+    // ← with nothing typed steps back from History to the books, as it does from a book's chapters.
+    void leftArrowLeavesPaletteHistory() {
+        navigate("John 1:1");
+        openHistory();
+        type("jo"); key(Qt::Key_Left); QVERIFY(prop("paletteHistory").toBool()); // (Typed text keeps the arrow.)
+        key(Qt::Key_A, Qt::ControlModifier); key(Qt::Key_Backspace);
+        key(Qt::Key_Left); QVERIFY(!prop("paletteHistory").toBool());
+        QVERIFY(object("passagePalette")->property("opened").toBool());
+        key(Qt::Key_Escape); QTRY_VERIFY(!object("passagePalette")->property("visible").toBool());
+    }
+    // A search that found something is a recent search once the palette closes, no result opened.
+    void searchFoundIsRecentWhenThePaletteCloses() {
+        search("bright"); QTRY_VERIFY(bible->searchResultCount() > 0);
+        QVERIFY(!bible->recentQueries().contains(QString("bright")));
+        key(Qt::Key_Escape); QTRY_VERIFY(!object("passagePalette")->property("visible").toBool());
+        QVERIFY(bible->recentQueries().contains(QString("bright")));
+        search("zzzznothing"); QCOMPARE(bible->searchResultCount(), 0);
+        key(Qt::Key_Escape); QTRY_VERIFY(!object("passagePalette")->property("visible").toBool());
+        QVERIFY(!bible->recentQueries().contains(QString("zzzznothing")));
+    }
     void paletteHistoryGroupsRowsAndKeys() {
         record("John 1:3"); record("John 2:4-6"); record("John 1:9"); QVERIFY(bible->navigate("John 2")); QVERIFY(bible->recordHistory());
         navigate("John 1:1");

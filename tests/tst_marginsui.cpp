@@ -977,7 +977,7 @@ private slots:
         QVERIFY(headers->isVisible()); QVERIFY(!left->isVisible()); QVERIFY(!location->isVisible()); QVERIFY(!item("floatingActions")->isVisible());
         const QRectF strip = headers->mapRectToScene(QRectF(0, 0, headers->width(), headers->height()));
         QVERIFY(strip.bottom() <= window->height() && strip.top() > window->height() - 3 * headers->height());
-        QVERIFY(strip.width() > window->width() * 0.8);
+        QTRY_VERIFY(headers->width() > window->width() * 0.8); // (Once the toast that names the mode is gone.)
         QCOMPARE(object("visualReference")->property("text").toString(), bible->selectionReference());
         key(Qt::Key_V); QTRY_VERIFY(item("characterStatus")->isVisible()); settle(); still("characters");
         key(Qt::Key_Escape); QTRY_VERIFY(!item("modeHeaders")->isVisible()); settle(); still("none");
@@ -985,7 +985,11 @@ private slots:
         key(Qt::Key_V, Qt::ShiftModifier); QTRY_VERIFY(item("visualStatus")->isVisible());
         auto toastBox = item("toastFrame"); QTRY_COMPARE(toastBox->opacity(), 1.0);
         QCOMPARE(headers->opacity(), 1.0);
-        QVERIFY(headers->mapToScene(QPointF(headers->width(), 0)).x() <= toastBox->mapToScene(QPointF()).x());
+        // The toast is at the footer's middle, the line's keys ending before it; where the
+        // middle has no room beside the line's chip and passage, the toast is over the footer.
+        QVERIFY(qAbs(toastBox->mapToScene(QPointF(toastBox->width() / 2, 0)).x() - (window->width() - prop("chromeDock").toDouble()) / 2) <= 1);
+        if (toastBox->property("raised").toBool()) QVERIFY(toastBox->mapToScene(QPointF(0, toastBox->height())).y() <= headers->mapToScene(QPointF()).y());
+        else QVERIFY(headers->mapToScene(QPointF(headers->width(), 0)).x() <= toastBox->mapToScene(QPointF()).x());
         key(Qt::Key_Escape); QTRY_VERIFY(!item("modeHeaders")->isVisible()); settle();
         QCOMPARE(prop("topSafety").toDouble(), 0.0);
         // The footer's buttons are back.

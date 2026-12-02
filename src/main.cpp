@@ -38,6 +38,11 @@ int main(int argc, char *argv[]) {
         }
         return CommandLine::run(arguments, out, err, in, terminal);
     }
+    // File dialogs come from the desktop's portal, so they are the file manager the
+    // user chose for it (Qt's own theme for the desktop, gtk3 on Omarchy, would show
+    // GTK's). Offscreen (the suites) there is no portal to ask.
+    if (qgetenv("QT_QPA_PLATFORM") != "offscreen" && qgetenv("QT_QPA_PLATFORMTHEME") != "xdgdesktopportal")
+        qputenv("QT_QPA_PLATFORMTHEME", "xdgdesktopportal");
     QGuiApplication::setDesktopFileName(Brand::appId());
     QApplication app(argc, argv);
     QGuiApplication::setApplicationDisplayName(Brand::name());

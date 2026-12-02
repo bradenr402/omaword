@@ -10703,8 +10703,9 @@ ApplicationWindow {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: app.footerMargin
         x: app.modeTakesFooter ? app.footerMargin : leftActions.x + leftActions.width + app.footerGroupGap / 2
-        // (A keyboard mode's line shows at once: a toast then has the row's end, and the line the rest.)
-        width: Math.max(0, (app.modeTakesFooter ? app.stageWidth - app.footerMargin - (toastFrame.visible ? toastFrame.width + app.footerGroupGap : 0)
+        // (A keyboard mode's line shows at once, with a toast: its keys then end before the toast, at the row's middle.)
+        readonly property real lead: app.headerMode === "visual" ? visualStatus.leadWidth : app.headerMode === "characters" ? characterStatus.leadWidth : pendingStatus.leadWidth
+        width: Math.max(0, (app.modeTakesFooter ? (toastFrame.visible && !toastFrame.raised ? toastFrame.x - app.footerGroupGap : app.stageWidth - app.footerMargin)
             : locationControls.x - app.footerGroupGap / 2) - x)
         height: app.footerHeight
         visible: app.headerMode.length > 0 && !app.findPromptOpen
@@ -11347,6 +11348,10 @@ ApplicationWindow {
         onVisibleChanged: if (visible) { app.loadRecentCommands(); referenceInput.forceActiveFocus() }
         onAboutToHide: {
             if (!app.paletteCleared) app.rememberPalette()
+            // A search that found something is a recent search, a result opened or not
+            // (kept as the palette closes, so not each word on the way to it).
+            if (app.paletteTextMode && app.paletteSearchCurrent && app.submittedSearchQuery.length && bible.searchResultCount > 0)
+                bible.recordQuery(app.submittedSearchQuery)
         }
         onClosed: {
             let action = pendingAction
@@ -11360,7 +11365,7 @@ ApplicationWindow {
             spacing: 12
             Keys.onEscapePressed: app.escapePalette()
             Keys.onLeftPressed: function(event) {
-                event.accepted = !app.paletteTextMode && app.paletteBook > 0 && event.modifiers === Qt.NoModifier
+                event.accepted = !app.paletteTextMode && (app.paletteBook > 0 || app.paletteHistory) && event.modifiers === Qt.NoModifier
                 if (event.accepted) app.backToBooks()
             }
             Item {
@@ -11463,7 +11468,8 @@ ApplicationWindow {
                     // book's chapters and ← steps back. A typed query keeps them
                     // for its caret until the arrows take over.
                     Keys.onLeftPressed: function(event) {
-                        event.accepted = !app.paletteTextMode && event.modifiers === Qt.NoModifier && app.paletteBook > 0
+                        // (In History, typed text keeps the arrow for its caret.)
+                        event.accepted = !app.paletteTextMode && event.modifiers === Qt.NoModifier && (app.paletteBook > 0 || (app.paletteHistory && !text.length))
                             && selectedText.length === 0 && (!text.length || cursorPosition === 0 || app.paletteArrowUsed)
                         if (!event.accepted) return
                         // (Beside the list, ← from the first column is back in the list.)
@@ -12909,7 +12915,16 @@ ApplicationWindow {
                 if ((event.modifiers & ~Qt.KeypadModifier) === Qt.ControlModifier && event.key === Qt.Key_I) event.accepted = true
             }
             Keys.onPressed: function(event) { importGuide.guideKey(event) }
-            Label { text: "Add version"; color: desktop.foreground; font.pixelSize: 22 * importGuide.uiScale; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            Label {
+                objectName: "importTitle"
+                text: "Add version"
+                color: desktop.foreground; font.pixelSize: 15 * importGuide.uiScale; font.weight: Font.Medium
+                Layout.fillWidth: true; Layout.rightMargin: app.modalTitleRoom; wrapMode: Text.Wrap
+            }
+            // The search, then a file of this computer's (as Versions has Add version beside its search).
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8 * importGuide.uiScale
             TextField {
                 id: catalogSearch
                 ContextMenu.menu: null
@@ -12935,6 +12950,17 @@ ApplicationWindow {
                     const paging = [Qt.Key_PageUp, Qt.Key_PageDown].includes(event.key)
                         || (event.modifiers === Qt.ControlModifier && [Qt.Key_D, Qt.Key_U].includes(event.key))
                     if (paging) app.scrollKey(catalogResults, event)
+                }
+            }
+                QuietButton {
+                    id: importChoose
+                    objectName: "importChoose"
+                    text: "Import from a file…"
+                    font.pixelSize: 13 * importGuide.uiScale
+                    Layout.preferredHeight: catalogSearch.implicitHeight
+                    enabled: !bible.busy && !catalog.busy
+                    tip: "Import a version from a file on this computer · " + KeyNotation.format("Ctrl+I")
+                    onClicked: importGuide.chooseZip()
                 }
             }
             // Language and coverage, side by side.
@@ -12973,7 +12999,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true
-                        spacing: 12 * importGuide.uiScale
+                        spacing: 3 * importGuide.uiScale
                         reuseItems: true
                         // Versions already installed are not offered (Versions re-imports
                         // them), save one downloading again, which shows its progress,
@@ -13006,18 +13032,19 @@ ApplicationWindow {
                             height: section.length ? catalogGroupLabel.implicitHeight + 6 * importGuide.uiScale : 0
                             SectionLabel { id: catalogGroupLabel; visible: parent.section.length > 0; x: Math.round(12 * importGuide.uiScale); text: parent.section.toUpperCase() }
                         }
+                        // One band a row, as in Versions: the abbreviation, the name, then what it is in (or what it is doing).
                         delegate: Item {
                             id: catalogRow
                             required property var modelData
                             required property int index
                             readonly property bool current: index === importGuide.catalogIndex
-                            // The card's room around its text, inside its tint, in whole
-                            // pixels so the text stays on them (the guide scrolls by pixels).
-                             readonly property real padding: Math.round(12 * importGuide.uiScale)
+                            readonly property bool downloading: catalog.busy && app.downloadId === modelData.id
+                            // Downloaded, it is read into the library: the same bar goes on.
+                            readonly property bool importing: bible.busy && app.importingCatalogId === modelData.id
+                            readonly property real progress: Math.max(0, Math.min(1, importing ? bible.importProgress : catalog.progress))
                             objectName: "catalogRow:" + modelData.id
-                             width: catalogResults.width
-                            implicitWidth: catalogRowContent.implicitWidth + 2 * padding
-                            implicitHeight: catalogRowContent.implicitHeight + 2 * padding
+                            width: catalogResults.width
+                            implicitHeight: catalogRowContent.implicitHeight + Math.round(20 * importGuide.uiScale)
                             Rectangle {
                                 objectName: "catalogRowTint:" + catalogRow.modelData.id
                                 anchors.fill: parent
@@ -13034,61 +13061,54 @@ ApplicationWindow {
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: importGuide.catalogIndex = catalogRow.index
+                                onDoubleClicked: { importGuide.catalogIndex = catalogRow.index; importGuide.installCurrent() }
                             }
-                        ColumnLayout {
-                            id: catalogRowContent
-                            x: catalogRow.padding; y: catalogRow.padding
-                            width: parent.width - 2 * catalogRow.padding
-                            spacing: 6 * importGuide.uiScale
-                            readonly property bool downloading: catalog.busy && app.downloadId === catalogRow.modelData.id
-                            // Downloaded, it is read into the library: the same bar goes on.
-                            readonly property bool importing: bible.busy && app.importingCatalogId === catalogRow.modelData.id
-                            readonly property real progress: Math.max(0, Math.min(1, importing ? bible.importProgress : catalog.progress))
-                            // One line: the abbreviation in its own column, the name, then what it is in.
                             RowLayout {
-                                Layout.fillWidth: true
+                                id: catalogRowContent
+                                x: Math.round(12 * importGuide.uiScale); y: Math.round(10 * importGuide.uiScale)
+                                width: parent.width - 2 * x
                                 spacing: 10 * importGuide.uiScale
                                 Label {
                                     text: catalogRow.modelData.abbreviation
                                     textFormat: Text.PlainText; elide: Text.ElideRight
                                     color: catalogRow.current ? desktop.accent : desktop.foreground
                                     font.pixelSize: 13 * importGuide.uiScale; font.weight: Font.Medium
-                                    Layout.preferredWidth: Math.round(56 * importGuide.uiScale)
+                                    Layout.preferredWidth: Math.round(52 * importGuide.uiScale)
                                     Layout.alignment: Qt.AlignTop
                                 }
                                 Label { text: catalogRow.modelData.name; textFormat: Text.PlainText; color: desktop.foreground; font.pixelSize: 14 * importGuide.uiScale; wrapMode: Text.Wrap; Layout.fillWidth: true }
                                 Label {
+                                    objectName: "catalogInstalled:" + catalogRow.modelData.id
+                                    visible: app.installedVersion(catalogRow.modelData.id) && !catalogStatus.visible
+                                    text: "installed"; color: desktop.accent; font.pixelSize: 11 * importGuide.uiScale
+                                    Layout.alignment: Qt.AlignTop
+                                }
+                                Label {
+                                    id: catalogStatus
+                                    objectName: "catalogStatus:" + catalogRow.modelData.id
+                                    visible: catalogRow.downloading || catalogRow.importing
+                                    text: (catalogRow.importing ? "Installing… " : "Downloading… ") + (catalogRow.progress > 0 ? Math.round(catalogRow.progress * 100) + "%" : "")
+                                    color: desktop.foreground; font.pixelSize: 11 * importGuide.uiScale
+                                    Layout.alignment: Qt.AlignTop
+                                }
+                                Label {
                                     objectName: "catalogFacts:" + catalogRow.modelData.id
+                                    visible: !catalogStatus.visible && !app.installedVersion(catalogRow.modelData.id)
                                     text: catalogRow.modelData.compatibilityReason || (catalogRow.modelData.languageEnglishName || catalogRow.modelData.language)
-                                    textFormat: Text.PlainText; color: desktop.muted; font.pixelSize: 11 * app.scale
+                                    textFormat: Text.PlainText; color: desktop.muted; font.pixelSize: 11 * importGuide.uiScale
                                     horizontalAlignment: Text.AlignRight; wrapMode: Text.Wrap
                                     Layout.maximumWidth: catalogRow.width * 0.4; Layout.alignment: Qt.AlignTop
                                 }
                             }
-                            // What it is, when, how big, under what terms, and what it carries.
-                            Label { objectName: "catalogDescription:" + catalogRow.modelData.id; text: catalogRow.modelData.blurb || catalogRow.modelData.description; textFormat: Text.PlainText; color: desktop.muted; font.pixelSize: 12.5 * importGuide.uiScale; wrapMode: Text.Wrap; Layout.fillWidth: true }
-                            // The download's progress, then the import's, in its own card.
-                            ProgressBar { objectName: "catalogProgress:" + catalogRow.modelData.id; visible: catalogRowContent.downloading || catalogRowContent.importing; Layout.fillWidth: true; from: 0; to: 1; value: catalogRowContent.progress; indeterminate: catalogRowContent.progress <= 0 }
-                            Label {
-                                objectName: "catalogStatus:" + catalogRow.modelData.id
-                                visible: catalogRowContent.downloading || catalogRowContent.importing
-                                text: (catalogRowContent.importing ? "Installing… " : "Downloading… ") + (catalogRowContent.progress > 0 ? Math.round(catalogRowContent.progress * 100) + "%" : "")
-                                color: desktop.foreground; font.pixelSize: 12 * app.scale; Layout.fillWidth: true; wrapMode: Text.Wrap
+                            // The download's progress, then the import's: a thin bar along the row's foot.
+                            ProgressBar {
+                                objectName: "catalogProgress:" + catalogRow.modelData.id
+                                visible: catalogRow.downloading || catalogRow.importing
+                                x: catalogRowContent.x; width: catalogRowContent.width
+                                anchors.bottom: parent.bottom; anchors.bottomMargin: Math.round(3 * importGuide.uiScale)
+                                height: Math.max(2, Math.round(2 * importGuide.uiScale))
+                                from: 0; to: 1; value: catalogRow.progress; indeterminate: catalogRow.progress <= 0
                             }
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Label { objectName: "catalogInstalled:" + catalogRow.modelData.id; visible: app.installedVersion(catalogRow.modelData.id); text: "Installed"; color: desktop.accent; font.pixelSize: 12 * app.scale }
-                                Item { Layout.fillWidth: true }
-                                QuietButton { objectName: "catalogDetails:" + catalogRow.modelData.id; text: "Details & Attribution"; font.pixelSize: 12 * importGuide.uiScale; compact: true; onClicked: { importGuide.catalogIndex = catalogRow.index; catalogDetails.entry = catalogRow.modelData; catalogDetails.open() } }
-                                QuietButton {
-                                    objectName: "catalogInstall:" + catalogRow.modelData.id
-                                    text: "Install"; compact: true; emphasized: true
-                                    font.pixelSize: 12 * importGuide.uiScale
-                                    enabled: !bible.busy && !catalog.busy
-                                    onClicked: { importGuide.catalogIndex = catalogRow.index; importGuide.installCurrent() }
-                                }
-                            }
-                        }
                         }
                     }
             Label {
@@ -13104,6 +13124,32 @@ ApplicationWindow {
                 Item { Layout.fillWidth: true }
                 QuietButton { objectName: "catalogCancel"; text: "Cancel"; focusTarget: catalogSearch; onClicked: app.cancelDownload() }
                 QuietButton { objectName: "catalogRetry"; text: "Retry"; focusTarget: catalogSearch; visible: !catalog.busy; enabled: !bible.busy; onClicked: { if (app.pendingDownload.toString().length) app.importDownloaded(); else app.installVersion(app.downloadId) } }
+            }
+            // What the cursor's version is, in a line or two, and what the catalog is.
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10 * importGuide.uiScale
+                Label {
+                    id: catalogDescription
+                    objectName: "catalogDescription"
+                    text: importGuide.catalogEntry ? importGuide.catalogEntry.blurb || importGuide.catalogEntry.description || "" : ""
+                    textFormat: Text.PlainText; color: desktop.muted; font.pixelSize: 12 * importGuide.uiScale
+                    wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
+                    Layout.fillWidth: true; Layout.alignment: Qt.AlignTop
+                    // (Two lines' room always, so the list does not move with the cursor.)
+                    Layout.preferredHeight: Math.ceil(2 * descriptionMetrics.lineSpacing)
+                    FontMetrics { id: descriptionMetrics; font: catalogDescription.font }
+                }
+                QuietButton {
+                    objectName: "catalogAboutToggle"
+                    text: "About this catalog"
+                    font.pixelSize: 12 * importGuide.uiScale
+                    compact: true
+                    emphasized: importGuide.aboutShown
+                    focusTarget: catalogSearch
+                    Layout.alignment: Qt.AlignTop
+                    onClicked: importGuide.aboutShown = !importGuide.aboutShown
+                }
             }
             // About this catalog: where it comes from, what installs, and Refresh.
             ColumnLayout {
@@ -13130,42 +13176,32 @@ ApplicationWindow {
                 }
             }
             FineRule { Layout.fillWidth: true }
+            // One footer line, as in Versions: the list's keys, then the current row's action.
             RowLayout {
                 Layout.fillWidth: true
-                // A local file: a quiet link beside the catalog, not its main action.
-                QuietButton {
-                    id: importChoose
-                    objectName: "importChoose"
-                    text: "Import from a file…"
-                    font.pixelSize: 13 * importGuide.uiScale
-                    compact: true
-                    enabled: !bible.busy && !catalog.busy
-                    tip: "Import a version from a file on this computer · " + KeyNotation.format("Ctrl+I")
-                    onClicked: { if (bible.busy || catalog.busy || !app.flushNote()) return; importGuide.choosePending = true; importGuide.close() }
+                spacing: 4 * importGuide.uiScale
+                HintRow {
+                    objectName: "importGuideHints"
+                    Layout.fillWidth: true
+                    theme: desktop
+                    pixelSize: 11 * importGuide.uiScale
+                    parts: [["Return", "install", function() { importGuide.installCurrent() }, !!importGuide.catalogEntry && !bible.busy && !catalog.busy],
+                        ["Shift+Return", "details", function() { importGuide.showCurrentDetails() }, !!importGuide.catalogEntry],
+                        ["Ctrl+I", "import a file…", function() { importGuide.chooseZip() }, !bible.busy && !catalog.busy],
+                        ["Ctrl+R", "refresh", function() { importGuide.refreshCatalog() }, !bible.busy && !catalog.busy]]
                 }
                 QuietButton {
-                    objectName: "catalogAboutToggle"
-                    text: "About this catalog"
+                    id: catalogInstall
+                    objectName: "catalogInstall"
                     font.pixelSize: 13 * importGuide.uiScale
-                    compact: true
-                    emphasized: importGuide.aboutShown
+                    implicitHeight: 38 * importGuide.uiScale
+                    text: "Install"
+                    keys: KeyNotation.format("Return")
+                    emphasized: true
                     focusTarget: catalogSearch
-                    onClicked: importGuide.aboutShown = !importGuide.aboutShown
+                    enabled: !!importGuide.catalogEntry && !bible.busy && !catalog.busy
+                    onClicked: importGuide.installCurrent()
                 }
-                Item { Layout.fillWidth: true }
-                QuietButton { objectName: "importCancel"; text: "Close"; font.pixelSize: 14 * importGuide.uiScale; onClicked: importGuide.close() }
-            }
-            HintRow {
-                objectName: "importGuideHints"
-                // Short windows keep the room for the catalog (the keys still work).
-                visible: importGuide.height >= 520 * importGuide.uiScale
-                Layout.fillWidth: true
-                theme: desktop
-                pixelSize: 11 * importGuide.uiScale
-                parts: [["Return", "install", function() { importGuide.installCurrent() }, !!importGuide.catalogEntry && !bible.busy && !catalog.busy],
-                    ["Shift+Return", "details", function() { importGuide.showCurrentDetails() }, !!importGuide.catalogEntry],
-                    ["Ctrl+I", "import a file…", function() { importGuide.chooseZip() }, !bible.busy && !catalog.busy],
-                    ["Ctrl+R", "refresh", function() { importGuide.refreshCatalog() }, !bible.busy && !catalog.busy]]
             }
         }
     }
@@ -13506,16 +13542,23 @@ ApplicationWindow {
     // page's own colour.
     Rectangle {
         parent: Overlay.overlay
-        // At the footer's middle; at its end while a keyboard mode's line has the row.
-        x: Math.round(app.modeTakesFooter ? parent.width - app.chromeDock - app.footerMargin - width : (parent.width - app.chromeDock - width) / 2)
+        // At the footer's middle; over the footer where the middle has no room for it
+        // (a narrow window: beside a mode's chip and passage, or between the footer's side buttons).
+        x: Math.round((parent.width - app.chromeDock - width) / 2)
+        readonly property bool raised: app.modeTakesFooter ? x < modeHeaders.x + modeHeaders.lead + 220 * app.scale // (Room for some of the line's keys.)
+            : (leftActions.visible && x < leftActions.x + leftActions.width + app.footerGroupGap / 2)
+                || (floatingActions.visible && x + width > floatingActions.x - app.footerGroupGap / 2)
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: app.footerMargin
+        anchors.bottomMargin: app.footerMargin + (raised ? app.footerHeight + Math.round(6 * app.scale) : 0)
         // (The text's room comes from the window, never from this frame: no layout loop.)
         readonly property real room: Math.max(60, app.stageWidth - 2 * Math.max(24, app.footerSideInset) - 36)
         width: toastRow.width + 36
         height: Math.max(app.footerHeight, toast.height + 16)
         radius: Math.min(desktop.cornerRadius, width / 2, height / 2)
-        color: desktop.background
+        // (Over the text it floats, as a menu does: the surface inside a hairline.)
+        color: raised ? desktop.surface : desktop.background
+        border.width: raised ? 1 : 0
+        border.color: desktop.border
         // Toasts fade in and out (paint-only).
         id: toastFrame
         objectName: "toastFrame"

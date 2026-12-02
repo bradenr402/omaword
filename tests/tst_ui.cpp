@@ -599,21 +599,23 @@ private slots:
         type("engnet"); QCOMPARE(prop("catalogResults","count").toInt(),0);
         QCOMPARE(prop("catalogEmpty","text").toString(),QString("No matching versions"));
         key(Qt::Key_A,Qt::ControlModifier); key(Qt::Key_Backspace);
-        // Each card keeps its text off its edges.
+        // Each row is one band, as in Versions, its text off its edges; the cursor's version is described under the list.
         type("orthodox"); QTRY_COMPARE(prop("catalogResults","count").toInt(),1);
         {
             auto row = item("catalogRow:engojb"), tint = item("catalogRowTint:engojb");
             QQuickItem *content = nullptr;
-            for (auto child : row->childItems()) if (QByteArray(child->metaObject()->className()).contains("ColumnLayout")) content = child;
+            for (auto child : row->childItems()) if (QByteArray(child->metaObject()->className()).contains("RowLayout")) content = child;
             QVERIFY(content); QCOMPARE(tint->width(), row->width()); QCOMPARE(tint->height(), row->height());
-            const double pad = qRound(12 * window->property("scale").toDouble());
-            QCOMPARE(content->x(), pad); QCOMPARE(content->y(), pad);
-            QCOMPARE(content->width(), row->width() - 2 * pad); QVERIFY(qAbs(row->height() - content->height() - 2 * pad) < 1);
+            const double scale = prop("importGuide","uiScale").toDouble();
+            QCOMPARE(content->x(), double(qRound(12 * scale))); QCOMPARE(content->y(), double(qRound(10 * scale)));
+            QCOMPARE(content->width(), row->width() - 2 * content->x()); QVERIFY(qAbs(row->height() - content->height() - qRound(20 * scale)) < 1);
+            QVERIFY(!prop("catalogDescription","text").toString().isEmpty());
         }
         key(Qt::Key_A,Qt::ControlModifier); key(Qt::Key_Backspace);
         // Downloading it again (Versions' Re-import) shows it, with its progress.
         QVERIFY(QMetaObject::invokeMethod(window,"installVersion",Q_ARG(QVariant,"engnet")));
-        QTRY_VERIFY(item("catalogRow:engnet")); QVERIFY(item("catalogInstalled:engnet")->isVisible());
+        // (What it is doing has the place of "installed" while it lasts.)
+        QTRY_VERIFY(item("catalogRow:engnet")); QVERIFY(item("catalogStatus:engnet")->isVisible()); QVERIFY(!item("catalogInstalled:engnet")->isVisible());
         QVERIFY(item("catalogProgress:engnet")->isVisible());
         QVERIFY(QMetaObject::invokeMethod(window,"cancelDownload"));
         QTRY_VERIFY(!item("catalogRow:engnet")); QCOMPARE(prop("catalogResults","count").toInt(),6);
@@ -621,7 +623,7 @@ private slots:
         type("oRtHoDoX");
         QCOMPARE(prop("catalogResults","count").toInt(),1);
         QTest::qWait(100);
-        click(item("catalogDetails:engojb"));
+        key(Qt::Key_Return,Qt::ShiftModifier); // (Its only row is the cursor's: shift enter, its details.)
         QTRY_VERIFY(prop("catalogDetails","opened").toBool());
         QString copyright;
         for (const auto &entry : catalog->entries)
@@ -648,7 +650,15 @@ private slots:
         click(item("setupImport"));
         QTRY_VERIFY(prop("importGuide","opened").toBool());
         QTest::qWait(100);
-        click(item("catalogInstall:engnet"));
+        // One Install button, in the footer, for the cursor's row.
+        QVERIFY(QMetaObject::invokeMethod(object("catalogResults"),"positionViewAtBeginning"));
+        {
+            const auto model = prop("catalogResults","model");
+            const auto rows = (model.metaType() == QMetaType::fromType<QJSValue>() ? model.value<QJSValue>().toVariant() : model).toList();
+            int at = -1; for (int i = 0; i < rows.size(); ++i) if (rows[i].toMap().value("id").toString() == "engnet") at = i;
+            QVERIFY(at >= 0); QVERIFY(object("importGuide")->setProperty("catalogIndex",at));
+        }
+        click(item("catalogInstall"));
         QCOMPARE(downloads.count(),1); QCOMPARE(downloads.first().first().toString(),QString("engnet"));
         QVERIFY(!bible->busy()); QVERIFY(!bible->ready());
         QVERIFY(!item("importChoose")->isEnabled());
@@ -686,7 +696,7 @@ private slots:
         QVERIFY(prop("importGuide","visible").toBool()); QVERIFY(!prop("busyPopup","visible").toBool());
         QVERIFY(item("catalogProgress:engnet")->isVisible());
         QVERIFY(prop("catalogStatus:engnet","text").toString().startsWith(QStringLiteral("Installing\u2026")));
-        QVERIFY(!item("catalogInstall:engnet")->isEnabled());
+        QVERIFY(!item("catalogInstall")->isEnabled());
         QTRY_VERIFY_WITH_TIMEOUT(!bible->busy(),120000);
         QVERIFY2(bible->ready(),qPrintable(bible->error()));
         QCOMPARE(bible->versionId(),QString("engnet"));
@@ -6615,7 +6625,9 @@ private slots:
             else QTRY_VERIFY(item("readerSurface")->hasActiveFocus());
         };
         QTest::qWait(150);
-        for (const auto name : {"importChoose","importCancel","catalogResults"}) {
+        QVERIFY(!item("importCancel")); // (esc closes it, as its keycap says: no Close button.)
+        QCOMPARE(prop("importTitle","font").value<QFont>().pixelSize(),qRound(15 * prop("importGuide","uiScale").toDouble())); // The title's size in Versions.
+        for (const auto name : {"importChoose","catalogInstall","catalogResults"}) {
             const auto target = item(name);
             QVERIFY(QRectF(QPointF(),window->size()).contains(target->mapRectToScene(target->boundingRect())));
         }
@@ -6656,7 +6668,7 @@ private slots:
         if (notes) QCOMPARE(bible->noteText(),QString("A draft before adding a version"));
         QVERIFY(QMetaObject::invokeMethod(window,"runCommand",Q_ARG(QVariant,"import")));
         QTRY_VERIFY(prop("importGuide","opened").toBool());
-        click(item("importCancel")); QTRY_VERIFY(!prop("importGuide","visible").toBool());
+        key(Qt::Key_Escape); QTRY_VERIFY(!prop("importGuide","visible").toBool());
         checkFocus();
     }
     void commandPaletteAndHelp() {
