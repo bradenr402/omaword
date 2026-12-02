@@ -700,6 +700,24 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(lookup,"show",Q_ARG(QVariant,0)));
         QCOMPARE(windowObject(lookup,"lookupTitle")->property("text").toString(),QString("Romans 8:1–3"));
         QCOMPARE(windowObject(lookup,"lookupText")->property("text").toString(),bible->readPassage("Romans 8:1-3").value("body").toString());
+        // Words that name no passage find the verses that have them: a concordance
+        // line each, the match in the accent, and the cursor's whole verse under them.
+        QVERIFY(QMetaObject::invokeMethod(lookup,"back"));
+        windowObject(lookup,"lookupQuery")->setProperty("text","fixture words"); QVERIFY(QMetaObject::invokeMethod(lookup,"refresh"));
+        QVERIFY(lookup->property("words").toBool());
+        const auto wordRows = [&] { const auto rows = lookup->property("wordRows"); return (rows.canConvert<QJSValue>() ? rows.value<QJSValue>().toVariant() : rows).toList(); };
+        QTRY_VERIFY(!wordRows().isEmpty());
+        QTRY_VERIFY(windowObject(lookup,"lookupLineMatch:0"));
+        QCOMPARE(windowObject(lookup,"lookupLineMatch:0")->property("text").toString(),QString("fixture"));
+        QVERIFY(windowObject(lookup,"lookupVerse")->property("visible").toBool());
+        QVERIFY(windowObject(lookup,"lookupVerseText")->property("text").toString().contains("<b>"));
+        QVERIFY(windowObject(lookup,"lookupStatus")->property("text").toString().contains("results"));
+        QVERIFY(QMetaObject::invokeMethod(lookup,"show",Q_ARG(QVariant,0)));
+        QVERIFY(lookup->property("reading").toBool());
+        QCOMPARE(windowObject(lookup,"lookupTitle")->property("text").toString(),wordRows().first().toMap().value("reference").toString());
+        QVERIFY(QMetaObject::invokeMethod(lookup,"back"));
+        windowObject(lookup,"lookupQuery")->setProperty("text","rom 8:1-3"); QVERIFY(QMetaObject::invokeMethod(lookup,"refresh"));
+        QVERIFY(!lookup->property("words").toBool());
         // A second lookup replaces it, afresh, at the size the first was given.
         {
             // (Once the window has heard of it: its size changes before its signals arrive.)

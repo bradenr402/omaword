@@ -3027,6 +3027,7 @@ ApplicationWindow {
         theme: desktop
         uiScale: app.scale
         parts: app.peekParts()
+        kind: app.peekKind
         onKeyPressed: function(event) { app.peekKey(event) }
         onRowClicked: function(index) { app.compareRow = index }
         onAboutToHide: menuGhost.release(peekCard, peekCard.origin)
@@ -4519,7 +4520,7 @@ ApplicationWindow {
                 ["O", "beside", app.compareBeside, ready && !row.active]]
         }
         if (peekKind === "column") return [["Y", "copy", app.copyPeek, peekCard.opened && !bible.busy]]
-        if (peekKind === "words") return [["Return", "study", app.openWordStudy, peekCard.opened && !!wordRows[compareRow] && !!wordRows[compareRow].strongs],
+        if (peekKind === "words") return [[["H", "L"], "word"], ["Return", "study", app.openWordStudy, peekCard.opened && !!wordRows[compareRow] && !!wordRows[compareRow].strongs],
             ["Y", "copy", app.copyWord, peekCard.opened], moreHint]
         if (peekKind === "wordVerses") return [["Return", "open", app.openWordVerse, peekCard.opened && !!wordStudy && !!wordStudy.rows[compareRow] && !!wordStudy.rows[compareRow].scope],
             ["Backspace", "words", app.closeWordStudy, peekCard.opened], ["Y", "copy", app.copyWord, peekCard.opened], moreHint]
@@ -4647,6 +4648,9 @@ ApplicationWindow {
             else if (plain && event.key === Qt.Key_Y) copyWord()
             else if (plain && (event.key === Qt.Key_Down || event.key === Qt.Key_J)) stepCompared(1)
             else if (plain && (event.key === Qt.Key_Up || event.key === Qt.Key_K)) stepCompared(-1)
+            // (The words are a strip: h and l step along it too.)
+            else if (plain && !verses && (event.key === Qt.Key_Right || event.key === Qt.Key_L)) stepCompared(1)
+            else if (plain && !verses && (event.key === Qt.Key_Left || event.key === Qt.Key_H)) stepCompared(-1)
             else if (event.key !== Qt.Key_Escape) rejected("Not a key in Words · " + KeyNotation.format("Escape") + " closes it")
             else return
             event.accepted = true
@@ -5832,7 +5836,17 @@ ApplicationWindow {
     }
     // Commentaries and the words: what AO Lab offers, installed and removed
     // (the Commentary panel's Add…, Commands, and the word peek without them).
-    readonly property var studyEntries: Array.from(study.catalog)
+    // (Those on this device first, each group in the catalog's order.)
+    readonly property var studyEntries: {
+        const all = Array.from(study.catalog)
+        return all.filter(function(entry) { return entry.installed }).concat(all.filter(function(entry) { return !entry.installed }))
+    }
+    // The row chosen stays the one chosen as an install moves it to the first group.
+    property string studyChosen: ""
+    onStudyShownChanged: {
+        const at = studyChosen.length ? studyShown.findIndex(function(entry) { return entry.id === app.studyChosen }) : -1
+        if (at >= 0 && at !== studyList.currentIndex) Qt.callLater(function() { studyList.currentIndex = at; studyList.positionViewAtIndex(at, ListView.Contain) })
+    }
     // Those its search finds: by name, ID, and what each says of itself.
     readonly property var studyShown: {
         const query = studyFilter.text.trim().toLowerCase()
@@ -5967,7 +5981,12 @@ ApplicationWindow {
         peekCard.body = ""
         peekCard.rows = wordRows.map(function(row) {
             return { title: [row.gloss || "\u2014", row.parsingFull].filter(function(part) { return !!part }).join(" · "),
-                text: row.text + "   " + row.transliteration + (row.strongs ? "\n" + row.strongs + " " + row.lemma + (row.meaning ? " · " + row.meaning : "") : ""), muted: false }
+                text: row.text + "   " + row.transliteration + (row.strongs ? "\n" + row.strongs + " " + row.lemma + (row.meaning ? " · " + row.meaning : "") : ""), muted: false,
+                // The strip's cell, and the line under the strip for the word the cursor is on.
+                word: row.text, said: row.transliteration, gloss: row.gloss || "\u2014",
+                detail: (row.lemma ? '<font color="' + desktop.accent + '">' + KeyNotation.escapeHtml(row.lemma) + "</font>" : "")
+                    + (row.meaning ? " · <font color=\"" + desktop.foreground + "\">" + KeyNotation.escapeHtml(row.meaning) + "</font>" : "")
+                    + (row.strongs ? "  " + KeyNotation.escapeHtml(row.strongs) : "") + (row.parsingFull ? " · " + KeyNotation.escapeHtml(row.parsingFull) : "") }
         })
         compareRow = at
         peekCard.currentRow = at
@@ -8345,6 +8364,26 @@ ApplicationWindow {
     component ModeHeader: Shared.ModeHeader { controller: app; theme: desktop }
     component SidePanel: Shared.SidePanel { controller: app; theme: desktop }
     component ModalCard: Shared.ModalCard { controller: app; theme: desktop }
+    // The esc keycap at the end of a modal's footer line (a click closes it).
+    component EscCap: KeyCap {
+        id: escCap
+        signal clicked()
+        theme: desktop
+        key: app.escapeText
+        pixelSize: 11 * app.scale
+        opacity: escCapMouse.containsMouse ? 1 : 0.75
+        MouseArea {
+            id: escCapMouse
+            anchors.fill: parent
+            anchors.margins: -6 * app.scale
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: escCap.clicked()
+        }
+    }
+    // A modal's title: one quiet line, clear of the card's esc keycap.
+    readonly property real modalTitleSize: 15 * scale
+    readonly property real modalTitleRoom: 40 * scale
     component RowGround: Shared.RowGround { theme: desktop; uiScale: app.scale; keys: app.marginKeys }
     // One setting on one line: what it is, its value between the two steps
     // (‹ › through choices, − + through numbers), and its key. ← → (h l) and
@@ -9174,14 +9213,13 @@ ApplicationWindow {
                 y: Math.max(32, (setupScroll.availableHeight - implicitHeight) / 2)
                 width: Math.min(470 * app.scale, setupScroll.availableWidth - 80)
                 spacing: 20
-                Label { objectName: "setupTitle"; text: desktop.appName; font.pixelSize: 30 * app.scale; font.weight: Font.Medium; font.letterSpacing: -0.8; color: desktop.foreground; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                Label { objectName: "setupTitle"; text: desktop.appName; font.pixelSize: 20 * app.scale; font.weight: Font.Medium; color: desktop.foreground; wrapMode: Text.Wrap; Layout.fillWidth: true }
                 Label {
                     objectName: "setupDescription"
                     text: (setupVersions.count ? "Choose a version to begin." : "Add a version to begin.")
                         + "\nRead offline, highlight and tag passages, and keep your notes alongside the text."
                     color: desktop.muted
-                    font.pixelSize: 15 * app.scale
-                    horizontalAlignment: Text.AlignHCenter
+                    font.pixelSize: 13 * app.scale
                     wrapMode: Text.Wrap
                     lineHeight: 1.4
                     Layout.fillWidth: true
@@ -9195,8 +9233,15 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.preferredHeight: contentHeight
                     interactive: false
-                    spacing: 3 * app.scale
                     activeFocusOnTab: true
+                    // One box, a hairline between its rows.
+                    Rectangle {
+                        anchors.fill: parent
+                        z: 2
+                        color: "transparent"
+                        border.color: desktop.border
+                        radius: Math.min(desktop.cornerRadius, 8 * app.scale)
+                    }
                     model: Array.from(catalog.entries).filter(function(entry) { return entry.suggested > 0 })
                         .sort(function(a, b) { return a.suggested - b.suggested })
                     onCountChanged: currentIndex = count ? Math.max(0, Math.min(currentIndex, count - 1)) : -1
@@ -9233,24 +9278,35 @@ ApplicationWindow {
                         highlighted: setupVersions.activeFocus && ListView.isCurrentItem
                         onClicked: { setupVersions.currentIndex = index; setupVersions.forceActiveFocus(); setupVersions.install(modelData) }
                         Accessible.name: "Install " + modelData.name
+                        // One line a version: its abbreviation, its name, and in a few words what it is.
                         contentItem: RowLayout {
-                            spacing: 12 * app.scale
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 3 * app.scale
-                                Label { text: setupVersion.modelData.abbreviation + " · " + setupVersion.modelData.name; textFormat: Text.PlainText; color: desktop.foreground; font.pixelSize: 15 * app.scale; elide: Text.ElideRight; Layout.fillWidth: true }
-                                Label { text: setupVersion.modelData.blurb || ""; textFormat: Text.PlainText; color: desktop.muted; font.pixelSize: 12 * app.scale; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                            spacing: 10 * app.scale
+                            Label {
+                                text: setupVersion.modelData.abbreviation; textFormat: Text.PlainText
+                                color: setupVersion.highlighted ? desktop.accent : desktop.foreground
+                                font.pixelSize: 13 * app.scale; font.weight: Font.Medium
+                                Layout.preferredWidth: Math.round(46 * app.scale)
                             }
+                            Label { text: setupVersion.modelData.name; textFormat: Text.PlainText; color: desktop.foreground; font.pixelSize: 14 * app.scale }
+                            Label {
+                                text: setupVersion.modelData.blurb ? "· " + setupVersion.modelData.blurb : ""; textFormat: Text.PlainText
+                                color: desktop.muted; font.pixelSize: 12 * app.scale; elide: Text.ElideRight; Layout.fillWidth: true
+                            }
+                            // (What enter does here, as a keycap on the row it acts on; a download's progress.)
                             Label {
                                 objectName: "setupVersionState:" + setupVersion.modelData.id
                                 text: !setupVersion.downloading ? "Install" : catalog.progress > 0 ? Math.round(catalog.progress * 100) + "%" : "Downloading…"
+                                visible: setupVersion.downloading
                                 color: desktop.accent; font.pixelSize: 12 * app.scale
+                            }
+                            KeyCap {
+                                visible: setupVersion.highlighted && !setupVersion.downloading
+                                theme: desktop; key: KeyNotation.format("Return"); pixelSize: 11 * app.scale
                             }
                         }
                         background: Rectangle {
-                            radius: Math.min(desktop.cornerRadius, width / 2, height / 2)
-                            color: setupVersion.highlighted ? app.tint(desktop.accent, 0.11) : setupVersion.hovered ? desktop.surface : "transparent"
-                            border.color: desktop.border
+                            color: setupVersion.highlighted ? app.tint(desktop.accent, 0.11) : setupVersion.hovered ? app.tint(desktop.foreground, 0.04) : "transparent"
+                            Rectangle { visible: setupVersion.index > 0; width: parent.width; height: 1; color: desktop.border }
                         }
                     }
                 }
@@ -9280,7 +9336,6 @@ ApplicationWindow {
                     }
                 }
                 RowLayout {
-                    Layout.alignment: Qt.AlignHCenter
                     Layout.topMargin: 6
                     spacing: 8 * app.scale
                     QuietButton {
@@ -9304,11 +9359,11 @@ ApplicationWindow {
                     visible: setupVersions.activeFocus
                     theme: desktop
                     pixelSize: 11 * app.scale
-                    Layout.alignment: Qt.AlignHCenter
+                    Layout.fillWidth: true
                     parts: [["Return", "install", function() { setupVersions.install(setupVersions.model[setupVersions.currentIndex]) }, !bible.busy && !catalog.busy]]
                 }
-                Label { objectName: "setupPrivacy"; text: "All your Bible versions, highlights, tags, and notes stay on this device."; color: desktop.muted; font.pixelSize: 12 * app.scale; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; Layout.fillWidth: true }
-                QuietButton { objectName: "setupAbout"; text: "About & Attribution"; compact: true; Layout.alignment: Qt.AlignHCenter; onClicked: aboutDialog.open() }
+                Label { objectName: "setupPrivacy"; text: "All your Bible versions, highlights, tags, and notes stay on this device."; color: desktop.muted; font.pixelSize: 12 * app.scale; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                QuietButton { objectName: "setupAbout"; text: "About & Attribution"; compact: true; onClicked: aboutDialog.open() }
             }
             }
 
@@ -9905,9 +9960,13 @@ ApplicationWindow {
                         // The empty page, written on or previewed: what goes on it.
                         EmptyState {
                             objectName: "deskEmpty"
-                            anchors.centerIn: parent
+                            x: 12; y: 14 * app.scale
                             width: parent.width - 24
                             visible: deskEditor.text.length === 0
+                            title: "Nothing on the Desk yet"
+                            keys: [[app.keyText("toggleDesk"), "quote the passage here"]]
+                            sample: "“For God so loved the world…” — John 3:16"
+                            caption: "A quotation will look like this. Or write anything."
                             text: "Nothing on the Desk yet. Press " + app.keyText("toggleDesk") + " on a passage to quote it here, or write anything."
                         }
                     }
@@ -10265,9 +10324,17 @@ ApplicationWindow {
                         }
                         EmptyState {
                             objectName: "savedEmpty"
-                            anchors.centerIn: parent
+                            x: 12; y: guide ? Math.min(14 * app.scale, Math.max(0, (parent.height - height * scale) / 2)) : (parent.height - height) / 2
                             width: parent.width - 24
+                            // (A short panel at a large text size: the guide is made smaller to fit.)
+                            scale: guide ? Math.min(1, parent.height / Math.max(1, implicitHeight)) : 1
+                            transformOrigin: Item.TopLeft
                             stroke: app.marksRows.length === 0
+                            title: "No marks yet"
+                            keys: app.marksRows.length ? [] : [[app.keyText("highlight"), "highlight the verse"],
+                                [app.keyText("notes"), "write a note"], [app.keyText("tags"), "tag it"]]
+                            sample: "3:16  For God so loved the world…"
+                            caption: "A mark will look like this."
                             text: app.marksRows.length ? "No matching marks."
                                 : "No marks yet. Highlight with " + app.keyText("highlight") + ", write a note with " + app.keyText("notes")
                                     + ", or tag with " + app.keyText("tags") + "."
@@ -10955,7 +11022,7 @@ ApplicationWindow {
         property var chosen: null
         property bool removeAnnotations: false
         property bool addPending: false
-        readonly property real uiScale: Math.min(app.scale, Math.max(1, (app.height - 48) / 320))
+        readonly property real uiScale: Math.min(app.scale, Math.max(1, (app.height - 48) / 270))
         height: Math.min(540 * app.scale, app.height - 48)
         // Focus at once, while the modal is still fading in.
         onVisibleChanged: if (visible) { versionSearch.forceActiveFocus() }
@@ -10974,8 +11041,8 @@ ApplicationWindow {
                 text: !versionDialog.removing ? "Versions"
                     : versionDialog.step === 0 ? "Remove version"
                     : versionDialog.step === 1 ? "Remove annotations too?" : "Confirm removal"
-                color: desktop.foreground; font.pixelSize: 22 * versionDialog.uiScale
-                Layout.fillWidth: true; wrapMode: Text.Wrap
+                color: desktop.foreground; font.pixelSize: 15 * versionDialog.uiScale; font.weight: Font.Medium
+                Layout.fillWidth: true; Layout.rightMargin: app.modalTitleRoom; wrapMode: Text.Wrap
             }
             RowLayout {
                 visible: versionDialog.step === 0
@@ -11045,30 +11112,39 @@ ApplicationWindow {
                         onTapped: function(eventPoint) { app.openVersionMenu(versionEntry.index, eventPoint.scenePosition.x, eventPoint.scenePosition.y) }
                     }
                     background: Rectangle { radius: Math.min(desktop.cornerRadius, width / 2, height / 2); color: versionEntry.highlighted ? app.tint(desktop.accent, 0.11) : versionEntry.hovered ? desktop.surface : "transparent" }
-                    contentItem: ColumnLayout {
+                    // One band a row: the abbreviation, the name, then what it is now.
+                    contentItem: RowLayout {
                         id: versionEntryContent
-                        spacing: 4 * versionDialog.uiScale
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 8 * versionDialog.uiScale
-                            Label {
-                                text: (versionEntry.modelData.abbreviation ? versionEntry.modelData.abbreviation + " · " : "") + versionEntry.modelData.name
-                                color: desktop.foreground; font.pixelSize: 14 * versionDialog.uiScale
-                                Layout.fillWidth: true; wrapMode: Text.Wrap
-                            }
-                            RowMore {
-                                objectName: "versionMore" + versionEntry.index
-                                visible: !versionDialog.removing && versionDialog.step === 0
-                                shown: versionEntry.hovered || versionEntry.highlighted
-                                Layout.alignment: Qt.AlignTop
-                                onMenuRequested: function(sceneX, sceneY) { app.openVersionMenu(versionEntry.index, sceneX, sceneY) }
-                            }
+                        spacing: 10 * versionDialog.uiScale
+                        Label {
+                            objectName: "versionAbbreviation" + versionEntry.index
+                            text: versionEntry.modelData.abbreviation || ""
+                            textFormat: Text.PlainText; elide: Text.ElideRight
+                            color: versionEntry.highlighted ? desktop.accent : desktop.foreground
+                            font.pixelSize: 13 * versionDialog.uiScale; font.weight: Font.Medium
+                            Layout.preferredWidth: Math.round(52 * versionDialog.uiScale)
                         }
                         Label {
-                            text: versionEntry.modelData.hint || ((versionEntry.modelData.active ? "Current version" : "Installed locally")
-                                + (app.wantsReimport(versionEntry.modelData) ? " · AO Lab has another revision" : ""))
-                            color: desktop.muted; font.pixelSize: 11 * versionDialog.uiScale
+                            text: versionEntry.modelData.name
+                            textFormat: Text.PlainText
+                            color: desktop.foreground; font.pixelSize: 14 * versionDialog.uiScale
                             Layout.fillWidth: true; wrapMode: Text.Wrap
+                        }
+                        Label {
+                            objectName: "versionStatus" + versionEntry.index
+                            text: versionEntry.modelData.hint || [versionEntry.modelData.active ? "reading" : "",
+                                app.wantsReimport(versionEntry.modelData) ? "update" : ""].filter(function(part) { return part.length }).join(" · ")
+                            textFormat: Text.PlainText
+                            color: !versionEntry.modelData.hint && versionEntry.modelData.active ? desktop.accent : desktop.muted
+                            font.pixelSize: 11 * versionDialog.uiScale
+                            horizontalAlignment: Text.AlignRight
+                            Layout.maximumWidth: versionEntry.width * 0.5; wrapMode: Text.Wrap
+                        }
+                        RowMore {
+                            objectName: "versionMore" + versionEntry.index
+                            visible: !versionDialog.removing && versionDialog.step === 0
+                            shown: versionEntry.hovered || versionEntry.highlighted
+                            onMenuRequested: function(sceneX, sceneY) { app.openVersionMenu(versionEntry.index, sceneX, sceneY) }
                         }
                     }
                 }
@@ -11110,16 +11186,17 @@ ApplicationWindow {
                 Layout.fillWidth: true; wrapMode: Text.Wrap
             }
             FineRule { Layout.fillWidth: true }
-            HintRow {
-                objectName: "versionHints"
-                theme: desktop
-                parts: app.versionHintParts()
-                pixelSize: 11 * versionDialog.uiScale
-                Layout.fillWidth: true
-            }
+            // One footer line: the list's keys, then the current row's action.
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 4 * versionDialog.uiScale
+                HintRow {
+                    objectName: "versionHints"
+                    theme: desktop
+                    parts: app.versionHintParts()
+                    pixelSize: 11 * versionDialog.uiScale
+                    Layout.fillWidth: true
+                }
                 QuietButton {
                     id: versionBack
                     objectName: "versionBack"
@@ -11131,7 +11208,6 @@ ApplicationWindow {
                     onClicked: app.backVersion()
                     Keys.onPressed: function(event) { app.versionKey(event) }
                 }
-                Item { Layout.fillWidth: true }
                 QuietButton {
                     id: versionCancel
                     objectName: "versionCancel"
@@ -11147,6 +11223,7 @@ ApplicationWindow {
                     font.pixelSize: 13 * versionDialog.uiScale
                     implicitHeight: 38 * versionDialog.uiScale
                     text: versionDialog.step === 2 ? "Confirm" : versionDialog.removing ? "Next" : "Switch"
+                    keys: KeyNotation.format("Return")
                     emphasized: true
                     enabled: !bible.busy && (versionDialog.step === 2 || versionResults.count > 0)
                     onClicked: { versionNext.forceActiveFocus(); app.acceptVersion() }
@@ -11159,6 +11236,7 @@ ApplicationWindow {
     ModalCard {
         id: passagePalette
         objectName: "passagePalette"
+        escCap: false
         property string pendingAction: ""
         property bool navigated: false
         closePolicy: Popup.CloseOnPressOutside
@@ -11795,7 +11873,7 @@ ApplicationWindow {
         }
         contentItem: ColumnLayout {
             spacing: 18 * app.scale
-            Label { text: "Clean the Desk?"; color: desktop.foreground; font.pixelSize: 22 * app.scale; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            Label { text: "Clean the Desk?"; color: desktop.foreground; font.pixelSize: app.modalTitleSize; font.weight: Font.Medium; Layout.fillWidth: true; Layout.rightMargin: app.modalTitleRoom; wrapMode: Text.Wrap }
             Label {
                 objectName: "cleanDeskExplanation"
                 text: "Everything on the Desk goes, in every window: its quotations and what you wrote around them. Your notes, highlights, and tags are kept, and "
@@ -11834,7 +11912,7 @@ ApplicationWindow {
             spacing: 14 * app.scale
             // Its keys work from anywhere in it, not just the search field.
             Keys.onPressed: function(event) { app.studyKey(event) }
-            Label { objectName: "studyDialogTitle"; text: "Commentaries and words"; color: desktop.foreground; font.pixelSize: 22 * app.scale; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            Label { objectName: "studyDialogTitle"; text: "Commentaries and words"; color: desktop.foreground; font.pixelSize: app.modalTitleSize; font.weight: Font.Medium; Layout.fillWidth: true; Layout.rightMargin: app.modalTitleRoom; wrapMode: Text.Wrap }
             Label {
                 text: "From AO Lab, which serves a chapter a file: one takes a minute or so to download, and then stays on this device."
                 color: desktop.muted; font.pixelSize: 13 * app.scale; Layout.fillWidth: true; wrapMode: Text.Wrap
@@ -11869,34 +11947,55 @@ ApplicationWindow {
                 model: app.studyShown.length
                 keyNavigationEnabled: false
                 ScrollBar.vertical: OverlayScrollbar {}
-                delegate: Rectangle {
+                onCurrentIndexChanged: app.studyChosen = (app.studyShown[currentIndex] || { id: "" }).id
+                delegate: Item {
                     id: studyRow
                     required property int index
                     readonly property var modelData: app.studyShown[index] || ({ id: "", name: "" })
                     readonly property bool chosen: index === studyList.currentIndex
+                    readonly property bool installing: app.study.installing === modelData.id && modelData.id.length > 0
+                    // Each group under its name: what is on this device, then what is offered.
+                    readonly property bool firstOfGroup: index === 0 || !!(app.studyShown[index - 1] || {}).installed !== !!modelData.installed
+                    readonly property real groupHeight: firstOfGroup ? Math.round(24 * app.scale) : 0
                     objectName: "studyRow:" + modelData.id
                     width: studyList.width
-                    implicitHeight: studyRowText.implicitHeight + 16 * app.scale
-                    radius: Math.min(desktop.cornerRadius, 8 * app.scale)
-                    color: chosen ? app.tint(desktop.accent, 0.11) : "transparent"
+                    implicitHeight: groupHeight + studyRowText.implicitHeight + 16 * app.scale
+                    SectionLabel {
+                        objectName: "studyRowGroup:" + studyRow.modelData.id
+                        visible: studyRow.firstOfGroup
+                        x: 12 * app.scale
+                        y: studyRow.groupHeight - height - 4 * app.scale
+                        text: (studyRow.modelData.installed ? "ON THIS DEVICE" : "AVAILABLE") + " · "
+                            + app.studyShown.filter(function(entry) { return !!entry.installed === !!studyRow.modelData.installed }).length
+                    }
+                    Rectangle {
+                        y: studyRow.groupHeight
+                        width: parent.width
+                        height: parent.height - y
+                        radius: Math.min(desktop.cornerRadius, 8 * app.scale)
+                        color: studyRow.chosen ? app.tint(desktop.accent, 0.11) : studyRowMouse.containsMouse ? app.tint(desktop.foreground, 0.04) : "transparent"
+                    }
                     MouseArea {
                         id: studyRowMouse
-                        anchors.fill: parent
+                        y: studyRow.groupHeight
+                        width: parent.width
+                        height: parent.height - y
                         hoverEnabled: true
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         onClicked: function(mouse) {
                             studyList.currentIndex = studyRow.index
                             studyFilter.forceActiveFocus()
-                            if (mouse.button === Qt.RightButton) { const at = mapToItem(null, mouse.x, mouse.y); app.openStudyRowMenu(studyRow.index, at.x, at.y) }
+                            if (mouse.button === Qt.RightButton) { const at = mapToItem(null, mouse.x, mouse.y + y); app.openStudyRowMenu(studyRow.index, at.x, at.y) }
                         }
                         onDoubleClicked: function(mouse) { if (mouse.button === Qt.LeftButton) app.actOnStudyRow(studyRow.index) }
                     }
                     Column {
                         id: studyRowText
                         x: 12 * app.scale
-                        y: 8 * app.scale
+                        y: studyRow.groupHeight + 8 * app.scale
                         width: parent.width - 24 * app.scale - studyRowMore.width - studyRowState.width - 16 * app.scale
-                        spacing: 2 * app.scale
+                        spacing: 3 * app.scale
+                        // Its name, then in a few words what it is.
                         Text {
                             objectName: "studyRowName:" + studyRow.modelData.id
                             width: parent.width
@@ -11908,13 +12007,35 @@ ApplicationWindow {
                             wrapMode: Text.Wrap
                         }
                         Text {
+                            visible: text.length > 0
                             width: parent.width
-                            text: (studyRow.modelData.blurb ? studyRow.modelData.blurb + "\n" : "") + app.studyRights(studyRow.modelData)
+                            text: studyRow.modelData.blurb || ""
                             textFormat: Text.PlainText
                             color: desktop.muted
                             font.family: desktop.fontFamily
                             font.pixelSize: 12 * app.scale
                             wrapMode: Text.Wrap
+                        }
+                        // (Its terms, on the row chosen.)
+                        Text {
+                            objectName: "studyRowRights:" + studyRow.modelData.id
+                            visible: studyRow.chosen
+                            width: parent.width
+                            text: app.studyRights(studyRow.modelData)
+                            textFormat: Text.PlainText
+                            color: app.tint(desktop.muted, 0.75)
+                            font.family: desktop.fontFamily
+                            font.pixelSize: 11 * app.scale
+                            wrapMode: Text.Wrap
+                        }
+                        // A download's progress, a thin bar in its row.
+                        Rectangle {
+                            objectName: "studyRowProgress:" + studyRow.modelData.id
+                            visible: studyRow.installing
+                            width: parent.width
+                            height: Math.max(2, Math.round(2 * app.scale))
+                            color: desktop.border
+                            Rectangle { width: parent.width * Math.max(0, Math.min(1, app.study.progress)); height: parent.height; color: desktop.accent }
                         }
                     }
                     Text {
@@ -11922,10 +12043,10 @@ ApplicationWindow {
                         objectName: "studyRowState:" + studyRow.modelData.id
                         anchors.right: studyRowMore.left
                         anchors.rightMargin: 8 * app.scale
-                        y: 9 * app.scale
+                        y: studyRow.groupHeight + 9 * app.scale
                         text: app.studyState(studyRow.modelData)
                         textFormat: Text.PlainText
-                        color: app.study.installing === studyRow.modelData.id ? desktop.accent : desktop.muted
+                        color: studyRow.installing || studyRow.modelData.installed ? desktop.accent : desktop.muted
                         font.family: desktop.fontFamily
                         font.pixelSize: 12 * app.scale
                     }
@@ -11934,7 +12055,7 @@ ApplicationWindow {
                         objectName: "studyRowMore:" + studyRow.modelData.id
                         anchors.right: parent.right
                         anchors.rightMargin: 6 * app.scale
-                        y: 5 * app.scale
+                        y: studyRow.groupHeight + 5 * app.scale
                         shown: studyRowMouse.containsMouse || studyRow.chosen
                         onMenuRequested: function(sceneX, sceneY) { app.openStudyRowMenu(studyRow.index, sceneX, sceneY) }
                     }
@@ -11985,7 +12106,7 @@ ApplicationWindow {
         }
         contentItem: ColumnLayout {
             spacing: 18 * app.scale
-            Label { text: "Clear History?"; color: desktop.foreground; font.pixelSize: 22 * app.scale; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            Label { text: "Clear History?"; color: desktop.foreground; font.pixelSize: app.modalTitleSize; font.weight: Font.Medium; Layout.fillWidth: true; Layout.rightMargin: app.modalTitleRoom; wrapMode: Text.Wrap }
             Label {
                 objectName: "clearHistoryExplanation"
                 text: "Remove all " + bible.history.length + (bible.history.length === 1 ? " passage" : " passages") + " and your recent searches from History in every window. Back and forward in each window still work."
@@ -12011,6 +12132,7 @@ ApplicationWindow {
     ModalCard {
         id: helpDialog
         objectName: "helpDialog"
+        escCap: false
         property string pendingAction: ""
         height: Math.min(660 * app.scale, app.height - 48)
         // Focus at once, while the modal is still fading in.
@@ -12235,13 +12357,18 @@ ApplicationWindow {
                 }
             }
             FineRule { objectName: "keybindingFooterRule"; Layout.fillWidth: true }
-            HintRow {
-                objectName: "keybindingHints"
-                theme: desktop
-                readonly property var current: keybindingResults.model[keybindingResults.currentIndex]
-                parts: [["Return", "select", () => app.activateKeybinding(current), !!current && app.actionAvailable(current)]]
-                pixelSize: 11 * app.scale
+            RowLayout {
                 Layout.fillWidth: true
+                spacing: 12 * app.scale
+                HintRow {
+                    objectName: "keybindingHints"
+                    theme: desktop
+                    readonly property var current: keybindingResults.model[keybindingResults.currentIndex]
+                    parts: [["Return", "select", () => app.activateKeybinding(current), !!current && app.actionAvailable(current)]]
+                    pixelSize: 11 * app.scale
+                    Layout.fillWidth: true
+                }
+                EscCap { objectName: "keybindingEsc"; onClicked: helpDialog.close() }
             }
         }
     }
@@ -12249,6 +12376,7 @@ ApplicationWindow {
     ModalCard {
         id: settingsDialog
         objectName: "settingsDialog"
+        escCap: false
         // Its sections, a tab each: Text (layout, size, line height), Show
         // (what the page shows), App (sound, animations, History, your
         // marks' files, About). It opens on the one last looked at.
@@ -12447,12 +12575,17 @@ ApplicationWindow {
                     }
                 }
             }
-            HintRow {
-                objectName: "settingsHints"
-                theme: desktop
-                pixelSize: 11 * app.scale
+            RowLayout {
                 Layout.fillWidth: true
-                parts: [[["H", "L"], settingsDialog.section === 0 ? "change" : "section"], ["Tab", "section"], app.moreHint]
+                spacing: 12 * app.scale
+                HintRow {
+                    objectName: "settingsHints"
+                    theme: desktop
+                    pixelSize: 11 * app.scale
+                    Layout.fillWidth: true
+                    parts: [[["H", "L"], settingsDialog.section === 0 ? "change" : "section"], ["Tab", "section"], app.moreHint]
+                }
+                EscCap { objectName: "settingsEsc"; onClicked: settingsDialog.close() }
             }
         }
         }
@@ -12476,11 +12609,44 @@ ApplicationWindow {
                     id: aboutContent
                     width: aboutScroll.availableWidth
                     spacing: 16
+                    // The app, its version, and its license on the title's line.
                     RowLayout {
-                        Label { text: desktop.appName; color: desktop.foreground; font.pixelSize: 30 * app.scale; font.weight: Font.Medium; font.letterSpacing: -1; Layout.fillWidth: true }
+                        Layout.rightMargin: app.modalTitleRoom
+                        spacing: 8 * app.scale
+                        Label { text: desktop.appName; color: desktop.foreground; font.pixelSize: app.modalTitleSize; font.weight: Font.Medium }
+                        Label { objectName: "aboutVersion"; text: desktop.version + " · MIT license"; color: desktop.muted; font.pixelSize: 12 * app.scale; Layout.fillWidth: true }
                     }
-                    Label { text: "About & Attribution"; color: desktop.foreground; font.pixelSize: 18 * app.scale; Layout.fillWidth: true; wrapMode: Text.Wrap }
                     Label { text: "An offline Bible reader with local highlights, tags, and Markdown notes."; color: desktop.foreground; wrapMode: Text.Wrap; Layout.fillWidth: true; font.pixelSize: 14 * app.scale; lineHeight: 1.4 }
+                    // What it shows, where each comes from, and under what terms.
+                    GridLayout {
+                        id: aboutTable
+                        objectName: "aboutTable"
+                        Layout.fillWidth: true
+                        columns: 3
+                        columnSpacing: 16 * app.scale
+                        rowSpacing: 6 * app.scale
+                        readonly property var rows: [["What", "Source", "License"]].concat(
+                            bible.ready ? [[bible.versionAbbreviation || bible.edition, "AO Lab", "its own terms, below"]] : []).concat([
+                            ["Cross-references", "OpenBible.info", "CC BY 4.0"],
+                            ["Greek and Hebrew", "Berean interlinear", "public domain"],
+                            ["Lexicon", "STEPBible · Tyndale House", "CC BY 4.0"]])
+                        Repeater {
+                            model: aboutTable.rows.length * 3
+                            delegate: Label {
+                                required property int index
+                                readonly property int column: index % 3
+                                readonly property bool head: index < 3
+                                // (A row going, as a version is removed, reads as nothing.)
+                                text: (aboutTable.rows[Math.floor(index / 3)] || [])[column] || ""
+                                textFormat: Text.PlainText
+                                color: head ? app.tint(desktop.muted, 0.75) : column === 0 ? desktop.foreground : column === 1 ? desktop.accent : desktop.muted
+                                font.pixelSize: (head ? 11 : 13) * app.scale
+                                wrapMode: Text.Wrap
+                                Layout.fillWidth: column > 0
+                                Layout.alignment: Qt.AlignTop
+                            }
+                        }
+                    }
                     FineRule { Layout.fillWidth: true }
                     Label { objectName: "aboutEdition"; text: bible.ready ? bible.edition : "No version installed"; textFormat: Text.PlainText; color: desktop.foreground; wrapMode: Text.Wrap; Layout.fillWidth: true; font.pixelSize: 14 * app.scale }
                     Label { objectName: "aboutCopyright"; text: bible.versionCopyright; textFormat: Text.PlainText; visible: text.length > 0; color: desktop.muted; wrapMode: Text.Wrap; Layout.fillWidth: true; font.pixelSize: 12 * app.scale; lineHeight: 1.4 }
@@ -12492,7 +12658,7 @@ ApplicationWindow {
                     }
                     Label { objectName: "aboutCrossReferences"; text: "Cross-references beyond a version's own: \u201cCross references\u201d by OpenBible.info (openbible.info/labs/cross-references), licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0), converted for " + desktop.appName + ": entries without positive votes dropped, duplicates merged. Community-ranked; they follow the version's own in See also."; color: desktop.muted; wrapMode: Text.Wrap; Layout.fillWidth: true; font.pixelSize: 12 * app.scale }
                     Label { objectName: "aboutStudy"; text: "Commentaries, and the Greek and Hebrew words of each verse (the Berean Standard Bible's interlinear tables, in the public domain), come from AO Lab when you add them; Commentaries and words lists each one's rights. The brief lexicon they are read with: the Translators Brief lexicons of Extended Strongs, data created by STEPBible.org based on work at Tyndale House Cambridge (STEPBible.github.io/STEPBible-Data), licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0), converted for " + desktop.appName + ": one entry a Strong's number, markup removed, the Hebrew definitions left out."; color: desktop.muted; wrapMode: Text.Wrap; Layout.fillWidth: true; font.pixelSize: 12 * app.scale }
-                    Label { text: desktop.appName + " " + desktop.version + " · Application code licensed under MIT\nNo account required"; color: desktop.muted; font.pixelSize: 11 * app.scale; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                    Label { text: "All text and all marks stay on this device. No account."; color: desktop.muted; font.pixelSize: 12 * app.scale; wrapMode: Text.Wrap; Layout.fillWidth: true }
                     QuietButton { text: "Open local data folder ↗"; compact: true; onClicked: desktop.openExternal("file://" + bible.dataDirectory()) }
                 }
             }
@@ -12718,14 +12884,29 @@ ApplicationWindow {
                             // Downloaded, it is read into the library: the same bar goes on.
                             readonly property bool importing: bible.busy && app.importingCatalogId === catalogRow.modelData.id
                             readonly property real progress: Math.max(0, Math.min(1, importing ? bible.importProgress : catalog.progress))
-                            Label { text: catalogRow.modelData.abbreviation + " · " + catalogRow.modelData.name; textFormat: Text.PlainText; color: desktop.foreground; font.pixelSize: 14 * importGuide.uiScale; wrapMode: Text.Wrap; Layout.fillWidth: true }
-                            // What it is, when, how big, under what terms, and what it carries.
-                            Label { objectName: "catalogDescription:" + catalogRow.modelData.id; text: catalogRow.modelData.blurb || catalogRow.modelData.description; textFormat: Text.PlainText; color: desktop.foreground; font.pixelSize: 13 * importGuide.uiScale; wrapMode: Text.Wrap; Layout.fillWidth: true }
-                            Label {
-                                objectName: "catalogFacts:" + catalogRow.modelData.id
-                                text: catalogRow.modelData.compatibilityReason || (catalogRow.modelData.languageEnglishName || catalogRow.modelData.language)
-                                textFormat: Text.PlainText; color: desktop.muted; font.pixelSize: 12 * app.scale; wrapMode: Text.Wrap; Layout.fillWidth: true
+                            // One line: the abbreviation in its own column, the name, then what it is in.
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 10 * importGuide.uiScale
+                                Label {
+                                    text: catalogRow.modelData.abbreviation
+                                    textFormat: Text.PlainText; elide: Text.ElideRight
+                                    color: catalogRow.current ? desktop.accent : desktop.foreground
+                                    font.pixelSize: 13 * importGuide.uiScale; font.weight: Font.Medium
+                                    Layout.preferredWidth: Math.round(56 * importGuide.uiScale)
+                                    Layout.alignment: Qt.AlignTop
+                                }
+                                Label { text: catalogRow.modelData.name; textFormat: Text.PlainText; color: desktop.foreground; font.pixelSize: 14 * importGuide.uiScale; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                                Label {
+                                    objectName: "catalogFacts:" + catalogRow.modelData.id
+                                    text: catalogRow.modelData.compatibilityReason || (catalogRow.modelData.languageEnglishName || catalogRow.modelData.language)
+                                    textFormat: Text.PlainText; color: desktop.muted; font.pixelSize: 11 * app.scale
+                                    horizontalAlignment: Text.AlignRight; wrapMode: Text.Wrap
+                                    Layout.maximumWidth: catalogRow.width * 0.4; Layout.alignment: Qt.AlignTop
+                                }
                             }
+                            // What it is, when, how big, under what terms, and what it carries.
+                            Label { objectName: "catalogDescription:" + catalogRow.modelData.id; text: catalogRow.modelData.blurb || catalogRow.modelData.description; textFormat: Text.PlainText; color: desktop.muted; font.pixelSize: 12.5 * importGuide.uiScale; wrapMode: Text.Wrap; Layout.fillWidth: true }
                             // The download's progress, then the import's, in its own card.
                             ProgressBar { objectName: "catalogProgress:" + catalogRow.modelData.id; visible: catalogRowContent.downloading || catalogRowContent.importing; Layout.fillWidth: true; from: 0; to: 1; value: catalogRowContent.progress; indeterminate: catalogRowContent.progress <= 0 }
                             Label {
@@ -12848,7 +13029,7 @@ ApplicationWindow {
                     id: detailsContent
                     width: detailsScroll.availableWidth
                     spacing: 16 * app.scale
-                    Label { text: "Details & Attribution"; color: desktop.foreground; font.pixelSize: 22 * app.scale; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                    Label { text: "Details & Attribution"; color: desktop.foreground; font.pixelSize: app.modalTitleSize; font.weight: Font.Medium; wrapMode: Text.Wrap; Layout.fillWidth: true; Layout.rightMargin: app.modalTitleRoom }
                     Label { text: catalogDetails.entry ? catalogDetails.entry.name : ""; textFormat: Text.PlainText; color: desktop.foreground; wrapMode: Text.Wrap; Layout.fillWidth: true }
                     Label { objectName: "catalogCopyright"; text: catalogDetails.entry ? catalogDetails.entry.copyright : ""; textFormat: Text.PlainText; color: desktop.muted; wrapMode: Text.Wrap; Layout.fillWidth: true }
                     QuietButton { objectName: "catalogProvider"; text: "Version permissions ↗"; visible: !!catalogDetails.entry && !!catalogDetails.entry.detailsUrl; compact: true; onClicked: desktop.openExternal(catalogDetails.entry.detailsUrl) }
@@ -12910,8 +13091,8 @@ ApplicationWindow {
             }
             Label {
                 text: "Back up your marks"
-                color: desktop.foreground; font.pixelSize: 22 * app.scale
-                Layout.fillWidth: true; wrapMode: Text.Wrap
+                color: desktop.foreground; font.pixelSize: app.modalTitleSize; font.weight: Font.Medium
+                Layout.fillWidth: true; Layout.rightMargin: app.modalTitleRoom; wrapMode: Text.Wrap
             }
             OverlayScrollView {
                 id: backupScopeScroll
@@ -13003,8 +13184,8 @@ ApplicationWindow {
             Label {
                 text: "Restore this backup?"
                 color: desktop.foreground
-                font.pixelSize: 22 * app.scale
-                Layout.fillWidth: true
+                font.pixelSize: app.modalTitleSize; font.weight: Font.Medium
+                Layout.fillWidth: true; Layout.rightMargin: app.modalTitleRoom
                 wrapMode: Text.Wrap
             }
             Label {
@@ -13110,7 +13291,7 @@ ApplicationWindow {
         onClosed: app.restorePanelFocus()
         contentItem: ColumnLayout {
             spacing: 16 * app.scale
-            Label { objectName: "focusedErrorTitle"; text: app.errorTitle; textFormat: Text.PlainText; color: desktop.foreground; font.pixelSize: 22 * app.scale; wrapMode: Text.Wrap; Layout.fillWidth: true }
+            Label { objectName: "focusedErrorTitle"; text: app.errorTitle; textFormat: Text.PlainText; color: desktop.foreground; font.pixelSize: app.modalTitleSize; font.weight: Font.Medium; wrapMode: Text.Wrap; Layout.fillWidth: true; Layout.rightMargin: app.modalTitleRoom }
             Label { objectName: "focusedErrorMessage"; text: errorDialog.message; textFormat: Text.PlainText; color: desktop.foreground; wrapMode: Text.Wrap; Layout.fillWidth: true; Accessible.role: Accessible.AlertMessage }
             QuietButton { id: errorDismiss; objectName: "errorDialogDismiss"; text: "Dismiss"; Layout.alignment: Qt.AlignRight; onClicked: errorDialog.close() }
             HintRow {

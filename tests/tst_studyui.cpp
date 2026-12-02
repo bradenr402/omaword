@@ -451,7 +451,7 @@ private slots:
         QCoreApplication::processEvents();
         QCOMPARE(item("peekHints")->implicitHeight(), hintsHeight);
         QCOMPARE(item("peekHintsPart:switch")->width(), firstWidth);
-        QVERIFY(item("peekHintsPart:switch")->isVisible()); QVERIFY(!item("peekHintsPart:copy")->isVisible());
+        QVERIFY(item("peekHintsPart:switch")->isVisible()); QTRY_VERIFY(!item("peekHintsPart:copy")->isVisible());
         item("peekHints")->setWidth(hintsWidth);
         QTRY_VERIFY(item("peekHintsPart:copy")->isVisible());
         verifyPeekFits();
@@ -804,9 +804,19 @@ private slots:
         QCOMPARE(rows()[0].toMap()["title"].toString(), QStringLiteral("so \u00b7 Adverb"));
         QVERIFY2(rows()[2].toMap()["text"].toString().startsWith(QStringLiteral("\u1f20\u03b3\u03ac\u03c0\u03b7\u03c3\u03b5\u03bd   \u0113gap\u0113sen\nG0025 \u1f00\u03b3\u03b1\u03c0\u03ac\u03c9 \u00b7 to love")),
                  qPrintable(rows()[2].toMap()["text"].toString()));
-        QCOMPARE(object("peekHints")->property("plainText").toString(), QString("enter study    y copy    ? more"));
+        QCOMPARE(object("peekHints")->property("plainText").toString(), QString("h l word    enter study    y copy    ? more"));
+        // The words are a strip, a cell each (as written, as said, as translated),
+        // with the current one's dictionary form and parsing in the line under it; h and l step too.
+        QVERIFY(item("peekStrip")->isVisible()); QVERIFY(!item("peekRows")->isVisible());
+        QVERIFY(item("peekRow:0") && item("peekRow:2"));
+        QCOMPARE(item("peekRow:0")->y(), item("peekRow:1")->y()); QVERIFY(item("peekRow:1")->x() > item("peekRow:0")->x());
+        QCOMPARE(object("peekWordGloss:0")->property("text").toString(), QString("so"));
+        QVERIFY(object("peekWordDetail")->property("text").toString().contains("Adverb"));
+        key(Qt::Key_L); QCOMPARE(card->property("currentRow").toInt(), 1);
+        key(Qt::Key_H); QCOMPARE(card->property("currentRow").toInt(), 0);
         key(Qt::Key_K); QCOMPARE(card->property("currentRow").toInt(), 0);
         key(Qt::Key_J); key(Qt::Key_J); key(Qt::Key_J); QCOMPARE(card->property("currentRow").toInt(), 2);
+        QVERIFY(object("peekWordDetail")->property("text").toString().contains("G0025"));
         // enter: the word studied; its lexicon entry first, then the verses with it as the version read has them.
         key(Qt::Key_Return);
         QTRY_COMPARE(object("peekTitle")->property("text").toString(), QStringLiteral("\u1f00\u03b3\u03b1\u03c0\u03ac\u03c9 \u00b7 2 verses"));

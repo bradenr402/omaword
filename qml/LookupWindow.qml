@@ -68,16 +68,62 @@ Window {
     readonly property bool choosable: versionOrder.length > 1
     function tint(color, alpha) { return Qt.rgba(color.r, color.g, color.b, alpha) }
 
+    // Words, where what is typed names no passage: the verses that have them,
+    // a concordance line each (the palette's Bible search, in this window).
+    property string wordQuery: ""
+    property var wordRows: []
+    property int wordBooks: 0
+    readonly property bool words: wordQuery.length > 0
+    readonly property var rows: candidates.length ? candidates : wordRows
+    readonly property string wordStatus: !words ? "" : lookup.backend.searchBusy ? "Searching…"
+        : lookup.backend.searchError ? lookup.backend.searchError
+        : !wordRows.length ? "No verse has “" + wordQuery + "”."
+        : lookup.backend.searchResultCount + (lookup.backend.searchResultCount === 1 ? " result · " : " results · ") + wordBooks + (wordBooks === 1 ? " book" : " books")
+    Timer { id: wordTimer; interval: 180; onTriggered: if (lookup.wordQuery.length) lookup.backend.searchScripture(lookup.wordQuery) }
+    Connections {
+        target: lookup.backend
+        function onSearchChanged() {
+            if (!lookup.wordQuery.length || lookup.backend.searchBusy) return
+            // (Copies: the backend's rows are read again as they are later.)
+            lookup.wordRows = Array.from(lookup.backend.searchResults).map(function(row) {
+                const segment = Array.from(row.displaySegments || [])[0] || null
+                return { reference: String(row.reference), text: String(row.text || ""), start: segment ? segment.start : -1, length: segment ? segment.length : 0,
+                    segments: Array.from(row.displaySegments || []).map(function(part) { return { start: part.start, length: part.length } }) }
+            })
+            lookup.wordBooks = lookup.backend.searchBooks.length
+            lookup.current = Math.max(0, Math.min(lookup.current, lookup.wordRows.length - 1))
+        }
+    }
     function refresh() {
-        candidates = query.text.trim().length ? Array.from(lookup.backend.referenceCandidates(query.text, 6)) : []
+        const text = query.text.trim()
+        candidates = text.length ? Array.from(lookup.backend.referenceCandidates(query.text, 6)) : []
         current = 0
+        const typed = !candidates.length && /[A-Za-z\u00c0-\u024f]{2}/.test(text) ? text : ""
+        if (typed === wordQuery) return
+        wordQuery = typed
+        wordRows = []
+        if (typed.length) wordTimer.restart()
+        else { wordTimer.stop(); lookup.backend.cancelScriptureSearch() }
     }
     function move(delta) {
-        if (!candidates.length) return
-        current = Math.max(0, Math.min(candidates.length - 1, current + delta))
+        if (!rows.length) return
+        current = Math.max(0, Math.min(rows.length - 1, current + delta))
+        candidateList.positionViewAtIndex(current, ListView.Contain)
+    }
+    // A verse with its matches in the accent (the pane under the lines).
+    function markedVerse(row) {
+        if (!row || row.text === undefined) return ""
+        const escape = function(text) { return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") }
+        let out = "", at = 0
+        for (const part of row.segments) {
+            if (part.start < at) continue
+            out += escape(row.text.slice(at, part.start)) + "<b><font color=\"" + lookup.theme.accent + "\">" + escape(row.text.substr(part.start, part.length)) + "</font></b>"
+            at = part.start + part.length
+        }
+        return (out + escape(row.text.slice(at))).replace(/\n/g, "<br>")
     }
     function show(index) {
-        const row = candidates[index]
+        const row = rows[index]
         if (!row) { lookup.effects.play("error"); return }
         const passage = lookup.backend.readPassage(row.reference)
         if (passage.error) { status = passage.error; lookup.effects.play("error"); return }
@@ -113,6 +159,8 @@ Window {
             return row.book === highlighted.book && row.chapter === highlighted.chapter && row.start === highlighted.start && row.end === highlighted.end
         }) : -1
         current = same >= 0 ? same : Math.max(0, Math.min(index, candidates.length - 1))
+        // (Words are found again, in the version now read.)
+        if (wordQuery.length) { wordRows = []; wordTimer.restart() }
         if (!shown) return
         const passage = lookup.backend.readScope(shown.scope)
         if (!passage.error) { shown = passage; status = ""; return }
@@ -304,20 +352,74 @@ Window {
             Layout.fillHeight: true
             clip: true
             spacing: Math.round(2 * lookup.controlScale)
-            model: lookup.candidates
+            model: lookup.rows
             currentIndex: lookup.current
             delegate: Rectangle {
                 id: candidate
                 required property var modelData
                 required property int index
+                // A verse found by its words: one concordance line.
+                readonly property bool line: modelData.text !== undefined
                 objectName: "lookupCandidate:" + index
                 width: candidateList.width
-                implicitHeight: candidateColumn.implicitHeight + Math.round(12 * lookup.controlScale)
+                implicitHeight: line ? Math.round(30 * lookup.controlScale) : candidateColumn.implicitHeight + Math.round(12 * lookup.controlScale)
+                Item {
+                    id: wordLine
+                    objectName: "lookupLine:" + candidate.index
+                    visible: candidate.line
+                    // The same room at each side as the pane under the lines.
+                    x: Math.round(12 * lookup.controlScale)
+                    width: parent.width - 2 * x
+                    height: parent.height
+                    readonly property string words: visible ? candidate.modelData.text.replace(/\n/g, " ") : ""
+                    readonly property bool matched: visible && candidate.modelData.start >= 0
+                    readonly property string before: matched ? words.slice(0, candidate.modelData.start) : ""
+                    readonly property real referenceWidth: Math.round(width * 0.27)
+                    readonly property real matchX: referenceWidth + (matched ? Math.round((width - referenceWidth) * 0.38) : 0)
+                    readonly property color quiet: candidate.index === lookup.current ? lookup.theme.foreground : lookup.theme.muted
+                    Text {
+                        width: wordLine.referenceWidth - Math.round(10 * lookup.controlScale)
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: wordLine.visible ? candidate.modelData.reference : ""
+                        textFormat: Text.PlainText; elide: Text.ElideRight
+                        color: wordLine.quiet
+                        font.family: lookup.theme.fontFamily; font.pixelSize: Math.round(12 * lookup.controlScale)
+                    }
+                    Text {
+                        x: wordLine.referenceWidth
+                        width: Math.max(0, wordLine.matchX - x - (/\s$/.test(wordLine.before) ? Math.round(4 * lookup.controlScale) : 0))
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: wordLine.before.replace(/\s+$/, "")
+                        textFormat: Text.PlainText; elide: Text.ElideLeft; horizontalAlignment: Text.AlignRight
+                        color: wordLine.quiet
+                        font.family: lookup.theme.fontFamily; font.pixelSize: Math.round(13 * lookup.controlScale)
+                    }
+                    Text {
+                        id: wordMatch
+                        objectName: "lookupLineMatch:" + candidate.index
+                        x: wordLine.matchX
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: wordLine.matched ? wordLine.words.substr(candidate.modelData.start, candidate.modelData.length) : ""
+                        textFormat: Text.PlainText
+                        color: lookup.theme.accent
+                        font.family: lookup.theme.fontFamily; font.pixelSize: Math.round(13 * lookup.controlScale); font.weight: Font.DemiBold
+                    }
+                    Text {
+                        x: wordMatch.x + wordMatch.width
+                        width: Math.max(0, parent.width - x)
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: wordLine.matched ? wordLine.words.slice(candidate.modelData.start + candidate.modelData.length) : wordLine.words
+                        textFormat: Text.PlainText; elide: Text.ElideRight
+                        color: wordLine.quiet
+                        font.family: lookup.theme.fontFamily; font.pixelSize: Math.round(13 * lookup.controlScale)
+                    }
+                }
                 radius: Math.min(lookup.theme.cornerRadius, width / 2, height / 2)
                 color: index === lookup.current ? Qt.rgba(lookup.theme.accent.r, lookup.theme.accent.g, lookup.theme.accent.b, 0.11) : "transparent"
                 Column {
                     id: candidateColumn
-                    x: Math.round(10 * lookup.controlScale)
+                    visible: !candidate.line
+                    x: Math.round(12 * lookup.controlScale)
                     y: Math.round(6 * lookup.controlScale)
                     width: parent.width - 2 * x
                     spacing: Math.round(2 * lookup.controlScale)
@@ -332,7 +434,7 @@ Window {
                     }
                     Text {
                         width: parent.width
-                        text: lookup.preview(candidate.modelData)
+                        text: candidate.line ? "" : lookup.preview(candidate.modelData)
                         textFormat: Text.PlainText
                         color: lookup.theme.muted
                         font.family: lookup.theme.fontFamily
@@ -353,10 +455,34 @@ Window {
                 visible: candidateList.count === 0
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
-                text: query.text.trim().length ? "No passage matches “" + query.text.trim() + "”." : "Type a passage to look it up."
+                text: lookup.words ? lookup.wordStatus : query.text.trim().length ? "No passage matches “" + query.text.trim() + "”." : "Type a passage, or words to find."
                 color: lookup.theme.muted
                 font.family: lookup.theme.fontFamily
                 font.pixelSize: Math.round(13 * lookup.controlScale)
+            }
+        }
+        // The whole verse of the line the cursor is on, its matches marked.
+        Rectangle {
+            objectName: "lookupVerse"
+            visible: !lookup.reading && lookup.words && lookup.wordRows.length > 0
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.round(84 * lookup.controlScale)
+            color: lookup.theme.surface
+            radius: Math.min(lookup.theme.cornerRadius, Math.round(8 * lookup.controlScale))
+            clip: true
+            Text {
+                objectName: "lookupVerseText"
+                x: Math.round(12 * lookup.controlScale); y: x
+                width: parent.width - 2 * x
+                height: parent.height - 2 * y
+                clip: true
+                text: parent.visible ? lookup.markedVerse(lookup.wordRows[lookup.current]) : ""
+                textFormat: Text.StyledText
+                wrapMode: Text.Wrap
+                color: lookup.theme.foreground
+                font.family: lookup.theme.fontFamily
+                font.pixelSize: Math.round(13 * lookup.controlScale)
+                lineHeight: 1.35
             }
         }
         Flickable {
@@ -402,7 +528,7 @@ Window {
             objectName: "lookupStatus"
             visible: text.length > 0
             Layout.fillWidth: true
-            text: lookup.status
+            text: lookup.status || (!lookup.reading && lookup.wordRows.length ? lookup.wordStatus : "")
             textFormat: Text.PlainText
             color: lookup.theme.muted
             font.family: lookup.theme.fontFamily
@@ -418,7 +544,7 @@ Window {
             parts: lookup.reading
                 ? [["Y", "copy", function() { lookup.copy(false) }], ["Return", "open in " + lookup.theme.appName, lookup.openInReader],
                    ["Backspace", "back", lookup.back], version]
-                : [["Return", "show", function() { lookup.show(lookup.current) }, lookup.candidates.length > 0], version]
+                : [["Return", "show", function() { lookup.show(lookup.current) }, lookup.rows.length > 0], version]
         }
     }
     AppContextMenu {

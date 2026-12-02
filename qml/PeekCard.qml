@@ -28,6 +28,12 @@ Popup {
     // words at full ink and the rest muted: what a version says otherwise.
     property var rows: []
     property int currentRow: 0
+    // How the rows are laid out: "words" is a strip of a verse's words (rows
+    // with word, said, gloss, detail), the current one's detail under it;
+    // "compare" has each version's name in a column at the left; "wordVerses"
+    // heads the list with the word (row 0: lemma, said, number, meaning).
+    property string kind: ""
+    readonly property bool strip: kind === "words" && rows.length > 0
     property point origin: Qt.point(0, 0)
     signal keyPressed(var event)
     signal rowClicked(int index)
@@ -100,14 +106,14 @@ Popup {
             id: rowList
             objectName: "peekRows"
             KineticScroll { animated: !!card.theme.animations }
-            visible: card.rows.length > 0
+            visible: card.rows.length > 0 && !card.strip
             Layout.fillWidth: true
             Layout.preferredHeight: visible ? Math.min(contentHeight, 0.5 * ((card.parent as Item)?.height ?? 600)) : 0
             Layout.topMargin: visible ? 6 * card.uiScale : 0
             Layout.bottomMargin: visible ? 6 * card.uiScale : 0
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            model: card.rows
+            model: card.strip ? [] : card.rows
             currentIndex: card.currentRow
             onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
             delegate: Rectangle {
@@ -115,30 +121,53 @@ Popup {
                 required property var modelData
                 required property int index
                 readonly property bool current: index === card.currentRow
+                // Compare: the version's name in a column of its own, its words beside it.
+                readonly property bool beside: card.kind === "compare"
+                readonly property real nameWidth: beside ? Math.round(92 * card.uiScale) : 0
+                // Word study: the word heads the list, and its verses are a line each.
+                readonly property bool head: card.kind === "wordVerses" && index === 0
+                readonly property bool verseLine: card.kind === "wordVerses" && index > 0
                 objectName: "peekRow:" + index
                 width: rowList.width
-                implicitHeight: rowColumn.implicitHeight + 12 * card.uiScale
+                implicitHeight: (beside ? Math.max(rowTitle.implicitHeight, rowText.implicitHeight) : rowColumn.implicitHeight) + 12 * card.uiScale
+                    + (head ? 22 * card.uiScale : 0)
                 color: current ? Qt.rgba(card.theme.accent.r, card.theme.accent.g, card.theme.accent.b, 0.11) : "transparent"
+                // (Under the word: where its verses begin.)
+                Text {
+                    visible: row.head && card.rows.length > 1
+                    x: 14 * card.uiScale
+                    anchors.bottom: parent.bottom; anchors.bottomMargin: 4 * card.uiScale
+                    text: "VERSES"
+                    color: Qt.rgba(card.theme.muted.r, card.theme.muted.g, card.theme.muted.b, 0.75)
+                    font.family: card.theme.fontFamily
+                    font.pixelSize: 10.5 * card.uiScale
+                    font.letterSpacing: 0.8 * card.uiScale
+                }
                 Column {
                     id: rowColumn
                     x: 14 * card.uiScale
                     y: 6 * card.uiScale
                     width: parent.width - 28 * card.uiScale
-                    spacing: 2 * card.uiScale
+                    spacing: (row.beside ? -rowTitle.implicitHeight : 2 * card.uiScale)
                     Text {
+                        id: rowTitle
                         objectName: "peekRowTitle:" + row.index
-                        width: parent.width
+                        width: row.beside ? row.nameWidth - 8 * card.uiScale : parent.width
                         text: row.modelData.title
                         textFormat: Text.PlainText
-                        color: row.current ? card.theme.accent : card.theme.muted
+                        color: row.current ? card.theme.accent : row.head ? card.theme.foreground : card.theme.muted
                         font.family: card.theme.fontFamily
-                        font.pixelSize: 12 * card.uiScale
+                        font.pixelSize: (row.head ? 14 : 12) * card.uiScale
                         font.weight: Font.Medium
                         elide: Text.ElideRight
                     }
                     Text {
+                        id: rowText
                         objectName: "peekRowText:" + row.index
-                        width: parent.width
+                        x: row.nameWidth
+                        width: parent.width - x
+                        maximumLineCount: row.verseLine ? 1 : 1000
+                        elide: row.verseLine ? Text.ElideRight : Text.ElideNone
                         // A version listed without a passage (Open beside, nothing selected) has its name alone.
                         visible: text.length > 0
                         readonly property string plainText: row.modelData.text
@@ -146,9 +175,9 @@ Popup {
                         text: marked ? card.markedText(plainText, row.modelData.differs) : plainText
                         textFormat: marked ? Text.StyledText : Text.PlainText
                         wrapMode: Text.Wrap
-                        color: row.modelData.muted || marked ? card.theme.muted : card.theme.foreground
+                        color: row.modelData.muted || marked || row.verseLine ? card.theme.muted : card.theme.foreground
                         font.family: card.theme.fontFamily
-                        font.pixelSize: 14 * card.uiScale
+                        font.pixelSize: (row.verseLine ? 13 : 14) * card.uiScale
                         lineHeight: 1.25
                     }
                 }
@@ -157,6 +186,80 @@ Popup {
                     cursorShape: Qt.PointingHandCursor
                     onClicked: card.rowClicked(row.index)
                 }
+            }
+        }
+        // A verse's words as a strip: each as written, as said, and as translated,
+        // the current one tinted and told of under the strip.
+        Flickable {
+            id: stripView
+            objectName: "peekStrip"
+            KineticScroll { animated: !!card.theme.animations }
+            visible: card.strip
+            Layout.fillWidth: true
+            Layout.preferredHeight: visible ? Math.min(stripFlow.height + 12 * card.uiScale, 0.4 * ((card.parent as Item)?.height ?? 600)) : 0
+            Layout.topMargin: visible ? 6 * card.uiScale : 0
+            contentHeight: stripFlow.height + 12 * card.uiScale
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            Flow {
+                id: stripFlow
+                x: 10 * card.uiScale
+                width: stripView.width - 2 * x
+                spacing: 4 * card.uiScale
+                Repeater {
+                    model: card.strip ? card.rows : []
+                    delegate: Rectangle {
+                        id: word
+                        required property var modelData
+                        required property int index
+                        readonly property bool current: index === card.currentRow
+                        objectName: "peekRow:" + index
+                        width: wordColumn.width + 12 * card.uiScale
+                        height: wordColumn.height + 8 * card.uiScale
+                        radius: Math.min(card.theme.cornerRadius || 0, 6 * card.uiScale)
+                        color: current ? Qt.rgba(card.theme.accent.r, card.theme.accent.g, card.theme.accent.b, 0.2)
+                            : wordMouse.containsMouse ? Qt.rgba(card.theme.foreground.r, card.theme.foreground.g, card.theme.foreground.b, 0.05) : "transparent"
+                        onCurrentChanged: if (current) { if (y < stripView.contentY) stripView.contentY = y
+                            else if (y + height > stripView.contentY + stripView.height) stripView.contentY = y + height - stripView.height }
+                        Column {
+                            id: wordColumn
+                            x: 6 * card.uiScale; y: 4 * card.uiScale
+                            spacing: 1 * card.uiScale
+                            Text { text: word.modelData.word || ""; textFormat: Text.PlainText; color: card.theme.foreground; font.family: card.theme.fontFamily; font.pixelSize: 15 * card.uiScale }
+                            Text { text: word.modelData.said || ""; textFormat: Text.PlainText; color: card.theme.muted; font.family: card.theme.fontFamily; font.pixelSize: 10.5 * card.uiScale }
+                            Text { objectName: "peekWordGloss:" + word.index; text: word.modelData.gloss || ""; textFormat: Text.PlainText; color: card.theme.accent; font.family: card.theme.fontFamily; font.pixelSize: 12 * card.uiScale }
+                        }
+                        MouseArea {
+                            id: wordMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: card.rowClicked(word.index)
+                        }
+                    }
+                }
+            }
+        }
+        Rectangle {
+            visible: card.strip
+            Layout.fillWidth: true
+            Layout.margins: visible ? 10 * card.uiScale : 0
+            Layout.topMargin: visible ? 2 * card.uiScale : 0
+            implicitHeight: visible ? wordDetail.implicitHeight + 14 * card.uiScale : 0
+            color: card.theme.surface
+            radius: Math.min(card.theme.cornerRadius || 0, 6 * card.uiScale)
+            Text {
+                id: wordDetail
+                objectName: "peekWordDetail"
+                x: 10 * card.uiScale; y: 7 * card.uiScale
+                width: parent.width - 2 * x
+                text: card.strip && card.rows[card.currentRow] ? card.rows[card.currentRow].detail || "" : ""
+                textFormat: Text.StyledText
+                wrapMode: Text.Wrap
+                color: card.theme.muted
+                font.family: card.theme.fontFamily
+                font.pixelSize: 12.5 * card.uiScale
+                lineHeight: 1.3
             }
         }
         Flickable {

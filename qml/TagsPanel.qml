@@ -495,7 +495,9 @@ Item {
                 search.activeFocus && !query.length ? ["Backspace", "back", function() { panel.back() }] : pageKey, app.moreHint]
         }
         return [["Space", "toggle", function() { panel.pickerEnter() }, inList && scopeValid && !bible.busy],
-            ["Return", "toggle / create", function() { panel.pickerEnter() }, enter && scopeValid && !bible.busy], pageKey]
+            ["Return", "toggle / create", function() { panel.pickerEnter() }, enter && scopeValid && !bible.busy],
+            search.activeFocus && !query.length && exactIds.length && scopeValid
+                ? ["Backspace", "remove last", function() { panel.toggleTag(panel.exactIds[panel.exactIds.length - 1]) }, !bible.busy] : null, pageKey]
     }
     // See also keys: the keyboard in See also, not typing, behind the picker or
     // a menu, or while closing.
@@ -1029,7 +1031,11 @@ Item {
                         : !panel.editingScope ? "Tags"
                         : "Tags · " + panel.editingScope.reference
                             + (panel.editingScope.versionId !== panel.bible.versionId ? " · " + panel.versionName(panel.editingScope) : "")
-                    font.pixelSize: 14 * panel.controlScale
+                    // The picker's is a quiet label over its field.
+                    font.pixelSize: (panel.page === "picker" ? 11 : 14) * panel.controlScale
+                    font.capitalization: panel.page === "picker" ? Font.AllUppercase : Font.MixedCase
+                    font.letterSpacing: panel.page === "picker" ? 0.8 * panel.controlScale : 0
+                    color: panel.page === "picker" ? panel.desktop.muted : panel.desktop.foreground
                 }
                 TagButton { text: "Back"; visible: panel.page === "manage"; onClicked: panel.back() }
                 TagButton { objectName: "manageTags"; text: "Manage"; visible: panel.page === "picker"; onClicked: panel.manage() }
@@ -1063,16 +1069,39 @@ Item {
                 objectName: "tagSearch"
                 Layout.fillWidth: true
                 visible: panel.confirmation === null
-                placeholderText: panel.page === "picker" ? "Find or create a tag…" : "Filter tags…"
                 text: panel.query
                 onTextEdited: panel.query = text
                 onAccepted: panel.pickerEnter()
                 Keys.onDownPressed: { if (tagList.count) { tagList.currentIndex = 0; tagList.forceActiveFocus() } }
-                // Backspace in an empty Manage filter goes back to the picker.
+                // The passage's tags are in the field, in the accent, before what
+                // is typed: plain text, no chips.
+                readonly property string tokens: panel.page === "picker" && panel.scopeValid
+                    ? panel.exactIds.map(function(id) { const tag = panel.tagById(id); return tag ? "#" + tag.name : "" }).filter(function(name) { return name.length }).join(" ") : ""
+                leftPadding: padding + (tokens.length ? Math.min(tagTokens.implicitWidth, width * 0.6) + 8 * panel.controlScale : 0)
+                placeholderText: tokens.length ? "" : panel.page === "picker" ? "Find or create a tag…" : "Filter tags…"
+                Text {
+                    id: tagTokens
+                    objectName: "tagTokens"
+                    visible: search.tokens.length > 0
+                    x: search.padding
+                    width: Math.min(implicitWidth, search.width * 0.6)
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: search.tokens
+                    textFormat: Text.PlainText
+                    elide: Text.ElideLeft
+                    color: panel.desktop.accent
+                    font: search.font
+                }
+                // Backspace in an empty Manage filter goes back to the picker; in
+                // the picker's empty field it takes the passage's last tag off.
                 Keys.onPressed: function(event) {
-                    if (event.key === Qt.Key_Backspace && event.modifiers === Qt.NoModifier && !text.length && panel.page === "manage") {
+                    if (event.key !== Qt.Key_Backspace || event.modifiers !== Qt.NoModifier || text.length) return
+                    if (panel.page === "manage") {
                         event.accepted = true
                         panel.back()
+                    } else if (panel.exactIds.length && panel.scopeValid && !panel.bible.busy) {
+                        event.accepted = true
+                        panel.toggleTag(panel.exactIds[panel.exactIds.length - 1])
                     }
                 }
             }
