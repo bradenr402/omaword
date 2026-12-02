@@ -7,17 +7,20 @@ A minimal, keyboard-first Bible reader built with Qt Quick and C++ that follows 
 ![OmaWord reading John 1, with a highlighted passage, the verse read carrying a note, and the ribbon on Proverbs 6](screenshots/reader.png)
 
 <p>
-  <img src="screenshots/notes.png" alt="Notes beside the text, a note being written on John 1:6, with the chapter outline at the left" width="49%">
-  <img src="screenshots/desk.png" alt="The Desk: a Markdown study page of quotations, headings, and lists beside Proverbs 6" width="49%">
-  <img src="screenshots/marks.png" alt="Marks in a light theme: every highlight, tag, and note, one row per passage" width="49%">
-  <img src="screenshots/palette.png" alt="The passage palette over the reader, with the ribbon and recent passages" width="49%">
+  <img src="screenshots/notes.png" alt="Notes beside the text: a note in Markdown being written on John 1:6" width="49%">
+  <img src="screenshots/desk.png" alt="The Desk: a Markdown study page beside Proverbs 6, where the ribbon is" width="49%">
+  <img src="screenshots/marks.png" alt="Marks in a light theme: every highlight, tag, and note, in groups by book" width="49%">
+  <img src="screenshots/beside.png" alt="Genesis 1 in three versions beside each other, each column named at its top" width="49%">
+  <img src="screenshots/palette.png" alt="The passage palette over the reader: the ribbon, recent passages, and books, with a preview of the passage at the cursor" width="49%">
+  <img src="screenshots/search.png" alt="A search of the Bible for a word: the books with matches at the left, each result one line, and the complete verse below" width="49%">
+  <img src="screenshots/words.png" alt="The Greek words of Acts 2:38 over the reader, each as written, as said, and as translated" width="49%">
+  <img src="screenshots/focus.png" alt="Focus mode on Acts 2: the verse read at full strength, the rest of the chapter dimmed, and nothing else on screen" width="49%">
 </p>
 <p align="center">
-  <img src="screenshots/focus.png" alt="Focus mode on Acts 2: the verse read at full strength, the rest of the chapter dimmed, and nothing else on screen" width="49%">
   <img src="screenshots/lookup.png" alt="The lookup window showing John 3:16 over the desktop" width="49%">
 </p>
 
-Screenshots show the [NET](https://netbible.org) Bible®, quoted by permission (see [Credits](#credits)).
+Screenshots show the [NET](https://netbible.org) Bible®, quoted by permission (see [Credits](#credits)); the versions beside it are the Berean Standard Bible and the World English Bible, both in the public domain.
 
 ## Install
 
