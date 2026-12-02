@@ -855,8 +855,8 @@ Item {
             }
         }
     }
-    // Each delegate occupies an image cell reserved by QTextDocument. The icon
-    // sits outside the opening bracket, in the cell's superscript area.
+    // Each delegate occupies an image cell reserved by QTextDocument: a light
+    // corner at each end of a range, its glyph after the closing one.
     Repeater {
         model: root.markerModel
         delegate: Item {
@@ -893,45 +893,36 @@ Item {
                     id: inlinePaint
                     objectName: root.namePrefix + "blockInlinePaint:" + inlineMarker.marker.kind + ":" + inlineMarker.marker.edge + ":" + inlineMarker.marker.reference
                     property color accent: root.theme.accent
-                    property real bracketTop: inlineMarker.marker.bracketTop
-                    property real bracketHeight: inlineMarker.marker.bracketHeight
-                    property real bracketX: inlineMarker.marker.bracketX
-                    property real paintWidth: inlineMarker.marker.paintWidth
-                    property bool rtl: inlineMarker.marker.rtl
-                    // (Its wobble's seed.)
-                    property int position: inlineMarker.marker.position
-                    onBracketTopChanged: requestPaint()
-                    onBracketHeightChanged: requestPaint()
-                    onBracketXChanged: requestPaint()
-                    onPaintWidthChanged: requestPaint()
-                    onRtlChanged: requestPaint()
-                    onPositionChanged: requestPaint()
+                    // (All the geometry the paint reads; position is its wobble's seed.)
+                    readonly property var paintKey: { const m = inlineMarker.marker
+                        return [m.bracketTop, m.bracketHeight, m.baseline, m.bracketX, m.cornerX, m.cornerWidth, m.rtl, m.position, m.edge, width, height] }
+                    onPaintKeyChanged: requestPaint()
                     onAccentChanged: requestPaint()
-                    onWidthChanged: requestPaint()
-                    onHeightChanged: requestPaint()
                     onPaint: {
                         const ctx = getContext("2d")
                         ctx.reset()
+                        const data = inlineMarker.marker
+                        const w = data.cornerWidth
+                        if (!(w > 0)) return
                         ctx.fillStyle = accent
                         const lineWidth = Math.max(1, height / 18)
-                        if (rtl) { ctx.translate(width, 0); ctx.scale(-1, 1) }
-                        ctx.translate(bracketX, 0)
-                        const opening = inlineMarker.opening
-                        const bx = opening ? paintWidth * 0.78 : paintWidth * 0.65
-                        const tip = opening ? paintWidth - lineWidth / 2 : lineWidth / 2
+                        if (data.rtl) { ctx.translate(width, 0); ctx.scale(-1, 1) }
+                        ctx.translate(data.bracketX + data.cornerX, 0)
                         const k = root.readerScale > 0 ? root.readerScale : 1
-                        // Fold the wobble inward so ink stays in the bracket box.
-                        const amp = Math.min(0.8 * k, Math.abs(tip - bx) / 3, bracketHeight / 8)
-                        const top = bracketTop + lineWidth / 2 + amp
-                        const bottom = bracketTop + bracketHeight - lineWidth / 2 - amp
-                        const data = inlineMarker.marker
+                        const near = lineWidth / 2, far = w - lineWidth / 2
+                        // Fold the wobble inward so ink stays in the corner's box.
+                        const amp = Math.min(0.5 * k, (far - near) / 4)
+                        const top = data.bracketTop + lineWidth / 2 + amp
+                        const bottom = Math.min(data.bracketTop + data.bracketHeight, data.baseline + lineWidth) - lineWidth / 2 - amp
                         const s = HandDrawn.seed(data.kind, root.backend.versionId || "", data.reference, data.edge, data.verse, data.position)
                         const pen = { width: lineWidth, amp: amp }
                         if (data.edge === "continuation") {
                             // A chevron denotes a continued range, not a false start.
-                            HandDrawn.wavyPolyline(ctx, [Qt.point(bx, top), Qt.point(tip, (top + bottom) / 2), Qt.point(bx, bottom)], s, k, pen)
+                            HandDrawn.wavyPolyline(ctx, [Qt.point(far, top), Qt.point(near, (top + bottom) / 2), Qt.point(far, bottom)], s, k, pen)
+                        } else if (inlineMarker.opening) {
+                            HandDrawn.wavyPolyline(ctx, [Qt.point(far, top), Qt.point(near, top), Qt.point(near, top + (far - near))], s, k, pen)
                         } else {
-                            HandDrawn.wavyPolyline(ctx, [Qt.point(tip, top), Qt.point(bx, top), Qt.point(bx, bottom), Qt.point(tip, bottom)], s, k, pen)
+                            HandDrawn.wavyPolyline(ctx, [Qt.point(near, bottom), Qt.point(far, bottom), Qt.point(far, bottom - (far - near))], s, k, pen)
                         }
                     }
                 }
@@ -949,12 +940,13 @@ Item {
                     textFormat: Text.PlainText
                 }
             }
+            // The kind's glyph, a superscript outside the corner.
             Loader {
-                active: inlineMarker.opening && !inlineMarker.footnote
-                x: inlineMarker.marker.rtl ? parent.width - inlineMarker.marker.paintWidth * 0.05 - width
-                                             : inlineMarker.marker.paintWidth * 0.05
-                y: parent.height * 0.03
-                width: Math.min(inlineMarker.marker.paintWidth * 0.64, parent.height * 0.64)
+                readonly property real at: (inlineMarker.marker.bracketX || 0) + (inlineMarker.marker.glyphX || 0)
+                active: !inlineMarker.footnote && !!inlineMarker.marker.glyph
+                x: inlineMarker.marker.rtl ? parent.width - at - width : at
+                y: Math.max(0, (inlineMarker.marker.bracketTop || 0) - width * 0.12)
+                width: inlineMarker.marker.glyphWidth || 0
                 height: width
                 sourceComponent: AnnotationGlyph {
                     objectName: root.namePrefix + "blockInlineGlyph:" + inlineMarker.marker.kind + ":" + inlineMarker.marker.reference

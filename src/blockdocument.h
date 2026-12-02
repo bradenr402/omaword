@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QColor>
+#include <QHash>
 #include <QObject>
 #include <QPointer>
 #include <QQuickTextDocument>
@@ -94,6 +95,8 @@ private:
         QTextBlockFormat paragraph;
         QTextCharFormat separator, joiner;
         QMap<QString, QPair<int, int>> extents;
+        // The ranges that go on past the last verse shown (no closing cell).
+        QHash<QString, bool> openEnded;
         QTextCursor cursor;
     };
     std::optional<Build> m_build;

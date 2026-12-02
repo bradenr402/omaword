@@ -171,6 +171,7 @@ bool BlockDocument::beginBuild(QQuickTextDocument *target, const QVariantList &v
                 const QString key = kind + ':' + range.value("reference").toString();
                 if (!b.extents.contains(key)) b.extents[key] = {i, i};
                 b.extents[key].second = i;
+                b.openEnded[key] = range.value("continuesAfter").toBool();
             }
         }
     }
@@ -299,16 +300,40 @@ void BlockDocument::buildVerse(int verseIndex)
             if (xEdge != yEdge) return xEdge > yEdge; // Outer opens first; inner closes first.
             return opening ? xKey < yKey : xKey > yKey; // Equal ranges close in reverse order.
         });
-        for (auto entry : entries) {
-            auto marker = entry.toMap();
+        // A note and its tags on one passage share a corner pair: the note's
+        // cells have the corners, the tags' only their glyph.
+        const auto twinOf = [&](int note, int tag) {
+            const auto x = entries.value(note).toMap(), y = entries.value(tag).toMap();
+            return !x.isEmpty() && !y.isEmpty() && x.value("kind") == QStringLiteral("note") && y.value("kind") == QStringLiteral("tag")
+                && x.value("reference") == y.value("reference");
+        };
+        for (int i = 0; !opening && i + 1 < entries.size(); ++i)
+            if (twinOf(i + 1, i)) { entries.swapItemsAt(i, i + 1); ++i; }
+        const int corner = qMax(2, qRound(em * 0.3)), glyph = qMax(2, qRound(em * 0.5)), glyphGap = qMax(1, qRound(em * 0.15));
+        for (int i = 0; i < entries.size(); ++i) {
+            auto marker = entries[i].toMap();
             const int segmentStart = cursor.position();
             if (!opening) cursor.insertText(QString(QChar(0x2060)), joiner);
             marker["position"] = cursor.position();
             marker["verse"] = verse.value("number");
-            marker["paintWidth"] = qMax(1, qRound(em * (opening ? 0.92 : 0.32)));
+            const bool twin = twinOf(i - 1, i);
+            // The glyph follows the closing corner, as a superscript; a range
+            // that ends past what is shown has it before its opening one.
+            const bool hasGlyph = !opening
+                || b.openEnded.value(marker.value("kind").toString() + ':' + marker.value("reference").toString());
+            const int cornerWidth = twin ? 0 : corner;
+            const int lead = twin && hasGlyph ? glyphGap : 0;
+            marker["corner"] = !twin;
+            marker["glyph"] = hasGlyph;
+            marker["cornerWidth"] = cornerWidth;
+            marker["glyphWidth"] = hasGlyph ? glyph : 0;
+            // (Logical offsets in the painted part: the glyph is outside the corner.)
+            marker["cornerX"] = opening && hasGlyph ? lead + glyph : 0;
+            marker["glyphX"] = opening ? lead : cornerWidth + lead;
+            marker["paintWidth"] = cornerWidth + (hasGlyph ? lead + glyph : 0);
             // Reserve breathing room inside the image, not as text or as
             // extra height. Joiners and clipboard offsets stay identical.
-            marker["textGap"] = qMax(1, qRound(em * 0.15));
+            marker["textGap"] = twin ? (marker.value("paintWidth").toInt() ? 0 : 1) : qMax(1, qRound(em * 0.12));
             marker["cellWidth"] = marker.value("paintWidth").toInt() + marker.value("textGap").toInt();
             // The font height plus two pixels (see beginBuild).
             marker["cellHeight"] = b.cellHeight;
@@ -535,6 +560,7 @@ QVariantList BlockDocument::inlineDecorations() const
         marker["textBottom"] = textBottom;
         marker["bracketTop"] = bracketY - paintY;
         marker["bracketHeight"] = bracketBottom - bracketY;
+        marker["baseline"] = baseline - paintY;
         result.append(marker);
     }
     return result;

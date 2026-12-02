@@ -62,13 +62,10 @@ class BlockAnnotationsTest : public QObject
         const auto value = backend->property("navigatedScope");
         return value.canConvert<QJSValue>() ? value.value<QJSValue>().toVariant().toMap() : value.toMap();
     }
+    // The box a range's corner is drawn in (empty for a tag that shares its note's corners).
     static QRectF bracketRect(const QVariantMap &marker) {
-        const bool opening = marker["edge"] != "close";
-        const double stroke = qMax(1.0,marker["height"].toDouble()/18);
-        const double width = marker["paintWidth"].toDouble();
-        const double origin = marker["bracketX"].toDouble();
-        double left = origin + (opening ? width*0.78-stroke/2 : 0);
-        double right = origin + (opening ? width : width*0.65+stroke/2);
+        double left = marker["bracketX"].toDouble() + marker["cornerX"].toDouble();
+        double right = left + marker["cornerWidth"].toDouble();
         if (marker["rtl"].toBool()) {
             const double cellWidth = marker["width"].toDouble();
             const double oldLeft = left;
@@ -257,7 +254,16 @@ ApplicationWindow {
         auto ribbon = item("blockInlineMarker:tag:open:Genesis 1:1–3");
         auto noteIcon = item("blockInlineMarker:note:open:Genesis 1:1–3");
         QVERIFY(ribbon && noteIcon);
-        QVERIFY2(ribbon->width() > 1,qPrintable(QString("cell width %1; %2").arg(ribbon->width()).arg(QJsonDocument::fromVariant(list("inlineMarkers")).toJson())));
+        // The tags share their note's corners: the note's cells have them, and
+        // each kind's glyph follows the closing one.
+        QVERIFY2(ribbon->width() >= 1 && noteIcon->width() > ribbon->width(),qPrintable(QString("cell width %1; %2").arg(ribbon->width()).arg(QJsonDocument::fromVariant(list("inlineMarkers")).toJson())));
+        for (const auto kind : {"note", "tag"}) {
+            auto glyph = item(QString("blockInlineGlyph:%1:Genesis 1:1–3").arg(kind));
+            QVERIFY(glyph && glyph->isVisible());
+            auto close = item(QString("blockInlineMarker:%1:close:Genesis 1:1–3").arg(kind));
+            QVERIFY(close && glyph->parentItem()->parentItem() == close);
+        }
+        QVERIFY(item("blockInlineMarker:note:close:Genesis 1:1–3")->x() < item("blockInlineMarker:tag:close:Genesis 1:1–3")->x());
         const auto ribbonRect = ribbon->mapRectToItem(item("blockBody"),ribbon->boundingRect());
         const auto noteRect = noteIcon->mapRectToItem(item("blockBody"),noteIcon->boundingRect());
         QVERIFY(!ribbonRect.intersects(noteRect));
@@ -946,6 +952,8 @@ ApplicationWindow {
             const auto marker = entry.toMap();
             auto visual = item("blockInlineMarker:"+marker["kind"].toString()+':'+marker["edge"].toString()+':'+marker["reference"].toString());
             QVERIFY(visual);
+            // (The tags' opening cell is empty: the note's corner is theirs too.)
+            if (!marker["corner"].toBool() && !marker["glyph"].toBool()) continue;
             const auto rect = visual->mapRectToScene(visual->boundingRect());
             const qreal ratio = image.devicePixelRatio();
             const auto pixels = image.copy(QRect((rect.topLeft()*ratio).toPoint(),(rect.size()*ratio).toSize()));
@@ -1020,6 +1028,7 @@ ApplicationWindow {
             // Scripture paragraphs are always LTR; Hebrew text renders in place
             // inside them, so brackets keep their LTR sides.
             QVERIFY(!marker["rtl"].toBool());
+            if (!marker["corner"].toBool()) continue;
             const auto bracket = bracketRect(marker);
             const auto span = mapping->spans()[marker["verse"].toInt()-1].toMap();
             const auto inkRects = textInkRects(doc,span["textStart"].toInt(),span["textEnd"].toInt());
@@ -1337,7 +1346,7 @@ QtObject {
         for (const auto &entry : list("inlineMarkers")) {
             const auto m = entry.toMap();
             auto paint = item("blockInlinePaint:"+m["kind"].toString()+':'+m["edge"].toString()+':'+m["reference"].toString());
-            if (!paint) continue;
+            if (!paint || !m["corner"].toBool()) continue;
             const auto image = grab(paint);
             const qreal ratio = image.devicePixelRatio();
             const auto box = bracketRect(m).translated(-m["x"].toDouble(),-m["y"].toDouble()).adjusted(-1,-1,1,1);
@@ -1485,7 +1494,8 @@ QtObject {
             if (marker["verse"].toInt() == 5 && marker["edge"] == "close") last.append(key);
         }
         QCOMPARE(first,QStringList({"note:Z outer 1-5","tag:Z outer 1-5","tag:A inner 1-3"}));
-        QCOMPARE(last,QStringList({"tag:A inner 3-5","tag:Z outer 1-5","note:Z outer 1-5"}));
+        // (A note closes before the tags on its passage: its corner, then each glyph.)
+        QCOMPARE(last,QStringList({"tag:A inner 3-5","note:Z outer 1-5","tag:Z outer 1-5"}));
         // Ordering uses source ordinals even when verse labels are nonmonotonic.
         for (int i = 0; i < verses.size(); ++i) { auto verse = verses[i].toMap(); verse["number"] = 80-i; verses[i] = verse; }
         backend->setProperty("verses",verses);
