@@ -50,7 +50,14 @@ Item {
     readonly property bool rangeUnderlined: controller.rangeUnderlined === undefined ? selectedLast > selectedFirst : !!controller.rangeUnderlined
     readonly property var charCursor: beside || !controller.charMode ? null : controller.charCursor
     readonly property color focusTint: controller.focusTint !== undefined ? controller.focusTint : controller.tint(theme.accent, 0.22)
-    readonly property color rangeTint: controller.rangeTint !== undefined ? controller.rangeTint : controller.tint(theme.accent, 0.08)
+    readonly property color rangeTint: controller.rangeTint !== undefined ? controller.rangeTint : controller.tint(theme.accent, 0.2)
+    // The cursor verse alone: a soft tint, a line under its lines, or the
+    // full ink to itself (Main's cursorStyle; Focus mode shows it by ink).
+    readonly property color cursorTint: controller.cursorTint !== undefined ? controller.cursorTint : controller.tint(theme.accent, 0.11)
+    readonly property string cursorStyle: beside || backend.focusMode ? "tint" : controller.cursorStyle || "tint"
+    readonly property bool inkCursor: !beside && !!controller.inkCursor
+    onCursorStyleChanged: if (!destroying) selectionTimer.restart()
+    onInkCursorChanged: if (!destroying) { dimFirst = 0; focusMoved() }
     onTintedVerseChanged: if (!destroying) selectionTimer.restart()
     onRangeUnderlinedChanged: if (!destroying) selectionTimer.restart()
     onCharCursorChanged: if (!destroying) selectionTimer.restart()
@@ -145,7 +152,15 @@ Item {
     readonly property bool noteMarks: focusLayout || controller.inlineNoteMarks === undefined || !!controller.inlineNoteMarks
     // Annotation tint layers per verse (HandDrawn.tintCount), none in focus mode.
     readonly property var tintCounts: backend.focusMode ? [] : Array.from(verses).map(function(v) { return HandDrawn.tintCount(v) })
-    readonly property bool numbers: backend.showVerseNumbers && !focusLayout
+    // Focus mode keeps each number's place (so entering it, and a verse
+    // step there, move no word) and shows the cursor verse's alone.
+    readonly property bool gutterNumbers: backend.showVerseNumbers && backend.verseNumberPlace === "gutter"
+    readonly property bool numbers: backend.showVerseNumbers && !gutterNumbers
+    readonly property color numberInk: focusLayout ? "transparent" : quietInk
+    // The cursor verse's number takes the accent (beside: none).
+    readonly property int markedNumber: numbers && !beside && tintedVerse > 0 ? tintedVerse : 0
+    onMarkedNumberChanged: if (!destroying && !building) markNumber()
+    function markNumber() { document.markNumber(markedNumber, markedNumber > 0 ? theme.accent : "transparent") }
     readonly property bool headings: backend.showHeadings && !focusLayout
     // Display copies of the verses: words of Jesus colored (format only).
     function displayVerses() {
@@ -207,7 +222,9 @@ Item {
         textSize = em
         textWidth = width
         const spacing = { headingAbove: TypeScale.size(em, TypeScale.headingAbove),
-            headingBelow: TypeScale.size(em, TypeScale.headingBelow), poetryIndent: em * TypeScale.poetryIndent, verseGap: 7 * root.readerScale }
+            headingBelow: TypeScale.size(em, TypeScale.headingBelow), headingSize: TypeScale.size(em, TypeScale.heading),
+            headingInk: root.quietInk, numberInk: root.numberInk,
+            poetryIndent: em * TypeScale.poetryIndent, verseGap: 7 * root.readerScale }
         building = incremental
         if (incremental) {
             document.beginBuild(body.textDocument, displayVerses(), numbers, headings, backend.lineHeight, mode, !focusLayout, em, noteMarks, spacing)
@@ -215,11 +232,13 @@ Item {
             return
         }
         document.build(body.textDocument, displayVerses(), numbers, headings, backend.lineHeight, mode, !focusLayout, em, noteMarks, spacing)
+        markNumber()
         layoutDirty = true
         geometryTimer.restart()
     }
     function builtAll() {
         building = false
+        markNumber()
         layoutDirty = true
         geometryTimer.restart()
         built()
@@ -264,8 +283,25 @@ Item {
             pulseRects = pulseActive ? verseRangeRects(pulseFirst, pulseLast) : []
             flashRects = flashActive ? verseRangeRects(flashFirst, flashLast) : []
             updateAnnotations()
+            updateGutterMarks()
             if (layoutDirty) { layoutDirty = false; layoutRefreshed() }
         }
+    }
+    // Numbers in the gutter: each on the line its verse starts on (body
+    // coordinates). Verses that start on one line share the first's number.
+    property var gutterMarks: []
+    onGutterNumbersChanged: if (!destroying) geometryTimer.restart()
+    function updateGutterMarks() {
+        if (!gutterNumbers) { if (gutterMarks.length) gutterMarks = []; return }
+        const marks = []
+        for (const span of Array.from(document.spans)) {
+            const rects = document.rectangles(span.textStart, Math.min(span.textEnd, span.textStart + 1))
+            if (!rects.length) continue
+            const y = rects[0].y
+            if (marks.length && (marks[marks.length - 1].number === span.number || Math.abs(marks[marks.length - 1].y - y) < 1)) continue
+            marks.push({ number: span.number, y: y })
+        }
+        gutterMarks = marks
     }
     function cancelDrag() { dragging = false; pressed = false; autoscroll.stop() }
     function clearSelection() { body.deselect() }
@@ -319,12 +355,18 @@ Item {
         dimFirst = focusFirst; dimLast = focusLast
         // The veil (a canvas the size of the chapter) repaints only while it
         // shows: outside focus mode a verse step must not repaint it.
-        if (backend.focusMode || dimLayer.visible) updateDimRects()
+        if (veiled || dimLayer.visible) updateDimRects()
     }
+    // What the veil dims: Focus mode, all but the focus, the verses next to
+    // it half as much; the Ink cursor, all but the cursor verse, lightly.
+    readonly property bool veiled: backend.focusMode || inkCursor
+    readonly property real nearOpacity: controller.focusNearOpacity === undefined ? 0.62 : controller.focusNearOpacity
+    readonly property real inkOpacity: controller.inkDimOpacity === undefined ? 0.6 : controller.inkDimOpacity
     // Overlay alpha (0 = undimmed) currently painted over a verse; for tests.
     function dimLevel(number) {
-        if (!backend.focusMode) return 0
-        return number >= dimFirst && number <= dimLast ? 0 : 1 - dimOpacity
+        if (!veiled || (number >= dimFirst && number <= dimLast)) return 0
+        if (!backend.focusMode) return 1 - inkOpacity
+        return number === dimFirst - 1 || number === dimLast + 1 ? 1 - nearOpacity : 1 - dimOpacity
     }
     property bool pressed: false
     property bool dragging: false
@@ -384,7 +426,7 @@ Item {
         property color accent: root.theme.accent
         property var tintCounts: root.tintCounts
         ink: root.controller.highlightInk || root.theme.color3 || accent
-        inkAlpha: root.controller.highlightAlpha || (root.theme.dark ? 0.34 : 0.36)
+        inkAlpha: root.controller.highlightAlpha || (root.theme.dark ? 0.26 : 0.28)
         tint: root.controller.tint(accent, HandDrawn.tintAlpha())
         FontMetrics { id: bandMetrics; font.family: root.theme.fontFamily; font.pixelSize: (root.controller.readerSize || 18) * root.readerScale }
         readonly property var highlightLook: [bandMetrics.ascent, bandMetrics.xHeight]
@@ -481,12 +523,23 @@ Item {
             return range.length === 2 ? Array.from(document.rectangles(range[0], range[1])).slice(0, 1) : []
         }
         Repeater {
-            model: selectionPaint.rects
+            model: root.cursorStyle === "tint" && !root.backend.focusMode ? selectionPaint.rects : []
             delegate: Rectangle {
                 required property var modelData
                 x: modelData.x; y: modelData.y
                 width: modelData.width + paint.leftInset; height: modelData.height
-                color: root.focusTint
+                color: root.cursorTint
+            }
+        }
+        Repeater {
+            id: cursorUnderline
+            objectName: root.namePrefix + "blockCursorUnderline"
+            model: root.cursorStyle === "underline" && !root.backend.focusMode ? selectionPaint.rects : []
+            delegate: Rectangle {
+                required property var modelData
+                x: Math.round(modelData.x + paint.leftInset); y: Math.round(modelData.y + underline.dotTop)
+                width: Math.round(modelData.width); height: Math.max(1, Math.round(root.readerScale))
+                color: paint.accent
             }
         }
         SelectionMarks {
@@ -508,6 +561,31 @@ Item {
                 width: modelData.width; height: modelData.height
                 color: root.focusTint
             }
+        }
+    }
+    // Verse numbers in the gutter (the Verse numbers setting), as the Verse
+    // layout stands them: small, muted, the cursor verse's in the accent;
+    // Focus mode shows the cursor verse's alone.
+    Repeater {
+        model: root.gutterMarks
+        delegate: Text {
+            id: gutterNumber
+            required property var modelData
+            objectName: root.namePrefix + "blockGutterNumber" + modelData.number
+            readonly property bool current: !root.beside && modelData.number === root.tintedVerse
+            visible: !root.focusLayout || current
+            x: body.x - 13 * root.readerScale - width
+            y: body.y + modelData.y + Math.max(0, bandMetrics.ascent + bandMetrics.tightBoundingRect("H").y
+                - gutterMetrics.ascent - gutterMetrics.tightBoundingRect("0").y)
+            width: 22 * root.readerScale
+            horizontalAlignment: Text.AlignRight
+            text: modelData.number
+            textFormat: Text.PlainText
+            color: current ? root.theme.accent : root.quietInk
+            font.family: root.theme.fontFamily
+            font.pixelSize: TypeScale.size(bandMetrics.font.pixelSize, TypeScale.number)
+            font.weight: current ? Font.Bold : Font.Normal
+            FontMetrics { id: gutterMetrics; font: gutterNumber.font }
         }
     }
     // Search is a separate background above annotations and below native text.
@@ -713,7 +791,16 @@ Item {
     // the text but without input handling, so layout, copy, and hits are unchanged.
     // It changes once per focus change, with no cross-fade.
     property var dimRects: []
-    function updateDimRects() { dimRects = verseRangeRects(dimFirst, dimLast) }
+    // Focus mode: the verses next to the focus, under a lighter veil of
+    // their own; the heavy one's holes (clearRects) take them in.
+    property var nearRects: []
+    property var clearRects: []
+    function updateDimRects() {
+        const near = backend.focusMode
+        dimRects = verseRangeRects(dimFirst, dimLast)
+        nearRects = near ? Array.from(verseRangeRects(dimFirst - 1, dimFirst - 1)).concat(Array.from(verseRangeRects(dimLast + 1, dimLast + 1))) : []
+        clearRects = near ? verseRangeRects(dimFirst - 1, dimLast + 1) : dimRects
+    }
     // The veil's rectangles: all but the holes (the focused verses' lines),
     // band by band between their edges. (A canvas as tall as the chapter,
     // painted whole on every change, took a long chapter's some 40 ms.)
@@ -742,13 +829,24 @@ Item {
         x: body.x; y: body.y
         width: body.width; height: body.height
         z: 1
-        opacity: root.backend.focusMode ? 1 : 0
+        opacity: root.veiled ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: root.fadeMs } }
-        readonly property color veil: Qt.rgba(root.theme.background.r, root.theme.background.g, root.theme.background.b, 1 - root.dimOpacity)
+        readonly property color veil: Qt.rgba(root.theme.background.r, root.theme.background.g, root.theme.background.b,
+            1 - (root.backend.focusMode ? root.dimOpacity : root.inkOpacity))
+        readonly property color nearVeil: Qt.rgba(root.theme.background.r, root.theme.background.g, root.theme.background.b, 1 - root.nearOpacity)
+        Repeater {
+            model: dimLayer.visible ? root.nearRects : []
+            delegate: Rectangle {
+                required property var modelData
+                x: modelData.x; y: modelData.y
+                width: modelData.width; height: modelData.height
+                color: dimLayer.nearVeil
+            }
+        }
         // Made only while shown (a view made ahead, or left, never shows it).
         Repeater {
-            model: dimLayer.visible ? root.veilRects(root.dimRects, dimLayer.width, dimLayer.height) : []
+            model: dimLayer.visible ? root.veilRects(root.clearRects, dimLayer.width, dimLayer.height) : []
             delegate: Rectangle {
                 required property var modelData
                 x: modelData.x; y: modelData.y
@@ -925,6 +1023,10 @@ Item {
     // Owned timers coalesce layout work and are canceled with this reader. A
     // global callLater callback can outlive the QML context on window teardown.
     Timer { id: rebuildTimer; interval: 0; onTriggered: root.rebuild() }
+    // The ink of headings and verse numbers is in the document: a theme change builds it again.
+    readonly property color quietInk: theme.muted !== undefined ? theme.muted : Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.6)
+    onQuietInkChanged: rebuildTimer.restart()
+    onNumberInkChanged: rebuildTimer.restart()
     Timer { id: widthTimer; interval: 0; onTriggered: root.applyWidth() }
     Timer { id: geometryTimer; interval: 0; onTriggered: root.refreshGeometry() }
     Timer { id: focusTimer; interval: 0; onTriggered: root.focusMoved() }

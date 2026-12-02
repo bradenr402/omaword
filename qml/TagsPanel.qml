@@ -1202,6 +1202,8 @@ Item {
             HintRow {
                 Layout.fillWidth: true
                 objectName: "tagsHints"
+                // (The small card names more than a line holds.)
+                wrap: true
                 theme: panel.desktop
                 parts: panel.pickerHintParts()
                 pixelSize: 11 * panel.controlScale

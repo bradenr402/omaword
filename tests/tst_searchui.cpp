@@ -398,7 +398,8 @@ private slots:
             bible->setFocusMode(focus); QCoreApplication::processEvents();
             QVERIFY(item("findStatus")->isVisible());
             const auto header = item("findStatus")->mapRectToScene(item("findStatus")->boundingRect());
-            QVERIFY(header.top() < window->height() / 4);
+            // In the footer's row, at the window's foot.
+            QVERIFY(header.top() > window->height() * 3 / 4);
             QCOMPARE(object("findHints")->property("plainText").toString(),
                      prop("findCount").toString() + "    n next    shift N previous    esc clear");
         }

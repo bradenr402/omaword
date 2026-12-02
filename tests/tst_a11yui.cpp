@@ -444,6 +444,36 @@ private slots:
         QCOMPARE(value(object("keybindingResults")->property("model")).toList().first().toMap()["group"].toString(), QString("Navigate"));
         key(Qt::Key_Escape); QTRY_VERIFY(!shown("helpDialog"));
     }
+    // A hint row is one line of keycaps: each key a cap before its muted
+    // label, "more" at the right edge, and parts that do not fit left out
+    // (never wrapped, never squeezed).
+    void hintRowsAreOneLineOfKeycaps() {
+        run("related"); QTRY_VERIFY(panelOpened("related"));
+        auto row = item("studyHints"); QVERIFY(row);
+        QTRY_VERIFY(item("studyHintsPart:more") && item("studyHintsPart:filter"));
+        auto more = item("studyHintsPart:more"), first = item("studyHintsPart:open");
+        QVERIFY(first && first->isVisible() && more->isVisible());
+        QCOMPARE(row->height(), first->height());
+        QVERIFY(qAbs(more->x() + more->width() - row->width()) < 1);
+        QCOMPARE(first->x(), 0.0);
+        // Every part on the one line, in order, clear of the next.
+        double edge = -1;
+        for (const QString label : {"open", "tag", "copy", "filter", "more"}) {
+            auto part = item("studyHintsPart:" + label); QVERIFY2(part && part->isVisible(), qPrintable(label));
+            QCOMPARE(part->y(), 0.0); QVERIFY2(part->x() > edge, qPrintable(label)); edge = part->x() + part->width();
+        }
+        // Squeezed, the first keeps its width and the last ones go; "more" stays at the edge.
+        const double width = row->width(), firstWidth = first->width();
+        row->setWidth(firstWidth + more->width() + 40); QCoreApplication::processEvents();
+        QCOMPARE(first->width(), firstWidth); QVERIFY(first->isVisible()); QVERIFY(more->isVisible());
+        QVERIFY(!item("studyHintsPart:filter")->isVisible());
+        QVERIFY(qAbs(more->x() + more->width() - row->width()) < 1);
+        QCOMPARE(row->implicitHeight(), first->height());
+        row->setWidth(width); QCoreApplication::processEvents();
+        QTRY_VERIFY(item("studyHintsPart:filter")->isVisible());
+        key(Qt::Key_Escape);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+    }
     void everyPanelHintRowIsClickable() {
         // Palette: enter select (choosing and esc go unsaid).
         run("books"); QTRY_VERIFY(opened("passagePalette"));
@@ -1312,19 +1342,28 @@ private slots:
         QTRY_VERIFY(editor->hasActiveFocus());
         type("kept"); QCOMPARE(bible->noteText(), QString("kept"));
     }
-    // Previous / next chapter buttons at the reader's outer edges.
+    // Previous / next chapter buttons beside the text column, shown under the pointer.
     void chapterEdgeButtons() {
         window->resize(1400, 820); QTRY_COMPARE(window->width(), 1400);
         navigate("John 2:5"); QTest::qWait(80);
         auto previous = item("chapterPreviousButton"), next = item("chapterNextButton");
         QVERIFY(previous && next);
         QTRY_VERIFY(previous->isVisible() && next->isVisible());
-        QCOMPARE(previous->opacity(), 1.0); QVERIFY(previous->isEnabled() && next->isEnabled());
+        // Hidden until the pointer is beside the column.
+        QCOMPARE(previous->opacity(), 0.0);
+        for (auto button : {previous, next}) {
+            auto zone = button->parentItem();
+            QTest::mouseMove(window, zone->mapToScene(QPointF(zone->width() / 2, zone->height() / 2)).toPoint());
+            QTRY_COMPARE(button->opacity(), 1.0); QTRY_VERIFY(button->isEnabled());
+        }
+        QTest::mouseMove(window, next->parentItem()->mapToScene(QPointF(next->parentItem()->width() / 2, next->parentItem()->height() / 2)).toPoint());
+        QTest::qWait(350); // (The reveal's guard against a click meant for the text.)
         auto rect = [](QQuickItem *target) { return target->mapRectToScene(QRectF(0, 0, target->width(), target->height())); };
         const auto column = rect(item("readerColumn")), surface = rect(item("readerSurface"));
-        // Outer edges, vertically centred in the viewport, clear of the text.
-        QVERIFY(rect(previous).left() < 12 * prop("controlScale").toDouble() + 1);
-        QVERIFY(rect(next).right() > surface.right() - 12 * prop("controlScale").toDouble() - item("readerScrollbar")->width() - 1);
+        // Beside the column, vertically centred in the viewport, clear of the text.
+        QVERIFY(qAbs(rect(previous->parentItem()).right() - column.left()) <= 1);
+        QVERIFY(qAbs(rect(next->parentItem()).left() - column.right()) <= 1);
+        QVERIFY(rect(next).right() <= surface.right());
         const double middle = surface.top() + (surface.height() - prop("floatingSafety").toDouble()) / 2;
         QVERIFY(qAbs(rect(previous).center().y() - middle) <= 1); QVERIFY(qAbs(rect(next).center().y() - middle) <= 1);
         QVERIFY(rect(previous).right() <= column.left()); QVERIFY(rect(next).left() >= column.right());
@@ -1333,6 +1372,10 @@ private slots:
         QCOMPARE(background(previous).alpha(), 0);
         QTest::mouseMove(window, center(previous)); QTRY_VERIFY(background(previous).alpha() > 0);
         QTRY_VERIFY(toolTipOf(previous)->property("visible").toBool());
+        // The tip says where it goes; its keys are keycaps beside that.
+        const auto tip = value(toolTipOf(previous)->property("tip")).toMap();
+        QCOMPARE(tip["label"].toString(), QString("John 1"));
+        QVERIFY(!tip["keys"].toList().isEmpty()); QCOMPARE(tip["keys"].toList().first().toStringList(), QStringList{"h"});
         // The tips name the destination passage and its key.
         QCOMPARE(bible->chapter(), 2);
         QVERIFY2(previous->property("tip").toString().startsWith("John 1 · h"), qPrintable(previous->property("tip").toString()));
@@ -1340,8 +1383,12 @@ private slots:
         shot("chapter-buttons");
         // Mouse: a click steps the chapter; the jump stack (History) is untouched.
         const auto stack = prop("jumpStack").toList(); const int at = prop("jumpIndex").toInt();
-        click(next); QTRY_COMPARE(bible->chapter(), 3); QVERIFY(readerFocused());
-        click(previous); QTRY_COMPARE(bible->chapter(), 2);
+        // (The pointer comes to a button, which shows; a moment later it takes clicks.)
+        const auto reach = [&](QQuickItem *button) {
+            QTest::mouseMove(window, center(button)); QTRY_COMPARE(button->opacity(), 1.0); QTest::qWait(350);
+        };
+        reach(next); click(next); QTRY_COMPARE(bible->chapter(), 3); QVERIFY(readerFocused());
+        reach(previous); click(previous); QTRY_COMPARE(bible->chapter(), 2);
         click(previous); QTRY_COMPARE(bible->chapter(), 1);
         QCOMPARE(prop("jumpStack").toList(), stack); QCOMPARE(prop("jumpIndex").toInt(), at);
         // Across books (the fixture has Genesis 1–2 and John 1–3).
@@ -1350,9 +1397,9 @@ private slots:
         QVERIFY(previous->property("tip").toString().startsWith("Genesis 1 · h"));
         navigate("John 1:1"); QTRY_VERIFY(previous->property("tip").toString().startsWith("Genesis 2 · h"));
         // The Bible's first and last chapters: no button where no chapter lies its way.
-        navigate("Genesis 1:1"); QTRY_VERIFY(!previous->isVisible()); QVERIFY(next->isVisible() && next->isEnabled());
+        navigate("Genesis 1:1"); QTRY_VERIFY(!previous->isVisible()); reach(next); QVERIFY(next->isVisible() && next->isEnabled());
         QVERIFY(next->property("tip").toString().startsWith("Genesis 2 · l"));
-        navigate("John 3:1"); QTRY_VERIFY(!next->isVisible()); QVERIFY(previous->isVisible() && previous->isEnabled());
+        navigate("John 3:1"); QTRY_VERIFY(!next->isVisible()); reach(previous); QVERIFY(previous->isVisible() && previous->isEnabled());
         QVERIFY(previous->property("tip").toString().startsWith("John 2 · h"));
         // Keyboard: never tab stops (h / l are the keys).
         call("readerFocus");
@@ -1414,10 +1461,10 @@ private slots:
                 QTest::qWait(250);
                 shot("highlight-" + theme.first + "-" + mode);
                 if (!qEnvironmentVariableIsSet("OMAWORD_HIGHLIGHT_BEFORE")) {
-                    // The band sits about the x-height: taller than it, shorter than a line.
+                    // The band sits under the lower half of the letters: more than half the x-height, less than a line's half.
                     const auto band = value(window->property("highlightBand")).toMap();
                     const double line = prop("readerLineHeight").toDouble();
-                    QVERIFY2(band["height"].toDouble() > band["xHeight"].toDouble() && band["height"].toDouble() < 0.8 * line,
+                    QVERIFY2(band["height"].toDouble() > 0.5 * band["xHeight"].toDouble() && band["height"].toDouble() < 0.5 * line,
                              qPrintable(QString("%1 %2 %3").arg(band["height"].toDouble()).arg(band["xHeight"].toDouble()).arg(line)));
                     // Deterministic: a repaint draws the same pixels.
                     // Settle first (fades, slides), comparing the reader column only.
@@ -1853,9 +1900,10 @@ private slots:
             QTRY_VERIFY(!prop("charMode").toBool());
             QVERIFY2(QGuiApplication::clipboard()->text().contains(QStringLiteral("Son. ¹⁷ Origin")), qPrintable(QGuiApplication::clipboard()->text()));
             QVERIFY(QGuiApplication::clipboard()->text().endsWith(QStringLiteral("— John 3:16–17")));
-            // The footer mode button leaves character selection; a click in the text does too.
+            // The mode's chip (the footer's mode button steps aside for its line) leaves character selection; a click in the text does too.
             key(Qt::Key_V); QTRY_VERIFY(prop("charMode").toBool());
-            click("modeControl"); QVERIFY(!prop("charMode").toBool()); QVERIFY(readerFocused());
+            QVERIFY(!item("modeControl")->isVisible());
+            click("characterLeave"); QVERIFY(!prop("charMode").toBool()); QVERIFY(readerFocused());
             key(Qt::Key_V); QTRY_VERIFY(prop("charMode").toBool());
             key(Qt::Key_Escape); QVERIFY(!prop("charMode").toBool());
             key(Qt::Key_V); QTRY_VERIFY(prop("charMode").toBool());
@@ -1871,7 +1919,7 @@ private slots:
         QVERIFY(!shown("visualStatus"));
         key(Qt::Key_V, Qt::ShiftModifier); QTRY_VERIFY(prop("verseMode").toBool());
         QVERIFY(shown("visualStatus")); QVERIFY(!shown("characterStatus"));
-        QCOMPARE(item("visualTitle")->property("text").toString(), QString("Visual"));
+        QCOMPARE(item("visualTitle")->property("text").toString(), QString("Verses"));
         QCOMPARE(item("visualHints")->property("plainText").toString(),
                  QString("x highlight    w note    y copy    o swap    ? more"));
         // Characters take the same header, theirs in place of Visual's.
@@ -1899,6 +1947,8 @@ private slots:
     // A range of verses outside Visual mode (from the palette, m, or the
     // mouse) shows the keys that act on it; its parts act as they do.
     void rangeHeaderNamesItsKeys() {
+        // (Its line keeps to the room left of the passage: a wide window holds all its keys.)
+        window->resize(1800, 820); QTRY_COMPARE(window->width(), 1800);
         setMode("verse"); navigate("John 3:16"); call("readerFocus");
         QVERIFY(!shown("rangeStatus"));
         bible->selectVerses(16, 18); QTRY_VERIFY(shown("rangeStatus"));
@@ -2316,6 +2366,8 @@ private slots:
         key(Qt::Key_Escape); QTRY_VERIFY(!menu()->property("visible").toBool());
         // Chapter find's matches, in the key header: its parts act as n,
         // shift N, and esc do.
+        // (Its line keeps to the room left of the passage: a wide window holds all its keys.)
+        window->resize(1800, 820); QTRY_COMPARE(window->width(), 1800);
         navigate("John 3:1"); key(Qt::Key_Slash); type("access"); key(Qt::Key_Return);
         QTRY_VERIFY(shown("findStatus"));
         QTRY_VERIFY(prop("searchMatchIndex").toInt() >= 0);
@@ -2741,7 +2793,7 @@ private slots:
         key(Qt::Key_Escape); QTRY_VERIFY(!shown("passagePalette"));
     }
     // A chapter's header: the book's name, the version's own description of
-    // it where it has one, and the chapter, centered over the text.
+    // it where it has one, and the chapter, on the left edge of the text.
     void chapterHeaderNamesTheBookItsDescriptionAndTheChapter() {
         auto rect = [](QQuickItem *target) { return target->mapRectToScene(QRectF(0, 0, target->width(), target->height())); };
         navigate("Genesis 2:1"); call("setReaderY", 0);
@@ -2756,10 +2808,13 @@ private slots:
         QVERIFY(chapter->isVisible()); QCOMPARE(chapter->property("text").toString(), QString("Chapter 2"));
         QCOMPARE(chapter->property("font").value<QFont>().capitalization(), QFont::AllUppercase);
         QCOMPARE(chapter->property("color").value<QColor>(), desktop->property("accent").value<QColor>());
-        // In that order, each centered over the verse text, the name the largest.
+        // In that order, each starting where the verse text starts, the name the largest.
         QVERIFY(rect(name).bottom() <= rect(description).top() + 1); QVERIFY(rect(description).bottom() <= rect(chapter).top() + 1);
-        const double middle = rect(item("verseBody1")).center().x();
-        for (auto line : {name, description, chapter}) QVERIFY(qAbs(rect(line).center().x() - middle) <= 1);
+        const double edge = rect(item("verseBody1")).left();
+        for (auto line : {name, description, chapter}) {
+            QVERIFY(qAbs(rect(line).left() - edge) <= 1);
+            QCOMPARE(line->property("horizontalAlignment").toInt(), int(Qt::AlignLeft));
+        }
         QVERIFY(name->property("font").value<QFont>().pixelSize() > 2 * chapter->property("font").value<QFont>().pixelSize());
         QVERIFY(rect(item("chapterTitle")).bottom() <= rect(item("verseHeading1")).top() + 1);
         shot("chapter-header-description");

@@ -656,7 +656,7 @@ ApplicationWindow {
     // palettes, dialogs, and reading toggles.
     readonly property var panelLeavingActions: ["books", "history", "bibleSearch", "commands", "help", "settings", "switchVersion",
         "about", "import", "removeVersion", "focus", "numbers", "headings", "wordsOfJesus", "chapterOutline",
-        "marginNotes", "readingMode", "readingSpan", "soundEffects", "reduceMotion"]
+        "marginNotes", "readingMode", "readingSpan", "cursorStyle", "defaultCursor", "numberPlace", "soundEffects", "reduceMotion"]
     readonly property bool panelSwitchKeys: sidePanel.length > 0 && bible.ready && !bible.busy && !dialogOpen
         && !findPromptOpen && !textInputActive()
     // Leaves the open side panel for another (the Margin stays open and
@@ -963,11 +963,12 @@ ApplicationWindow {
     }
     FontMetrics { id: readerMetrics; font.family: desktop.fontFamily; font.pixelSize: app.readerSize * app.readerScale }
     // Highlights: a highlighter pen in the theme's yellow (Omarchy color3,
-    // else the accent), one stroke per line about the x-height: from a
-    // little above it to a little below the baseline, never the full line,
-    // offset from the line's top (text sits at the top of its line box).
+    // else the accent), one light stroke per line under the lower half of
+    // the letters: from the middle of the x-height to a little below the
+    // baseline, never the full line, offset from the line's top (text sits
+    // at the top of its line box).
     readonly property color highlightInk: desktop.color3 !== undefined && desktop.color3.valid ? desktop.color3 : desktop.accent
-    readonly property real highlightAlpha: desktop.dark ? 0.34 : 0.36
+    readonly property real highlightAlpha: desktop.dark ? 0.26 : 0.28
     readonly property var highlightBand: highlightBandFor(readerMetrics)
     function highlightBandFor(metrics) { return HandDrawn.highlightBand(metrics.ascent, metrics.descent, metrics.xHeight) }
     // The selection: the focused (cursor's) verse is tinted; the verses of a
@@ -977,10 +978,25 @@ ApplicationWindow {
     // Visual mode underlines its range from the first verse, as character
     // selection marks its first character.
     readonly property bool rangeUnderlined: cursorTinted && (verseMode || bible.selectedStart !== bible.selectedEnd || bible.crossChapterSelection)
-    // The focused verse's tint (and the focused character's), and a range's
-    // or a character selection's faint wash under its dots.
+    // The focused character's tint, and a range's or a character
+    // selection's wash under its dots: the full tint means "selected". The
+    // verse the cursor is on alone has the soft one (cursorTint), or, by the
+    // Cursor verse setting, a line under it or the full ink to itself.
     readonly property color focusTint: tint(desktop.accent, 0.22)
-    readonly property color rangeTint: tint(desktop.accent, 0.08)
+    readonly property color rangeTint: tint(desktop.accent, 0.2)
+    readonly property color cursorTint: tint(desktop.accent, 0.11)
+    readonly property string cursorStyle: bible.cursorStyle
+    // Ink: every verse but the cursor's (or the selection's) steps back.
+    readonly property bool inkCursor: cursorStyle === "ink" && cursorTinted && !bible.focusMode
+    readonly property real inkDimOpacity: 0.6
+    // Focus mode dims by distance: the verses next to the focus half as much.
+    readonly property real focusNearOpacity: 0.62
+    readonly property real focusNearDimmedOpacity: 1 - (1 - focusNearOpacity) * focusDimLevel
+    function rowOpacity(number) {
+        if (number >= focusFirst && number <= focusLast) return 1
+        if (inkCursor) return inkDimOpacity
+        return number === focusFirst - 1 || number === focusLast + 1 ? focusNearDimmedOpacity : focusDimmedOpacity
+    }
     readonly property real underlineDot: HandDrawn.underlineDot(readerScale)
     readonly property real underlineTop: HandDrawn.underlineTop(readerMetrics.ascent, readerMetrics.descent, readerMetrics.xHeight, underlineDot)
     // The chapter read's verse numbers, changing only with its verses (not
@@ -1424,6 +1440,18 @@ ApplicationWindow {
                 readonly property bool textSelected: verseBody.selectionStart !== verseBody.selectionEnd
                 readonly property bool inRange: selected && app.rangeUnderlined
                 readonly property bool underlined: textSelected || inRange
+                // The verse the cursor is on, in the chapter read.
+                readonly property bool cursorRow: selected && !view.beside && modelData.number === bible.cursorVerse && app.cursorTinted
+                // All of its line boxes (row coordinates), for the Underline cursor.
+                readonly property var cursorLines: {
+                    if (!cursorRow || app.cursorStyle !== "underline") return []
+                    const watch = [verseBody.width, verseBody.height, verseBody.y, bodyHtml]
+                    const length = String(modelData.text || "").length
+                    if (!watch || length <= 0) return []
+                    return Array.from(verseSearch.lineRects(0, length)).map(function(r) {
+                        return { x: verseBody.x + r.x, y: verseBody.y + r.y, width: r.width, height: r.height }
+                    })
+                }
                 // Its marked line boxes (row coordinates): the text selected by
                 // character, else all of its text.
                 readonly property var markLines: {
@@ -1466,8 +1494,8 @@ ApplicationWindow {
                 // Outside focus mode (dimmed opacity 1) it reads no selection,
                 // so a verse step does not reevaluate it on every row. Beside,
                 // the verses selected there are the focus.
-                opacity: app.focusDimmedOpacity === 1 ? 1 : view.beside ? (selected ? 1 : app.focusDimmedOpacity)
-                    : modelData.number < app.focusFirst || modelData.number > app.focusLast ? app.focusDimmedOpacity : 1
+                opacity: app.focusDimmedOpacity === 1 && !app.inkCursor ? 1 : view.beside ? (selected || !bible.focusMode ? 1 : app.focusDimmedOpacity)
+                    : app.rowOpacity(modelData.number)
                 // Beside: a click selects there, its chapter becoming the one read
                 // (Main.besideClick); rails and footnote marks lie above it.
                 MouseArea {
@@ -1511,9 +1539,10 @@ ApplicationWindow {
                             textFormat: Text.PlainText
                             font.family: desktop.fontFamily
                             font.pixelSize: TypeScale.size(verseRow.textSize, TypeScale.heading)
-                            font.weight: Font.DemiBold
+                            font.capitalization: Font.AllUppercase
+                            font.letterSpacing: 0.12 * TypeScale.size(verseRow.textSize, TypeScale.heading)
                             wrapMode: Text.Wrap
-                            color: desktop.foreground
+                            color: desktop.muted
                         }
                     }
                 }
@@ -1617,16 +1646,35 @@ ApplicationWindow {
                         color: app.rangeTint
                     }
                 }
-                // The focused verse's tint; beside, none.
+                // The cursor verse's soft tint (Focus mode has none: the ink
+                // there says it); beside, none.
                 Loader {
-                    active: verseRow.selected && !view.beside && verseRow.verseNumber === bible.cursorVerse && app.cursorTinted
+                    active: verseRow.cursorRow && app.cursorStyle === "tint" && !bible.focusMode
                     sourceComponent: Rectangle {
                         objectName: view.namePrefix + "selectionSegment" + verseRow.modelData.number
                         x: verseRow.gutter - 9 * app.readerScale
                         y: verseHeading.height
                         width: verseRow.width - x
                         height: verseBody.height + 3
-                        color: app.focusTint
+                        color: app.cursorTint
+                    }
+                }
+                // Or a line under each of its lines.
+                Loader {
+                    active: verseRow.cursorRow && app.cursorStyle === "underline" && !bible.focusMode
+                    sourceComponent: Item {
+                        objectName: view.namePrefix + "cursorUnderline" + verseRow.modelData.number
+                        readonly property int count: lines.count
+                        Repeater {
+                            id: lines
+                            model: verseRow.cursorLines
+                            delegate: Rectangle {
+                                required property var modelData
+                                x: Math.round(modelData.x); y: Math.round(modelData.y + app.underlineTop)
+                                width: Math.round(modelData.width); height: Math.max(1, Math.round(app.readerScale))
+                                color: desktop.accent
+                            }
+                        }
                     }
                 }
                 // A range's verses, or text selected by character (washed line
@@ -1664,7 +1712,8 @@ ApplicationWindow {
                     Label {
                         id: numberLabel
                         objectName: view.namePrefix + "verseNumberLabel" + verseRow.modelData.number
-                        visible: bible.showVerseNumbers && !bible.focusMode
+                        // Focus mode shows the cursor verse's alone (its place is the gutter's: no word moves).
+                        visible: bible.showVerseNumbers && (!bible.focusMode || verseRow.cursorRow)
                         anchors.top: parent.top
                         anchors.topMargin: Math.max(0, readerMetrics.ascent + readerMetrics.tightBoundingRect("H").y
                             - numberMetrics.ascent - numberMetrics.tightBoundingRect("0").y)
@@ -2588,13 +2637,8 @@ ApplicationWindow {
         : whichKeyShown && keyPending ? "pending"
         : charMode ? "characters" : verseMode ? "visual" : rangeSelected ? "range"
         : acceptedSearchQuery.length > 0 && !findPromptOpen ? "find" : following ? "follow" : ""
-    // The room it takes over the reader's top: what reveals a verse or a
-    // character keeps below it.
-    readonly property real topSafety: {
-        const header = { pending: pendingStatus, characters: characterStatus, visual: visualStatus, range: rangeStatus,
-            find: findStatus, follow: followStatus }[headerMode]
-        return header ? header.implicitHeight : 0
-    }
+    // (A mode's keys stand in the footer: nothing covers the reader's top.)
+    readonly property real topSafety: 0
     // Visual mode's keys (its header): those the selection mode makes its own.
     function visualHintParts() {
         const ready = verseMode && !bible.busy
@@ -2629,6 +2673,8 @@ ApplicationWindow {
             ["Shift+Y", "plain text", function() { app.copyCharSelection(true) }, ready],
             ["O", "swap", app.swapEnds, ready], moreHint]
     }
+    // What a passage's menu acts on, over its entries.
+    function passageMenuTitle() { return (bible.selectionReference || bible.passage) + " · " + bible.versionAbbreviation }
     function passageMenuEntries(sceneX, sceneY) {
         return [
             menuAction("copy", "Copy quotation", "copy"),
@@ -2660,7 +2706,7 @@ ApplicationWindow {
         // elsewhere drops it and takes the verse path below.
         if (freeSelectedText.length) {
             if (pointInSelectedText(sceneX, sceneY)) {
-                contextMenu.show("passage", selectedTextEntries().concat(passageMenuEntries(sceneX, sceneY)), sceneX, sceneY)
+                contextMenu.showTitled("passage", selectedTextEntries().concat(passageMenuEntries(sceneX, sceneY)), sceneX, sceneY, passageMenuTitle())
                 return
             }
             clearTextSelection()
@@ -2672,7 +2718,7 @@ ApplicationWindow {
                 if (bible.selectedStart !== number) return
             }
         }
-        contextMenu.show("passage", passageMenuEntries(sceneX, sceneY), sceneX, sceneY)
+        contextMenu.showTitled("passage", passageMenuEntries(sceneX, sceneY), sceneX, sceneY, passageMenuTitle())
     }
     // Whether a scene point is on the selected text (its line, within a line
     // height of a selected character).
@@ -2753,7 +2799,7 @@ ApplicationWindow {
         clearCount()
         if (freeSelectedText.length) {
             if (pointInSelectedText(sceneX, sceneY)) {
-                contextMenu.show("passage", selectedTextEntries().concat(passageMenuEntries(sceneX, sceneY)), sceneX, sceneY)
+                contextMenu.showTitled("passage", selectedTextEntries().concat(passageMenuEntries(sceneX, sceneY)), sceneX, sceneY, passageMenuTitle())
                 return
             }
             clearTextSelection()
@@ -2763,7 +2809,7 @@ ApplicationWindow {
             const number = bible.cursorVerse > 0 ? bible.cursorVerse : rows.length ? rows[0].number : 0
             if (number > 0) selectVerse(number, false)
         }
-        contextMenu.show("passage", passageMenuEntries(sceneX, sceneY), sceneX, sceneY)
+        contextMenu.showTitled("passage", passageMenuEntries(sceneX, sceneY), sceneX, sceneY, passageMenuTitle())
     }
     function openPassageMenuAtCursor() {
         if (!bible.ready || bible.busy) return
@@ -2776,7 +2822,7 @@ ApplicationWindow {
         // Character selection: at its cursor.
         const rect = charMode ? charRect(charCursor) : null
         if (rect) point = readerColumn.mapToItem(null, rect.x, rect.y + rect.height)
-        contextMenu.show("passage", (freeSelectedText.length ? selectedTextEntries() : []).concat(passageMenuEntries(point.x, point.y)), point.x, point.y)
+        contextMenu.showTitled("passage", (freeSelectedText.length ? selectedTextEntries() : []).concat(passageMenuEntries(point.x, point.y)), point.x, point.y, passageMenuTitle())
     }
     function sceneRowPoint(item) {
         return item ? item.mapToItem(null, 24 * scale, Math.min(item.height, 28 * scale)) : Qt.point(width / 3, height / 3)
@@ -3592,7 +3638,7 @@ ApplicationWindow {
         return !!details && !!details.sha256 && details.sha256 !== version.revision
     }
     function rejected(reason) {
-        if (reason) notify(reason, true)
+        if (reason) { toastRefusal = true; notify(reason, true) }
         sounds.play("error")
     }
     // Why a catalog action cannot act right now ("" when it can, or when the
@@ -4308,6 +4354,22 @@ ApplicationWindow {
     }
     // A book of the version read (bible.books), or null.
     function bookEntry(book) { return Array.from(bible.books).find(function(entry) { return entry.id === book }) || null }
+    // The passage as a breadcrumb for the footer ("John › 3 › 16"), where it
+    // is in the chapter read (a range from it into the next keeps its own
+    // end: "36-4:2"); "" for what is not.
+    function passageCrumb(reference) {
+        const none = { rich: "", plain: "", bookText: "", chapterText: "" }
+        if (!bible.ready || !reference) return none
+        const book = bookName(bible.book), chapter = String(bible.chapter), prefix = book + " " + chapter
+        if (!book || (reference !== prefix && !reference.startsWith(prefix + ":"))) return none
+        const verse = reference.slice(prefix.length + 1)
+        function quiet(text) { return '<font color="' + desktop.muted + '">' + KeyNotation.escapeHtml(text) + "</font>" }
+        const mark = " " + quiet("›") + " "
+        return { rich: quiet(book) + mark + (verse ? quiet(chapter) + mark + KeyNotation.escapeHtml(verse) : KeyNotation.escapeHtml(chapter)),
+            plain: book + " › " + chapter + (verse ? " › " + verse : ""), bookText: book + " › ", chapterText: book + " › " + chapter + " › " }
+    }
+    // A footer text after a quiet dot ("· NET"): what follows the passage.
+    function afterDot(text) { return text ? '<font color="' + desktop.muted + '">·</font>&nbsp;' + KeyNotation.escapeHtml(text) : "" }
     function bookName(book) {
         const found = bookEntry(book)
         return found ? found.name : ""
@@ -4355,7 +4417,21 @@ ApplicationWindow {
     // A toast stays as long as it takes to read: two seconds for a few
     // words, longer for a sentence, never more than seven.
     function toastDuration(message) { return Math.max(2000, Math.min(7000, 1200 + 55 * String(message).length)) }
-    function notify(message, inFocus) { toastInFocus = !!inFocus; toast.text = message; toastTimer.interval = toastDuration(message); toastTimer.restart() }
+    // A toast that follows a change of marks names the key that undoes it;
+    // one for a key that could not act (rejected) reads as a refusal.
+    property bool toastRefused: false
+    property bool toastUndoable: false
+    property string toastUndoLabel: ""
+    readonly property color refusalInk: desktop.color1 !== undefined && desktop.color1.valid ? desktop.color1 : desktop.foreground
+    property bool toastRefusal: false
+    function notify(message, inFocus) {
+        toastInFocus = !!inFocus
+        toastRefused = toastRefusal
+        toastRefusal = false
+        toastUndoable = !toastRefused && bible.canUndo && bible.undoLabel !== toastUndoLabel
+        toastUndoLabel = bible.canUndo ? bible.undoLabel : ""
+        toast.text = message; toastTimer.interval = toastDuration(message); toastTimer.restart()
+    }
     // The first sound effect anyone hears says how to turn them off, after the
     // message of the action that made it (most notify just before they play).
     Connections {
@@ -5057,7 +5133,7 @@ ApplicationWindow {
     // selected, or a note being written, stays, its chapter the one read,
     // the range until the view is more than ten chapters from it (the span's
     // window reaches from one to the other), when it is let go, and says so.
-    Timer { id: restTimer; interval: 150; onTriggered: { if (readerScroll.moving || readerSlide.running) restart(); else app.followReading() } }
+    Timer { id: restTimer; objectName: "restTimer"; interval: 150; onTriggered: { if (readerScroll.moving || readerSlide.running) restart(); else app.followReading() } }
     // `now`: what is on screen is put back at once (the window closing saves its place next).
     function followReading(now) {
         restTimer.stop()
@@ -5389,7 +5465,7 @@ ApplicationWindow {
         let changed = verseMode !== enabled
         verseMode = enabled
         syncNote()
-        if (changed) notify("Visual selection " + (verseMode ? "on" : "off"), true)
+        if (changed) notify("Verse selection " + (verseMode ? "on" : "off"), true)
         return true
     }
     function extendVerse(delta) {
@@ -6892,7 +6968,7 @@ ApplicationWindow {
         { id: "mouseForward", group: "History", title: "Forward to the next jump", sequences: ["ForwardClick"], explanation: true },
         { id: "selectVerse", group: "Select", title: "Select verse", sequences: ["Click"], explanation: true },
         { id: "selectRange", group: "Select", title: "Select a range", sequences: ["Shift+Click"], explanation: true },
-        { id: "visual", group: "Select", title: "Toggle visual selection", sequences: ["Shift+V"] },
+        { id: "visual", group: "Select", title: "Toggle verse selection", sequences: ["Shift+V"] },
         { id: "characterVisual", group: "Select", title: "Select characters (Vim charwise visual)", sequences: ["V"] },
         { id: "mouseCharacters", group: "Select", title: "Select the characters dragged over, or the word double clicked", sequences: ["Drag", "DoubleClick"], explanation: true },
         // Bound by character selection itself (charKey).
@@ -7032,6 +7108,11 @@ ApplicationWindow {
         // How much shows at once: the chapter read, its whole book, or the whole Bible.
         { id: "readingSpan", group: "Reading", title: "Span", sequences: ["Alt+B"], command: true, keywords: "whole book bible continuous scroll chapters" },
         { id: "defaultSpan", group: "Reading", title: "Default span (Chapter)", sequences: ["Alt+Shift+B"], command: true, keywords: "reset one chapter" },
+        // How the verse the cursor is on shows: a soft tint, a line under it, or the full ink to itself.
+        { id: "cursorStyle", group: "Reading", title: "Cursor verse", sequences: ["Alt+C"], command: true, keywords: "tint underline ink current verse selection look" },
+        { id: "defaultCursor", group: "Reading", title: "Default cursor verse (Tint)", sequences: ["Alt+Shift+C"], command: true, keywords: "reset current verse" },
+        // Where shown verse numbers stand in Paragraph and Block: before each verse, or in the gutter.
+        { id: "numberPlace", group: "Commands only", title: "Verse numbers in the gutter", sequences: [], command: true, keywords: "margin side text inline place" },
         { id: "soundEffects", group: "Reading", title: "Sound effects", sequences: ["Alt+S"], scope: "global", command: true, keywords: "audio mute volume" },
         { id: "reduceMotion", group: "Reading", title: "Animations", sequences: ["Alt+M"], scope: "global", command: true, keywords: "motion transitions" },
         { id: "larger", group: "Reading", title: "Larger text", sequences: ["Ctrl+="], aliases: ["Ctrl++"], aliasReason: "the zoom-in key in most apps (shift = on many layouts).", command: true, keywords: "font size zoom bigger" },
@@ -7187,6 +7268,8 @@ ApplicationWindow {
         const keys = keyText(action)
         if (action.id === "readingMode") return readingModeName(bible.readingMode) + (keys ? " · " + keys : "")
         if (action.id === "readingSpan") return readingModeName(bible.readingSpan) + (keys ? " · " + keys : "")
+        if (action.id === "cursorStyle") return readingModeName(bible.cursorStyle) + (keys ? " · " + keys : "")
+        if (action.id === "numberPlace") return (bible.verseNumberPlace === "gutter" ? "On" : "Off") + (keys ? " · " + keys : "")
         if (action.setting) return (bible[action.setting] ? "On" : "Off") + (keys ? " · " + keys : "")
         return keys
     }
@@ -7246,7 +7329,7 @@ ApplicationWindow {
         // ctrl t opens Manage tags over a side panel (Marks binds it itself).
         if (sidePanel.length && action.id === "manageTags") return panelSwitchKeys && !(marksOpen && marginKeys)
         if (settingsDialog.opened && !errorDialog.visible
-                && (action.setting || ["readingMode", "defaultLayout", "readingSpan", "defaultSpan", "larger", "smaller", "resetText", "lineLess", "lineMore", "lineReset",
+                && (action.setting || ["readingMode", "defaultLayout", "readingSpan", "defaultSpan", "cursorStyle", "defaultCursor", "numberPlace", "larger", "smaller", "resetText", "lineLess", "lineMore", "lineReset",
                 "soundEffects", "reduceMotion", "toggleHistory"].includes(action.id))) return true
         // visible, not opened: the palette accepts keys during its fade-in.
         if (action.scope === "palette") return !modalOpen || passagePalette.visible
@@ -7287,7 +7370,7 @@ ApplicationWindow {
         if (action.id === "noteUseSaved") return deskOpen ? deskConflict : notesOpen && noteConflict
         if (action.id === "noteLinkedFrom") return notesOpen && hasSelection && linkedFrom.length > 0
         return bible.ready || !!action.setting
-            || ["books", "commands", "newWindow", "help", "about", "soundEffects", "reduceMotion", "import", "switchVersion", "removeVersion", "settings", "readingMode", "defaultLayout", "readingSpan", "defaultSpan", "larger", "smaller", "resetText", "lineLess", "lineMore", "lineReset"].includes(action.id)
+            || ["books", "commands", "newWindow", "help", "about", "soundEffects", "reduceMotion", "import", "switchVersion", "removeVersion", "settings", "readingMode", "defaultLayout", "readingSpan", "defaultSpan", "cursorStyle", "defaultCursor", "numberPlace", "larger", "smaller", "resetText", "lineLess", "lineMore", "lineReset"].includes(action.id)
     }
     function scopeTitle(action) {
         if (action.scope === "list") return "List panels · Marks, Desk, History, See also"
@@ -7845,6 +7928,23 @@ ApplicationWindow {
             bible.setReadingSpan("chapter")
             notify("Span Chapter, the default", true)
             break
+        case "cursorStyle": {
+            const styles = ["tint", "underline", "ink"]
+            const previousStyle = bible.cursorStyle
+            bible.setCursorStyle(styles[(styles.indexOf(bible.cursorStyle) + 1) % styles.length])
+            if (bible.cursorStyle !== previousStyle) notify("Cursor verse " + readingModeName(bible.cursorStyle), true)
+            break
+        }
+        case "defaultCursor":
+            bible.setCursorStyle("tint")
+            notify("Cursor verse Tint, the default", true)
+            break
+        case "numberPlace": {
+            const gutter = bible.verseNumberPlace !== "gutter"
+            bible.setVerseNumberPlace(gutter ? "gutter" : "text")
+            if ((bible.verseNumberPlace === "gutter") === gutter) notify(gutter ? "Verse numbers in the gutter" : "Verse numbers in the text", true)
+            break
+        }
         case "focus": bible.setFocusMode(!bible.focusMode); break
         case "lineLess": bible.setLineHeight(Math.round((bible.lineHeight - 0.1) * 10) / 10); break
         case "lineMore": bible.setLineHeight(Math.round((bible.lineHeight + 0.1) * 10) / 10); break
@@ -8142,7 +8242,9 @@ ApplicationWindow {
                     if (app.readerKeys && event.key !== Qt.Key_Shift && event.key !== Qt.Key_Control && event.key !== Qt.Key_Alt) app.clearCount()
                 }
 
-                // Previous / next chapter at the outer edges.
+                // Previous / next chapter, beside the text column, shown while
+                // the pointer is near (the end of the chapter names both, with
+                // their keys).
                 Repeater {
                     model: [{ id: "previousChapter", glyph: "chevron-left", name: "chapterPreviousButton", delta: -1 },
                             { id: "nextChapter", glyph: "chevron-right", name: "chapterNextButton", delta: 1 }]
@@ -8154,13 +8256,18 @@ ApplicationWindow {
                         z: 5
                         width: app.chapterNavReserve
                         height: Math.max(app.chapterNavSize * 3, 120 * app.controlScale)
-                        x: before ? 0 : readerSurface.width - width - app.chapterNavScrollbar
+                        readonly property real edge: readerSurface.width - width - app.chapterNavScrollbar
+                        // Outside what stands beside the column: the outline, the margin notes.
+                        readonly property real blockLeft: app.outlineShown ? Math.min(readerColumn.x, app.marginSpace.outline.x + app.marginDrift) : readerColumn.x
+                        readonly property real blockRight: Math.max(readerColumn.x + readerColumn.width,
+                            app.marginSpace.notes.visible ? app.marginSpace.notes.x + app.marginSpace.notes.width + app.marginDrift : 0)
+                        x: before ? Math.max(0, Math.min(edge, blockLeft - width)) : Math.max(0, Math.min(edge, blockRight))
                         y: (readerSurface.height - app.floatingSafety - height) / 2 + app.chapterNavShift
                         // Gone at the Bible's first and last chapters.
                         visible: bible.ready && !!chapterButton.destination && !app.findPromptOpen
-                        // Focus mode: hidden until the pointer is here.
-                        readonly property bool revealed: !bible.focusMode || zone.containsMouse || chapterButton.hovered
-                        onRevealedChanged: if (revealed && bible.focusMode) guard.restart()
+                        // Hidden until the pointer is here.
+                        readonly property bool revealed: zone.containsMouse || chapterButton.hovered
+                        onRevealedChanged: if (revealed) guard.restart()
                         Timer { id: guard; interval: 300 }
                         MouseArea {
                             id: zone
@@ -8382,6 +8489,62 @@ ApplicationWindow {
                                 rows: entry.rows || []; first: entry.first || 0; last: entry.last || 0
                                 parked: !!entry.parked; parkedHeight: entry.height || 0
                                 before: false
+                            }
+                        }
+                        // Where the chapter ends: the chapters before and after
+                        // it, each with its key (the whole book or Bible reads on).
+                        Item {
+                            id: chapterEnd
+                            objectName: "chapterEnd"
+                            visible: bible.ready && bible.verses.length > 0 && bible.readingSpan === "chapter" && !app.focusLayout
+                                && (!!app.chapterNeighbors.previous || !!app.chapterNeighbors.next)
+                            x: app.verseGutter
+                            width: readerColumn.width - x - 9
+                            height: visible ? Math.round(app.readerBodySize * 3.2) : 0
+                            Rectangle {
+                                y: Math.round(app.readerBodySize * 1.2)
+                                width: parent.width
+                                height: 1
+                                color: desktop.border
+                            }
+                            Repeater {
+                                model: [{ id: "previousChapter", name: "chapterEndPrevious", delta: -1 }, { id: "nextChapter", name: "chapterEndNext", delta: 1 }]
+                                delegate: Item {
+                                    id: endLink
+                                    required property var modelData
+                                    readonly property bool before: modelData.delta < 0
+                                    readonly property var destination: before ? app.chapterNeighbors.previous : app.chapterNeighbors.next
+                                    objectName: modelData.name
+                                    visible: !!destination
+                                    width: endRow.width
+                                    height: endRow.height
+                                    x: before ? 0 : chapterEnd.width - width
+                                    y: Math.round(app.readerBodySize * 1.9)
+                                    Row {
+                                        id: endRow
+                                        spacing: Math.round(8 * app.scale)
+                                        layoutDirection: endLink.before ? Qt.LeftToRight : Qt.RightToLeft
+                                        Shared.KeyCap { theme: desktop; pixelSize: 12 * app.scale; key: KeyNotation.format(app.actionKeys(endLink.modelData.id)[0] || "") }
+                                        Text {
+                                            text: endLink.destination ? endLink.destination.title : ""
+                                            textFormat: Text.PlainText
+                                            color: endMouse.containsMouse ? desktop.accent : endLink.before ? desktop.muted : desktop.foreground
+                                            font.family: desktop.fontFamily
+                                            font.pixelSize: 13 * app.scale
+                                        }
+                                    }
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: (before ? "Previous chapter, " : "Next chapter, ") + (destination ? destination.title : "")
+                                    Accessible.onPressAction: app.chapterStep(modelData.delta)
+                                    MouseArea {
+                                        id: endMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        enabled: !bible.busy
+                                        onClicked: { app.chapterStep(endLink.modelData.delta); app.readerFocus() }
+                                    }
+                                }
                             }
                         }
                     }
@@ -8795,71 +8958,6 @@ ApplicationWindow {
                 QuietButton { objectName: "setupAbout"; text: "About & Attribution"; compact: true; Layout.alignment: Qt.AlignHCenter; onClicked: aboutDialog.open() }
             }
             }
-            // A mode's keys (ModeHeader), one at a time, the most pressing:
-            // over the reader's top, moving nothing (the reader keeps what it
-            // reveals below it: topSafety).
-            Item {
-                id: modeHeaders
-                objectName: "modeHeaders"
-                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-                height: app.topSafety
-                visible: app.headerMode.length > 0
-                ModeHeader {
-                    id: pendingStatus
-                    objectName: "pendingStatus"
-                    names: "pending"
-                    width: parent.width
-                    visible: app.headerMode === "pending"
-                    title: app.zPending ? "z" : app.gPending ? app.verseCount + "g" : app.charMode && app.charPending.length ? app.charPending : app.verseCount
-                    parts: visible ? app.whichKeyParts() : []
-                }
-                ModeHeader {
-                    id: characterStatus
-                    objectName: "characterStatus"
-                    names: "character"
-                    width: parent.width
-                    visible: app.headerMode === "characters"
-                    title: "Characters" + (app.charPending.length ? " · " + app.charPending : "")
-                        + (app.verseCount.length ? " · " + app.verseCount : "")
-                    parts: visible ? app.characterHintParts() : []
-                }
-                ModeHeader {
-                    id: visualStatus
-                    objectName: "visualStatus"
-                    names: "visual"
-                    width: parent.width
-                    visible: app.headerMode === "visual"
-                    title: "Visual" + (app.verseCount.length ? " · " + app.verseCount : "")
-                    parts: visible ? app.visualHintParts() : []
-                }
-                ModeHeader {
-                    id: rangeStatus
-                    objectName: "rangeStatus"
-                    names: "range"
-                    width: parent.width
-                    visible: app.headerMode === "range"
-                    title: "Range"
-                    parts: visible ? app.rangeHintParts() : []
-                }
-                ModeHeader {
-                    id: findStatus
-                    objectName: "findStatus"
-                    names: "find"
-                    width: parent.width
-                    visible: app.headerMode === "find"
-                    title: "/" + app.acceptedSearchQuery
-                    parts: visible ? app.findHintParts() : []
-                }
-                ModeHeader {
-                    id: followStatus
-                    objectName: "followStatus"
-                    names: "follow"
-                    width: parent.width
-                    visible: app.headerMode === "follow"
-                    title: "Following " + app.followPartner
-                    parts: visible ? app.followHintParts() : []
-                }
-            }
             // The ribbon hangs from the top of the view, over a mode's header too.
             Item {
                 anchors.fill: parent
@@ -9211,6 +9309,8 @@ ApplicationWindow {
                     }
                     HintRow {
                         objectName: "notesHints"
+                        // (A change from another window names two long choices.)
+                        wrap: app.noteConflict
                         visible: !app.marginKeys || noteEditor.activeFocus || notePreviewText.activeFocus
                         theme: desktop
                         parts: !app.marginKeys ? app.panelAwayHints
@@ -9517,6 +9617,7 @@ ApplicationWindow {
                     }
                     HintRow {
                         objectName: "deskHints"
+                        wrap: app.deskConflict
                         visible: !app.marginKeys || deskEditor.activeFocus || deskPreviewText.activeFocus
                         theme: desktop
                         parts: !app.marginKeys ? app.panelAwayHints
@@ -9926,6 +10027,7 @@ ApplicationWindow {
     }
     function updateFooterHover() {
         const hovered = footerHovered()
+        if (hovered || footerHoverHeld) wakeFooter()
         if (hovered) footerHideTimer.stop()
         if (hovered && bible.focusMode && !footerHoverRevealed) { footerHoverRevealed = true; footerGuardTimer.restart() }
         else if (!hovered) { if (footerHoverRevealed && !footerHideTimer.running) footerHideTimer.restart() }
@@ -9986,6 +10088,35 @@ ApplicationWindow {
             { id: "desk", text: "Desk", shortcut: menuKey("desk"), enabled: ready, run: function() { app.openMarginPanel("desk") } }
         ].filter(function(entry) { return !!entry })
     }
+    // At rest (some seconds of reading with the pointer still), the footer
+    // steps back to a third of its strength; the pointer moving, a mode, a
+    // pending key, a toast, or the keyboard on one of its buttons brings it
+    // back at once. Verse steps do not: reading leaves it at rest.
+    readonly property bool modeTakesFooter: ["pending", "characters", "visual"].includes(headerMode) && !findPromptOpen
+    property bool footerAwake: true
+    readonly property bool footerHeld: headerMode.length > 0 || findPromptOpen || toastFrame.shown || modalOpen || footerHasFocus() || footerHoverHeld
+        || !bible.ready || bible.focusMode
+    readonly property real footerRestOpacity: footerAwake || footerHeld ? 1 : 0.38
+    function footerHasFocus() { const item = app.activeFocusItem; return !!item && item.footerButton === true }
+    // (While the pointer rests on one of its buttons, it stays.)
+    property bool footerHoverHeld: false
+    function wakeFooter() { footerAwake = true; footerRestTimer.restart(); footerHoverHeld = footerHovered() }
+    Timer { id: footerRestTimer; objectName: "footerRestTimer"; interval: 4000; running: true; onTriggered: app.footerAwake = false }
+    // Under the footer's buttons: the pointer moving along the window's
+    // foot wakes it (clicks and the wheel pass to the text beneath).
+    MouseArea {
+        objectName: "footerWakeZone"
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.rightMargin: app.chromeDock
+        anchors.bottom: parent.bottom
+        height: app.footerHeight + 2 * app.footerMargin
+        visible: bible.ready && !bible.focusMode
+        acceptedButtons: Qt.NoButton
+        hoverEnabled: true
+        onPositionChanged: app.wakeFooter()
+        onWheel: function(wheel) { wheel.accepted = false }
+    }
     // Hover only (no buttons): clicks fall through to the text beneath.
     MouseArea {
         id: footerZone
@@ -10008,10 +10139,12 @@ ApplicationWindow {
     Item {
         id: leftActions
         objectName: "leftActions"
+        visible: !app.modeTakesFooter
+        opacity: app.footerRestOpacity
+        Behavior on opacity { NumberAnimation { duration: app.fadeMs } }
         anchors.left: parent.left
         anchors.bottom: parent.bottom
         anchors.margins: app.footerMargin
-        visible: !app.findPromptOpen
         readonly property var shown: [app.footerShowsFocus, app.footerShowsText, bible.ready, app.footerShowsHelp]
         // How many of the buttons before this one show: its place along the row, or up the column.
         function place(slot) { return shown.slice(0, slot).filter(Boolean).length }
@@ -10054,7 +10187,7 @@ ApplicationWindow {
             selected: app.verseMode || app.charMode
             visible: bible.ready
             available: !bible.busy && !app.modalOpen
-            label: app.charMode ? "Character selection · leave" : app.verseMode ? "Visual mode · leave" : "Visual mode"
+            label: app.charMode ? "Character selection · leave" : app.verseMode ? "Verse selection · leave" : "Verse selection"
             keys: app.charMode ? KeyNotation.format("Escape") : app.keyText("visual")
             onClicked: {
                 if (app.charMode) app.endCharMode()
@@ -10074,6 +10207,86 @@ ApplicationWindow {
             onClicked: app.openHelpHere()
         }
     }
+    // A mode's keys (ModeHeader), one at a time, the most pressing, in the
+    // footer's row, so nothing covers the text and nothing moves. A
+    // keyboard mode (a pending key, characters, verses) takes the whole row
+    // while it lasts: its chip, the passage, its keys; the footer's buttons
+    // come back when it ends. What lasts (a range, as an opened passage
+    // leaves one; find's matches; Follow) keeps to the room between the
+    // left buttons and the passage.
+    Item {
+        id: modeHeaders
+        objectName: "modeHeaders"
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: app.footerMargin
+        x: app.modeTakesFooter ? app.footerMargin : leftActions.x + leftActions.width + app.footerGroupGap / 2
+        width: Math.max(0, (app.modeTakesFooter ? app.stageWidth - app.footerMargin : locationControls.x - app.footerGroupGap / 2) - x)
+        height: app.footerHeight
+        visible: app.headerMode.length > 0 && !app.findPromptOpen
+        opacity: 1 - toastFrame.opacity
+        ModeHeader {
+            id: pendingStatus
+            objectName: "pendingStatus"
+            reference: bible.selectionReference || bible.passage
+            names: "pending"
+            width: parent.width
+            visible: app.headerMode === "pending"
+            title: app.zPending ? "z" : app.gPending ? app.verseCount + "g" : app.charMode && app.charPending.length ? app.charPending : app.verseCount
+            parts: visible ? app.whichKeyParts() : []
+        }
+        ModeHeader {
+            id: characterStatus
+            objectName: "characterStatus"
+            leaveTip: "Leave character selection · " + KeyNotation.format("Escape")
+            onLeave: { app.endCharMode(); app.readerFocus() }
+            reference: bible.selectionReference || bible.passage
+            names: "character"
+            width: parent.width
+            visible: app.headerMode === "characters"
+            title: "Characters" + (app.charPending.length ? " · " + app.charPending : "")
+                + (app.verseCount.length ? " · " + app.verseCount : "")
+            parts: visible ? app.characterHintParts() : []
+        }
+        ModeHeader {
+            id: visualStatus
+            objectName: "visualStatus"
+            leaveTip: "Leave verse selection · " + app.keyText("visual")
+            onLeave: { app.setVisualMode(false); app.readerFocus() }
+            reference: bible.selectionReference || bible.passage
+            names: "visual"
+            width: parent.width
+            visible: app.headerMode === "visual"
+            title: "Verses" + (app.verseCount.length ? " · " + app.verseCount : "")
+            parts: visible ? app.visualHintParts() : []
+        }
+        ModeHeader {
+            id: rangeStatus
+            objectName: "rangeStatus"
+            names: "range"
+            width: parent.width
+            visible: app.headerMode === "range"
+            title: "Range"
+            parts: visible ? app.rangeHintParts() : []
+        }
+        ModeHeader {
+            id: findStatus
+            objectName: "findStatus"
+            names: "find"
+            width: parent.width
+            visible: app.headerMode === "find"
+            title: "/" + app.acceptedSearchQuery
+            parts: visible ? app.findHintParts() : []
+        }
+        ModeHeader {
+            id: followStatus
+            objectName: "followStatus"
+            names: "follow"
+            width: parent.width
+            visible: app.headerMode === "follow"
+            title: "Following " + app.followPartner
+            parts: visible ? app.followHintParts() : []
+        }
+    }
     Row {
         id: locationControls
         objectName: "locationControls"
@@ -10084,7 +10297,10 @@ ApplicationWindow {
         readonly property real fixedWidth: searchControl.width + (ribbonControl.visible ? ribbonControl.width : 0)
             + (versionControl.visible ? versionControl.width : 0)
         width: Math.min(fixedWidth + passageControl.implicitWidth, availableWidth)
-        visible: !app.findPromptOpen
+        visible: !app.findPromptOpen && !app.modeTakesFooter
+        // (A toast speaks from here for its moment; under it the buttons still take a click.)
+        opacity: (1 - toastFrame.opacity) * footerRest.level
+        QtObject { id: footerRest; property real level: app.footerRestOpacity; Behavior on level { NumberAnimation { duration: app.fadeMs } } }
         FloatingButton {
             id: searchControl
             objectName: "searchControl"
@@ -10099,10 +10315,26 @@ ApplicationWindow {
             objectName: "passageControl"
             width: Math.max(0, locationControls.width - locationControls.fixedWidth)
             text: bible.ready ? (bible.selectionReference || bible.passage) : "Open a passage"
+            // A breadcrumb (book › chapter › verse): a click on the chapter
+            // lists the book's chapters; on the rest, the passage palette.
+            readonly property var crumb: app.passageCrumb(text)
+            richText: crumb.rich
             label: (app.hasSelection ? bible.selectionReference : bible.passage) + " · Open passage"
             keys: app.keyText("books")
             available: !bible.busy && !app.modalOpen
-            onClicked: app.openPalette(false)
+            TextMetrics { id: crumbBook; font: passageControl.font; text: passageControl.crumb.bookText }
+            TextMetrics { id: crumbChapter; font: passageControl.font; text: passageControl.crumb.chapterText }
+            TextMetrics { id: crumbAll; font: passageControl.font; text: passageControl.crumb.plain }
+            // Which part the last press was on: "book", "chapter", or "" (the verse, or the keyboard).
+            function pressedPart() {
+                if (!crumb.rich.length || !pressed && !hovered) return ""
+                const x = pressX - (width - crumbAll.advanceWidth) / 2
+                return x < 0 || x > crumbAll.advanceWidth ? "" : x < crumbBook.advanceWidth ? "book" : x < crumbChapter.advanceWidth ? "chapter" : ""
+            }
+            onClicked: {
+                if (pressedPart() === "chapter") app.runCommand("chapterList")
+                else app.openPalette(false)
+            }
         }
         FloatingButton {
             id: ribbonControl
@@ -10125,6 +10357,7 @@ ApplicationWindow {
             objectName: "versionControl"
             width: Math.min(implicitWidth, locationControls.availableWidth * 0.4)
             text: bible.versionAbbreviation + (app.following ? " ⇄ " + app.followPartner : "")
+            richText: app.afterDot(text)
             label: bible.edition + (app.following ? ", following " + app.followPartner : "") + " · Switch version"
             keys: app.keyText("switchVersion")
             visible: bible.ready
@@ -10140,6 +10373,9 @@ ApplicationWindow {
     Grid {
         id: floatingActions
         objectName: "floatingActions"
+        visible: !app.modeTakesFooter
+        opacity: app.footerRestOpacity
+        Behavior on opacity { NumberAnimation { duration: app.fadeMs } }
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: app.footerMargin
@@ -10147,7 +10383,6 @@ ApplicationWindow {
         spacing: 0
         // One row, or a column bottom-aligned in the corner when cramped.
         columns: app.footerStacked ? 1 : 7
-        visible: !app.findPromptOpen
         readonly property bool expanded: bible.ready && !app.footerCollapsed
         FloatingButton {
             objectName: "notesControl"
@@ -10374,9 +10609,10 @@ ApplicationWindow {
         id: chapterFind
         objectName: "chapterFind"
         fadeDuration: app.reduceMotion ? 0 : 85
-        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-        anchors.margins: 16 * app.controlScale
-        anchors.rightMargin: 16 * app.controlScale + app.chromeDock
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: app.footerMargin + (app.footerHeight - height) / 2
+        width: Math.max(160 * app.scale, Math.min(640 * app.scale, locationControls.availableWidth))
+        x: (app.width - app.chromeDock) / 2 - width / 2
         theme: desktop
         uiScale: app.scale
         matchIndex: app.searchMatchIndex
@@ -11305,6 +11541,7 @@ ApplicationWindow {
                 SectionLabel { text: "ESSENTIALS"; Layout.fillWidth: true }
                 HintRow {
                     objectName: "essentialHints"
+                    wrap: true
                     theme: desktop
                     parts: app.essentialParts()
                     pixelSize: 13 * app.scale
@@ -11611,6 +11848,7 @@ ApplicationWindow {
                     }
                     HintRow {
                         objectName: "fontSizeHints"
+                        wrap: true
                         theme: desktop
                         // With the slider focused, its arrows adjust it too: listed last,
                         // so the others keep their places as it comes and goes.
@@ -11653,6 +11891,7 @@ ApplicationWindow {
                     }
                     HintRow {
                         objectName: "lineHeightHints"
+                        wrap: true
                         theme: desktop
                         // With the slider focused, its arrows adjust it too: listed last,
                         // so the others keep their places as it comes and goes.
@@ -12422,26 +12661,60 @@ ApplicationWindow {
         }
     }
 
+    // A toast speaks from the footer's centre, where the passage stands
+    // (it steps aside for the moment), so it covers no text: a change in
+    // the accent, with the key that undoes it; a key that cannot act, in
+    // the theme's red after a cross. A longer one grows upward, on the
+    // page's own colour.
     Rectangle {
         parent: Overlay.overlay
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.horizontalCenterOffset: -app.chromeDock / 2
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: bible.focusMode ? 68 : Math.max(68, app.footerMargin + app.footerHeight + 12 * app.controlScale)
-        width: Math.min(toast.implicitWidth + 36, app.stageWidth - 2 * Math.max(24, app.footerSideInset))
-        height: toast.implicitHeight + 24
+        anchors.bottomMargin: app.footerMargin
+        // (The text's room comes from the window, never from this frame: no layout loop.)
+        readonly property real room: Math.max(60, app.stageWidth - 2 * Math.max(24, app.footerSideInset) - 36)
+        width: toastRow.width + 36
+        height: Math.max(app.footerHeight, toast.height + 16)
         radius: Math.min(desktop.cornerRadius, width / 2, height / 2)
-        color: desktop.surface
-        border.color: desktop.border
-        // Toasts fade and rise in, then fade and sink out (paint-only).
+        color: desktop.background
+        // Toasts fade in and out (paint-only).
         id: toastFrame
         objectName: "toastFrame"
         readonly property bool shown: toastTimer.running && (!bible.focusMode || app.toastInFocus)
         opacity: shown ? 1 : 0
         visible: shown || opacity > 0
         Behavior on opacity { NumberAnimation { duration: app.fadeMs; easing.type: Easing.OutQuad } }
-        transform: Translate { y: (1 - toastFrame.opacity) * 8 * app.scale }
-        Label { id: toast; objectName: "toast"; anchors.centerIn: parent; width: parent.width - 36; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter; color: desktop.foreground; font.pixelSize: 13 * app.scale; Accessible.role: Accessible.AlertMessage }
+        Row {
+            id: toastRow
+            anchors.centerIn: parent
+            spacing: Math.round(10 * app.scale)
+            Label {
+                objectName: "toastRefusal"
+                visible: app.toastRefused
+                anchors.verticalCenter: parent.verticalCenter
+                text: "\u2715"
+                color: toast.color
+                font.pixelSize: 13 * app.scale
+            }
+            Label {
+                id: toast; objectName: "toast"
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, toastFrame.room - (toastUndo.visible ? toastUndo.width + toastRow.spacing : 0) - (app.toastRefused ? 24 * app.scale : 0))
+                wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
+                color: app.toastRefused ? app.refusalInk : desktop.accent
+                font.pixelSize: 13 * app.scale; Accessible.role: Accessible.AlertMessage
+            }
+            Row {
+                id: toastUndo
+                objectName: "toastUndo"
+                visible: app.toastUndoable && !app.toastRefused
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Math.round(5 * app.scale)
+                Shared.KeyCap { theme: desktop; pixelSize: 12 * app.scale; key: KeyNotation.format(app.actionKeys("undo")[0] || "U") }
+                Label { text: "undo"; color: desktop.muted; font.pixelSize: 12 * app.scale; anchors.verticalCenter: parent.verticalCenter }
+            }
+        }
     }
     Timer { id: toastTimer; objectName: "toastTimer"; interval: 2000 }
     Timer { id: countTimer; interval: 2000; onTriggered: app.clearCount() }

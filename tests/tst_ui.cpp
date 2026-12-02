@@ -534,7 +534,7 @@ private slots:
         QVERIFY(!item("modePill"));
         QCOMPARE(prop("modeControl","glyph").toString(),QString("normal"));
         key(Qt::Key_V,Qt::ShiftModifier); QTRY_VERIFY(item("visualStatus")->isVisible());
-        QCOMPARE(prop("visualTitle","text").toString(),QString("Visual"));
+        QCOMPARE(prop("visualTitle","text").toString(),QString("Verses"));
         QCOMPARE(prop("modeControl","glyph").toString(),QString("visual"));
         key(Qt::Key_Escape); QTRY_VERIFY(!item("visualStatus")->isVisible());
         key(Qt::Key_V); QTRY_VERIFY(item("characterStatus")->isVisible());
@@ -2770,12 +2770,14 @@ private slots:
         // Far below, those far above park: their room kept, nothing laid
         // out; near them again, they show again.
         const auto john2 = [&] { return item("contextChapter:John 2"); };
+        // (The scroll goes on, never resting: what is read follows a view at rest, which is not this test's.)
+        const auto unrested = [&] { QMetaObject::invokeMethod(object("restTimer"), "stop"); };
         for (int i = 0; i < 20 && !item("contextChapter:John 7"); ++i) {
             reading->setProperty("contentY", reading->property("contentHeight").toDouble() - reading->height());
-            QTest::qWait(30);
+            unrested(); QTest::qWait(30); unrested();
         }
-        QTRY_VERIFY(item("contextChapter:John 7"));
-        QTRY_VERIFY(john2()->property("parked").toBool());
+        QTRY_VERIFY([&] { unrested(); return item("contextChapter:John 7") != nullptr; }());
+        QTRY_VERIFY([&] { unrested(); return john2()->property("parked").toBool(); }());
         QVERIFY(!item("context:John 2:blockBody") && !item("contextVerse:John 2:1"));
         QVERIFY(john2()->height() > reading->height());
         QCOMPARE(bible->passage(), QString("John 4"));
@@ -2968,7 +2970,7 @@ private slots:
         key(action);
         QVERIFY(!window->property("verseMode").toBool());
         QCOMPARE(bible->selectionReference(),QString("John 4:2"));
-        QVERIFY(prop("toast","text").toString() != "Visual selection off");
+        QVERIFY(prop("toast","text").toString() != "Verse selection off");
         if (action == Qt::Key_Y) QVERIFY(QApplication::clipboard()->text().contains(reference));
         QVERIFY(bible->openTaggedPassage(scope));
         QCOMPARE(bible->noteText(),QString("Existing full-range note"));
@@ -3557,14 +3559,15 @@ private slots:
         QTRY_VERIFY(doc->toPlainText().contains("A section title"));
         key(Qt::Key_F);
         QTRY_VERIFY(!doc->toPlainText().contains("A section title"));
-        QVERIFY(doc->toPlainText().startsWith("Start café"));
+        // (Focus mode keeps each number's place, unseen.)
+        QVERIFY2(doc->toPlainText().startsWith("1 Start café"), qPrintable(doc->toPlainText().left(20)));
         QVERIFY(bible->showVerseNumbers()); QVERIFY(bible->showHeadings());
         QVERIFY(item("chapterTitle")->isVisible()); QVERIFY(!window->findChild<QQuickItem *>("editionLabel"));
         unloadUi(); loadUi();
         QVERIFY(bible->blockMode()); QVERIFY(bible->focusMode());
         QVERIFY2(bible->ready(),qPrintable(bible->error()));
         QVERIFY(bible->showVerseNumbers()); QVERIFY(bible->showHeadings());
-        QTRY_VERIFY(blockTextDocument() && blockTextDocument()->toPlainText().startsWith("Start café"));
+        QTRY_VERIFY(blockTextDocument() && blockTextDocument()->toPlainText().startsWith("1 Start café"));
         key(Qt::Key_F);
         QTRY_VERIFY(blockTextDocument()->toPlainText().contains("A section title"));
         QVERIFY(item("chapterTitle")->isVisible());
@@ -3574,7 +3577,9 @@ private slots:
         QTRY_VERIFY(item("verseBody1"));
         QVERIFY(item("verseNumberLabel1")->isVisible()); QVERIFY(item("verseHeading1")->isVisible());
         key(Qt::Key_F);
-        QTRY_VERIFY(!item("verseNumberLabel1")->isVisible());
+        // Focus mode shows the cursor verse's number alone.
+        QTRY_VERIFY(!item(bible->cursorVerse() == 1 ? "verseNumberLabel2" : "verseNumberLabel1")->isVisible());
+        QCOMPARE(item("verseNumberLabel1")->isVisible(), bible->cursorVerse() == 1);
         QVERIFY(!item("verseHeading1")->isVisible()); QVERIFY(item("chapterTitle")->isVisible());
         QVERIFY(bible->showVerseNumbers()); QVERIFY(bible->showHeadings());
         key(Qt::Key_F);
@@ -3902,7 +3907,9 @@ private slots:
         QTRY_VERIFY(block ? !!object("blockReader") : !!item("verseBody16"));
         const auto list = [](const QVariant &v) { return v.metaType() == QMetaType::fromType<QJSValue>() ? v.value<QJSValue>().toVariant().toList() : v.toList(); };
         const auto focus = window->property("focusTint").value<QColor>(), wash = window->property("rangeTint").value<QColor>();
-        QVERIFY(wash.alphaF() > 0 && wash.alphaF() < focus.alphaF() / 2);
+        // A selection has the full tint under its dots; the cursor verse alone, a soft one.
+        const auto soft = window->property("cursorTint").value<QColor>();
+        QVERIFY(soft.alphaF() > 0 && soft.alphaF() < wash.alphaF() && wash.alphaF() <= focus.alphaF());
         const auto tinted = [&](int verse) {
             if (!block) { auto segment = item(qPrintable(QString("selectionSegment%1").arg(verse))); return segment && segment->isVisible(); }
             QVariant rects; QMetaObject::invokeMethod(object("blockReader"), "verseRangeRects", Q_RETURN_ARG(QVariant, rects), Q_ARG(QVariant, verse), Q_ARG(QVariant, verse));
@@ -4533,13 +4540,15 @@ private slots:
         const auto height = item("verseBody2")->height();
         const auto heading = item("verseHeading1")->height();
         QVERIFY(heading > 0);
-        // Headings are a step of the type scale: the body size, semi-bold, no "#".
+        // Headings are a step of the type scale: letterspaced small capitals in the muted ink, no "#".
         QVERIFY(!item("headingPrefix1"));
-        QCOMPARE(item("headingText1")->property("font").value<QFont>().pixelSize(),item("verseBody1")->property("font").value<QFont>().pixelSize());
-        // The chapter header is centered over the text, not the gutter beside it.
+        QVERIFY(item("headingText1")->property("font").value<QFont>().pixelSize() < item("verseBody1")->property("font").value<QFont>().pixelSize());
+        QCOMPARE(item("headingText1")->property("font").value<QFont>().capitalization(), QFont::AllUppercase);
+        QCOMPARE(item("headingText1")->property("color").value<QColor>(), desktop->property("muted").value<QColor>());
+        // The chapter header starts on the left edge of the text, not in the gutter beside it.
         QCOMPARE(item("chapterTitleName")->mapToItem(item("readerColumn"),QPointF()).x(),x);
         QCOMPARE(item("chapterTitleName")->width(),item("verseBody1")->width());
-        QCOMPARE(prop("chapterTitleName","horizontalAlignment").toInt(),int(Qt::AlignHCenter));
+        QCOMPARE(prop("chapterTitleName","horizontalAlignment").toInt(),int(Qt::AlignLeft));
         bible->setShowVerseNumbers(false);
         QVERIFY(!item("verseNumberLabel1")->isVisible());
         QCOMPARE(item("verseBody1")->x(),x);
@@ -4570,7 +4579,9 @@ private slots:
         QVERIFY(item("verseBody1")->isVisible());
         QVERIFY(item("chapterTitle")->isVisible());
         QVERIFY(!item("verseHeading1")->isVisible());
-        QVERIFY(!item("verseNumberLabel1")->isVisible());
+        // Focus mode shows the cursor verse's number alone.
+        QCOMPARE(item("verseNumberLabel1")->isVisible(), bible->cursorVerse() == 1);
+        QVERIFY(!item(bible->cursorVerse() == 1 ? "verseNumberLabel2" : "verseNumberLabel1")->isVisible());
         QVERIFY(bible->showVerseNumbers()); QVERIFY(bible->showHeadings());
         for (int i = 0; i < 12; ++i) {
             key(Qt::Key_Tab);
@@ -4670,7 +4681,10 @@ private slots:
         key(Qt::Key_Escape);
         QTRY_VERIFY(!prop("helpDialog","visible").toBool());
         click(item("modeControl")); QVERIFY(window->property("verseMode").toBool());
-        click(item("modeControl")); QVERIFY(!window->property("verseMode").toBool());
+        // (The mode's line takes the footer's row: its chip leaves the mode.)
+        QTRY_VERIFY(!item("modeControl")->isVisible()); QTRY_VERIFY(item("visualLeave") && item("visualStatus")->isVisible());
+        click(item("visualLeave")); QVERIFY(!window->property("verseMode").toBool());
+        QTRY_VERIFY(item("modeControl")->isVisible());
         capture("omaword-refined-controls-" + QString::fromLatin1(QTest::currentDataTag()));
         click(search);
         QTRY_VERIFY(prop("passagePalette","opened").toBool());
@@ -4913,10 +4927,12 @@ private slots:
         QVERIFY(!window->findChild<QQuickItem *>("editionLabel"));
         QVERIFY(window->property("footerQuiet").toBool());
         QVERIFY(!item("verseHeading1")->isVisible());
-        QVERIFY(!item("verseNumberLabel1")->isVisible());
+        // Focus mode shows the cursor verse's number alone.
+        QCOMPARE(item("verseNumberLabel1")->isVisible(), bible->cursorVerse() == 1);
+        QVERIFY(!item(bible->cursorVerse() == 1 ? "verseNumberLabel2" : "verseNumberLabel1")->isVisible());
         for (const auto &toggle : QList<QPair<Qt::Key,QString>>{{Qt::Key_N,"Show verse numbers"},
                 {Qt::Key_H,"Show headings"},{Qt::Key_O,"Chapter outline"},
-                {Qt::Key_V,"Visual selection"}}) {
+                {Qt::Key_V,"Verse selection"}}) {
             const bool initiallyOn = toggle.first != Qt::Key_V && toggle.first != Qt::Key_O;
             // shift V: verse (Visual) selection; v selects characters.
             const auto modifiers = toggle.first == Qt::Key_V ? Qt::ShiftModifier : Qt::AltModifier;

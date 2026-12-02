@@ -65,6 +65,12 @@ class BibleBackend : public QObject
     Q_PROPERTY(bool searchAllVersions READ searchAllVersions WRITE setSearchAllVersions NOTIFY preferencesChanged)
     Q_PROPERTY(bool blockMode READ blockMode WRITE setBlockMode NOTIFY preferencesChanged)
     Q_PROPERTY(QString readingMode READ readingMode WRITE setReadingMode NOTIFY preferencesChanged)
+    // How the verse the cursor is on shows: "tint" (a soft tint), "underline",
+    // or "ink" (it alone in the full ink).
+    Q_PROPERTY(QString cursorStyle READ cursorStyle WRITE setCursorStyle NOTIFY preferencesChanged)
+    // Where shown verse numbers stand in the flowing layouts: "text" (before
+    // each verse) or "gutter" (beside the line a verse starts on).
+    Q_PROPERTY(QString verseNumberPlace READ verseNumberPlace WRITE setVerseNumberPlace NOTIFY preferencesChanged)
     Q_PROPERTY(int fontSize READ fontSize WRITE setFontSize NOTIFY preferencesChanged)
     Q_PROPERTY(bool hasParagraphs READ hasParagraphs NOTIFY versionChanged)
     // AO standard text-store schema of the active version.
@@ -230,6 +236,8 @@ public:
     // mode also reports false; callers should use readingMode for three states.
     bool blockMode() const { return m_readingMode == "block"; }
     QString readingMode() const { return m_readingMode; }
+    QString cursorStyle() const { return m_cursorStyle; }
+    QString verseNumberPlace() const { return m_verseNumberPlace; }
     int fontSize() const { return m_fontSize; }
     bool hasParagraphs() const { return m_hasParagraphs; }
     static constexpr int CurrentTextSchema = 7;
@@ -278,6 +286,8 @@ public:
     Q_INVOKABLE void setSearchAllVersions(bool value);
     Q_INVOKABLE void setBlockMode(bool value);
     Q_INVOKABLE void setReadingMode(QString value);
+    Q_INVOKABLE void setCursorStyle(QString value);
+    Q_INVOKABLE void setVerseNumberPlace(QString value);
     Q_INVOKABLE void setFontSize(int value);
 
     // The Desk: one global Markdown page in personal.sqlite (schema 10),
@@ -751,6 +761,7 @@ private:
     bool m_showVerseNumbers = true, m_showHeadings = true, m_focusMode = false, m_wordsOfJesus = false;
     bool m_chapterOutline = false, m_marginNotes = false, m_searchAllVersions = false;
     QString m_readingMode = "paragraph", m_readingSpan = "chapter";
+    QString m_cursorStyle = "tint", m_verseNumberPlace = "text";
     int m_fontSize = 18;
     bool m_hasParagraphs = false, m_hasWordsOfJesus = false, m_hasHeadings = false;
     int m_textSchema = 0;

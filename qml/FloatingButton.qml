@@ -12,6 +12,9 @@ Button {
     // A small glyph before a text button's label, in the accent (the ribbon's
     // way back: its ribbon before its chapter).
     property string leading: ""
+    // The text as shown, where it differs from `text` (styled text: the
+    // passage as a breadcrumb, a quiet dot before the version).
+    property string richText: ""
     // What it does (its accessible name) and the keys that do the same
     // (its accessible description); the tooltip shows both.
     property string label: ""
@@ -74,7 +77,8 @@ Button {
             id: floatingText
             objectName: floatingButton.objectName + "Label"
             anchors.fill: parent
-            text: floatingButton.text
+            text: floatingButton.richText.length ? floatingButton.richText : floatingButton.text
+            textFormat: floatingButton.richText.length ? Text.StyledText : Text.PlainText
             visible: !floatingButton.glyph.length
             color: floatingButton.theme.foreground
             font: floatingButton.font

@@ -97,7 +97,7 @@ Generated from the action catalog by `bin/shortcuts`; alternatives are separated
 
 - `click`: Select verse
 - `shift click`: Select a range
-- `shift V`: Toggle visual selection
+- `shift V`: Toggle verse selection
 - `v`: Select characters (Vim charwise visual)
 - `drag` · `double click`: Select the characters dragged over, or the word double clicked
 - `h` · `l`: Characters: left, right (across verses)
@@ -229,6 +229,8 @@ Generated from the action catalog by `bin/shortcuts`; alternatives are separated
 - `alt shift L`: Default layout (Paragraph)
 - `alt b`: Span
 - `alt shift B`: Default span (Chapter)
+- `alt c`: Cursor verse
+- `alt shift C`: Default cursor verse (Tint)
 - `alt s`: Sound effects
 - `alt m`: Animations
 - `ctrl =`: Larger text
@@ -262,6 +264,7 @@ Generated from the action catalog by `bin/shortcuts`; alternatives are separated
 
 - Close the versions beside
 - Add or remove commentaries and the original languages
+- Verse numbers in the gutter
 - Add version
 - Remove version
 - Export your marks as Markdown

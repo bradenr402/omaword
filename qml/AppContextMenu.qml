@@ -15,6 +15,10 @@ Popup {
     property real uiScale: theme.textScale > 0 ? theme.textScale : 1
     property string target: ""
     property var entries: []
+    // What the menu acts on ("John 3:16 · NET"): a quiet line over the
+    // entries, never chosen; none where empty.
+    property string header: ""
+    readonly property real headerHeight: header.length ? Math.round(24 * uiScale) : 0
     property int currentIndex: -1
     property Item restoreFocusItem: null
     property var pendingRun: null
@@ -60,19 +64,28 @@ Popup {
         let widest = 180 * uiScale
         for (const entry of entries) {
             if (entry.separator) continue
-            widest = Math.max(widest, metrics.advanceWidth(entry.text) + metrics.advanceWidth(entry.shortcut || "") + 52 * uiScale)
+            // (Each key is a keycap: its padding, and the gap to the next.)
+            const caps = entry.shortcut ? entry.shortcut.split(" ").length : 0
+            widest = Math.max(widest, metrics.advanceWidth(entry.text) + metrics.advanceWidth(entry.shortcut || "") + (52 + 10 * caps) * uiScale)
         }
+        if (header.length) widest = Math.max(widest, headerMetrics.advanceWidth(header.toUpperCase()) + header.length * 1.2 * uiScale + 24 * uiScale)
         return Math.ceil(widest)
     }
     FontMetrics { id: metrics; font.family: menu.theme.fontFamily; font.pixelSize: 13 * menu.uiScale }
+    FontMetrics { id: headerMetrics; font.family: menu.theme.fontFamily; font.pixelSize: 10 * menu.uiScale }
 
     function enabledAt(index) {
         const entry = entries[index]
         return !!entry && !entry.separator && entry.enabled !== false
     }
     // Opens at a scene point, kept inside the window.
+    // show, under a line saying what the menu acts on.
+    property string pendingHeader: ""
+    function showTitled(kind, items, sceneX, sceneY, title) { pendingHeader = title || ""; show(kind, items, sceneX, sceneY) }
     function show(kind, items, sceneX, sceneY) {
         target = kind
+        header = pendingHeader
+        pendingHeader = ""
         entries = items
         origin = Qt.point(sceneX, sceneY)
         restoreFocusItem = (menu.parent as Item)?.Window.activeFocusItem ?? null
@@ -80,7 +93,7 @@ Popup {
         currentIndex = -1
         for (let i = 0; i < entries.length; ++i) if (enabledAt(i)) { currentIndex = i; break }
         const area = parent as Item
-        const full = entries.reduce(function(sum, entry) { return sum + rowHeight(entry) }, topPadding + bottomPadding)
+        const full = entries.reduce(function(sum, entry) { return sum + rowHeight(entry) }, topPadding + bottomPadding + headerHeight)
         // Taller than the window: the menu scrolls inside it.
         const height = area ? Math.min(full, area.height) : full
         x = Math.round(Math.max(0, Math.min(sceneX, (area ? area.width : sceneX + width) - width)))
@@ -135,11 +148,35 @@ Popup {
         border.width: 1
         radius: Math.min(menu.theme.cornerRadius || 0, width / 2, height / 2)
     }
-    contentItem: Flickable {
+    contentItem: Item {
+        implicitWidth: scroller.implicitWidth
+        implicitHeight: scroller.implicitHeight + menu.headerHeight
+        Text {
+            objectName: "contextMenuHeader"
+            visible: menu.header.length > 0
+            x: 10 * menu.uiScale
+            width: parent.width - 2 * x
+            height: menu.headerHeight
+            verticalAlignment: Text.AlignVCenter
+            text: menu.header
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            font.family: menu.theme.fontFamily
+            font.pixelSize: 10 * menu.uiScale
+            font.capitalization: Font.AllUppercase
+            font.letterSpacing: 1.2 * menu.uiScale
+            color: menu.theme.muted
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+        }
+    Flickable {
         id: scroller
         objectName: "contextMenuContent"
         focus: true
         clip: true
+        y: menu.headerHeight
+        width: parent.width
+        height: parent.height - y
         implicitWidth: column.width
         implicitHeight: column.height
         contentWidth: column.width
@@ -225,17 +262,28 @@ Popup {
                         font: metrics.font
                         color: row.active ? menu.theme.foreground : menu.theme.muted
                     }
-                    Text {
+                    Row {
+                        id: shortcut
                         objectName: "contextMenuShortcut:" + row.entry.id
+                        // (Tests read the keys as text, and the keycaps' ink.)
+                        readonly property string text: row.entry.shortcut || ""
+                        readonly property color color: menu.theme.foreground
                         visible: !row.separator && text.length > 0
                         anchors.right: parent.right; anchors.rightMargin: 10 * menu.uiScale
                         anchors.verticalCenter: parent.verticalCenter
-                        text: row.entry.shortcut || ""
-                        textFormat: Text.PlainText
-                        horizontalAlignment: Text.AlignRight
-                        font.family: menu.theme.fontFamily
-                        font.pixelSize: 12 * menu.uiScale
-                        color: menu.theme.muted
+                        spacing: Math.round(4 * menu.uiScale)
+                        opacity: row.active ? 1 : 0.55
+                        Repeater {
+                            model: shortcut.text.length ? shortcut.text.split(" ") : []
+                            delegate: Loader {
+                                id: token
+                                required property string modelData
+                                y: Math.round((shortcut.height - height) / 2)
+                                sourceComponent: modelData === "·" ? dot : cap
+                                Component { id: cap; KeyCap { theme: menu.theme; pixelSize: 12 * menu.uiScale; key: token.modelData } }
+                                Component { id: dot; Text { text: "·"; color: menu.theme.muted; font.family: menu.theme.fontFamily; font.pixelSize: 12 * menu.uiScale } }
+                            }
+                        }
                     }
                     MouseArea {
                         anchors.fill: parent
@@ -253,5 +301,6 @@ Popup {
                 }
             }
         }
+    }
     }
 }

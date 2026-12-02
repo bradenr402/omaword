@@ -372,17 +372,17 @@ ApplicationWindow {
             for (const auto &entry : painted) {
                 const auto r = entry.toMap();
                 // Canvas is shifted five pixels left. A highlighter stroke sits
-                // about the x-height: inked mid-band, clear (tint only) at the
-                // line's top, never a bar left of the text.
+                // under the lower half of the letters: lightly inked mid-band,
+                // clear (tint only) at the line's top, never a bar left of the text.
                 QFontMetricsF metrics(body->property("font").value<QFont>());
-                const double top = qMax(0.0, metrics.ascent() - 1.3 * metrics.xHeight());
+                const double top = qMax(0.0, metrics.ascent() - 0.6 * metrics.xHeight());
                 const double bandHeight = metrics.ascent() + 0.45 * metrics.descent() - top;
-                QVERIFY(bandHeight > metrics.xHeight() && bandHeight < r["height"].toDouble());
+                QVERIFY(bandHeight > 0.5 * metrics.xHeight() && bandHeight < metrics.ascent());
                 const int x = qCeil(r["x"].toDouble()) + 5 + qMin(12, int(r["width"].toDouble() / 2));
                 const int mid = qFloor(r["y"].toDouble() + top + bandHeight / 2);
                 if (mid >= image.height() || x >= image.width()) continue;
                 const int lineTop = qCeil(r["y"].toDouble());
-                QVERIFY2(image.pixelColor(x, mid).alpha() > 50, qPrintable(QString::number(image.pixelColor(x, mid).alpha())));
+                QVERIFY2(image.pixelColor(x, mid).alpha() > 35, qPrintable(QString::number(image.pixelColor(x, mid).alpha())));
                 if (top > 3) QVERIFY2(image.pixelColor(x, lineTop).alpha() < 30, qPrintable(QString::number(image.pixelColor(x, lineTop).alpha())));
                 int barAlpha = 0;
                 for (int dx = 0; dx <= 2; ++dx) barAlpha = qMax(barAlpha, image.pixelColor(qCeil(r["x"].toDouble()) + dx, lineTop + 1).alpha());
@@ -559,15 +559,16 @@ ApplicationWindow {
         QCOMPARE(navigatedScope()["reference"].toString(),QString("Genesis 1:4–5"));
         backend->setProperty("focusMode",true);
         QTRY_COMPARE(doc->blockCount(),2);
-        QVERIFY(doc->toPlainText().startsWith("Verse 1 is here. Verse 2 is here. Verse 3 is here.\nVerse 4 is here."));
+        // Focus mode keeps each number's place (in an ink no one sees), so no word moves.
+        QVERIFY(doc->toPlainText().startsWith("1 Verse 1 is here. 2 Verse 2 is here. 3 Verse 3 is here.\n4 Verse 4 is here."));
         QVERIFY(!item("blockAnnotationRail"));
         QTextCursor selection(doc);
         selection.setPosition(mapping->positionFor(3));
         selection.setPosition(mapping->spans()[3].toMap().value("end").toInt(),QTextCursor::KeepAnchor);
-        QCOMPARE(selection.selection().toPlainText(),QString("Verse 3 is here.\nVerse 4 is here."));
+        QCOMPARE(selection.selection().toPlainText(),QString("3 Verse 3 is here.\n4 Verse 4 is here."));
         item("reader")->setProperty("mode","block");
         QTRY_COMPARE(doc->blockCount(),1);
-        QVERIFY(doc->toPlainText().contains("Verse 3 is here. Verse 4 is here."));
+        QVERIFY(doc->toPlainText().contains("Verse 3 is here. 4 Verse 4 is here."));
         // The old five-argument API retains block behavior.
         mapping->build(quick,verses,false,false,1.5);
         QCOMPARE(doc->blockCount(),1);

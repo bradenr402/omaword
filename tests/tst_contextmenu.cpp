@@ -1,3 +1,4 @@
+#include <QTextDocumentFragment>
 #include "testenvironment.h"
 #include <QtTest/QTest>
 #include <cmath>
@@ -226,8 +227,9 @@ private slots:
             auto label = item("contextMenuShortcut:" + it.key());
             QVERIFY(label && label->isVisible());
             QCOMPARE(label->property("text").toString(), it.value());
-            QCOMPARE(label->property("color").value<QColor>(), desktop->property("muted").value<QColor>());
-            QCOMPARE(label->property("horizontalAlignment").toInt(), int(Qt::AlignRight));
+            // Each key is a keycap, in the foreground ink.
+            QCOMPARE(label->property("color").value<QColor>(), desktop->property("foreground").value<QColor>());
+            QCOMPARE(label->childItems().size() - 1, int(it.value().count(' ')) + 1); // (And the Repeater.)
             // Right-aligned against the row's right edge.
             auto row = item("contextMenuItem:" + it.key());
             QVERIFY(label->mapToItem(row, QPointF(label->width(), 0)).x() > row->width() - 20);
@@ -288,7 +290,8 @@ private slots:
         // Read-only reader text never receives a PRIMARY paste.
         const auto after = prop("continuousReader").toBool() ? item("blockBody")->property("text").toString()
                                                              : item("verseBody3")->property("text").toString();
-        QCOMPARE(after, before);
+        // (The click moved the cursor: its verse's number changes its ink, never the text.)
+        QCOMPARE(QTextDocumentFragment::fromHtml(after).toPlainText(), QTextDocumentFragment::fromHtml(before).toPlainText());
         QVERIFY(!after.contains("PRIMARY PASTE"));
         QVERIFY(bible->noteText().isEmpty());
         QVERIFY(!prop("notesOpen").toBool());
@@ -633,7 +636,7 @@ private slots:
         QCOMPARE(background->property("color").value<QColor>(), QColor("#102030"));
         QCOMPARE(background->property("radius").toDouble(), 6.0);
         QCOMPARE(item("contextMenuLabel:copy")->property("color").value<QColor>(), QColor("#f0e0d0"));
-        QCOMPARE(item("contextMenuShortcut:copy")->property("color").value<QColor>(), QColor("#808080"));
+        QCOMPARE(item("contextMenuShortcut:copy")->property("color").value<QColor>(), QColor("#f0e0d0"));
         escape();
         QVERIFY(menu()->setProperty("theme", QVariant::fromValue(static_cast<QObject *>(desktop.get()))));
         // Disabled items are muted and skipped; pressing one runs nothing.

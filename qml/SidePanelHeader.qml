@@ -42,6 +42,11 @@ ColumnLayout {
             names: header.panels.map(function(panel) {
                 return panel[1] === header.title ? header.titleName : header.objectName + "Tab:" + panel[0]
             })
+            // The letter that opens a panel with shift, where it has one.
+            keys: header.panels.map(function(panel) {
+                const key = /^shift ([A-Z])$/.exec(header.controller.keyText(panel[0]).split(KeyNotation.separator)[0])
+                return key ? key[1] : ""
+            })
             tips: header.panels.map(function(panel) { return panel[1] + " · " + header.controller.keyText(panel[0]) })
             currentIndex: header.panels.findIndex(function(panel) { return panel[1] === header.title })
             // Each has its key; a click never takes the keyboard from the panel.

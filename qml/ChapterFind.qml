@@ -32,10 +32,10 @@ Rectangle {
     }
     NumberAnimation { id: exitFade; target: root; property: "opacity"; to: 0; duration: root.fadeDuration; easing.type: Easing.InQuad }
     transform: Translate { y: root.opened ? 0 : (1 - root.opacity) * 6 * root.uiScale }
+    // In the footer's centre, where the passage stands (it steps aside): no
+    // bar of its own, the footer's buttons staying beside it.
     height: 40 * Math.min(uiScale, 1.4)
-    color: theme.background
-    border.color: theme.border
-    radius: Math.min(theme.cornerRadius, width / 2, height / 2)
+    color: "transparent"
     function begin(query) {
         debounce.stop()
         hintFocus = -1
@@ -103,7 +103,7 @@ Rectangle {
         Label {
             objectName: "chapterFindCount"
             text: root.error || (root.matchCount ? (root.matchIndex < 0
-                ? root.matchCount + " matches" : (root.matchIndex + 1) + " / " + root.matchCount) : input.text.length ? "No matches" : "")
+                ? root.matchCount + " matches" : (root.matchIndex + 1) + " of " + root.matchCount) : input.text.length ? "No matches" : "")
             color: root.error ? root.theme.error : root.theme.muted; font.pixelSize: 12 * root.uiScale
             Layout.maximumWidth: root.width * 0.3
             elide: Text.ElideRight
@@ -114,7 +114,7 @@ Rectangle {
             theme: root.theme
             parts: [["Return", "accept", function() { root.accept() }], ["Escape", "cancel", function() { root.cancel() }]]
             markedPart: root.hintFocus
-            visible: root.width > 600 * root.uiScale
+            visible: root.width > 480 * root.uiScale
             // Same gap between the counter and the hints as between hint pairs.
             Layout.leftMargin: 16 * root.uiScale
             pixelSize: 11 * root.uiScale

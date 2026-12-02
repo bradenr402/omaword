@@ -1,3 +1,4 @@
+#include <QTextDocumentFragment>
 #include "testenvironment.h"
 #include <QtTest/QTest>
 #include <QAbstractAnimation>
@@ -390,8 +391,8 @@ class MarginsUiTest : public QObject
             QVERIFY2((f.columnX - p.columnX) * direction >= -0.01, qPrintable("column turned back: " + at));
             QVERIFY2(std::abs(f.columnX - p.columnX) <= 0.25 * distance + 0.5, qPrintable("column jumped: " + at));
             QVERIFY2((f.navY - p.navY) * navDirection >= -0.01 && std::abs(f.navY - p.navY) <= 0.25 * navDistance + 0.5, qPrintable("chapter buttons jumped: " + at));
-            // Across, they stay put (the scrollbar's room is kept as it hides).
-            QVERIFY2(std::abs(f.navX - before.navX) < 0.5, qPrintable(QString("next-chapter button moved across from %1: ").arg(before.navX) + at));
+            // Across, they keep outside the column (and the notes beside it), never over the text.
+            QVERIFY2(f.navX >= f.columnX + item("readerColumn")->width() - 0.5, qPrintable("next-chapter button over the column: " + at));
             QVERIFY2((f.titleY - p.titleY) * titleDirection >= -0.5, qPrintable("chapter title turned back: " + at));
             if (i > 1) QVERIFY2(std::abs(f.cursorY + f.contentY - p.cursorY - p.contentY) <= 1, qPrintable("text reflowed under the cursor verse: " + at));
             if (entering && typewriterY >= 0) QVERIFY2((f.cursorY - p.cursorY) * (typewriterY - before.cursorY) >= -1, qPrintable("cursor verse turned back: " + at));
@@ -907,9 +908,9 @@ private slots:
         QCOMPARE(body(john4, 1), arriving);
         QCOMPARE(rebuilds(arriving), arrived); QCOMPARE(rebuilds(leaving), left);
     }
-    // A mode's key header shows over the reader's top, moving nothing: not
-    // the outline, the text, or the column; what a key reveals (zt) stays
-    // below it.
+    // A selection mode's keys take the footer's row while it lasts (its
+    // chip, the passage, its keys), moving nothing and covering nothing: not
+    // the outline, the text, or the column, nor the reader's top.
     void modeHeadersMoveNothing() {
         bible->setChapterOutline(true); setMode("verse"); resize(1400, 700);
         navigate("John 3:20"); QTRY_VERIFY(outlineShown()); settle();
@@ -922,18 +923,27 @@ private slots:
         };
         QVERIFY(QMetaObject::invokeMethod(window, "readerFocus"));
         key(Qt::Key_V, Qt::ShiftModifier); QTRY_VERIFY(item("visualStatus")->isVisible()); settle(); still("visual");
-        QVERIFY(prop("topSafety").toDouble() > 0);
+        QCOMPARE(prop("topSafety").toDouble(), 0.0);
+        // The footer's row, whole: its buttons step aside, and the line names the passage.
+        auto headers = item("modeHeaders"), location = item("locationControls"), left = item("leftActions");
+        QVERIFY(headers->isVisible()); QVERIFY(!left->isVisible()); QVERIFY(!location->isVisible()); QVERIFY(!item("floatingActions")->isVisible());
+        const QRectF strip = headers->mapRectToScene(QRectF(0, 0, headers->width(), headers->height()));
+        QVERIFY(strip.bottom() <= window->height() && strip.top() > window->height() - 3 * headers->height());
+        QVERIFY(strip.width() > window->width() * 0.8);
+        QCOMPARE(object("visualReference")->property("text").toString(), bible->selectionReference());
         key(Qt::Key_V); QTRY_VERIFY(item("characterStatus")->isVisible()); settle(); still("characters");
         key(Qt::Key_Escape); QTRY_VERIFY(!item("modeHeaders")->isVisible()); settle(); still("none");
         QCOMPARE(prop("topSafety").toDouble(), 0.0);
+        // The footer's buttons are back.
+        QVERIFY(left->isVisible() && location->isVisible() && item("floatingActions")->isVisible());
         key(Qt::Key_G); QTRY_VERIFY(item("pendingStatus")->isVisible()); settle(); still("pending");
         key(Qt::Key_Escape); QTRY_VERIFY(!item("modeHeaders")->isVisible());
-        // zt under a header: the verse's top just below it.
+        // zt in a mode: the verse's top at the reader's top (nothing stands over it).
         key(Qt::Key_V, Qt::ShiftModifier); QTRY_VERIFY(item("visualStatus")->isVisible());
         key(Qt::Key_Z); key(Qt::Key_T);
         QTRY_VERIFY(!object("readerSlide")->property("running").toBool());
-        const double headerBottom = item("modeHeaders")->mapToScene(QPointF(0, item("modeHeaders")->height())).y();
-        QVERIFY2(qAbs(at("verseBody20").y() - headerBottom) <= 1, qPrintable(QString("%1 vs %2").arg(at("verseBody20").y()).arg(headerBottom)));
+        const double readerTop = item("reading")->mapToScene(QPointF()).y();
+        QVERIFY2(qAbs(at("verseBody20").y() - readerTop) <= 1, qPrintable(QString("%1 vs %2").arg(at("verseBody20").y()).arg(readerTop)));
         key(Qt::Key_Escape); bible->setChapterOutline(false);
     }
     // A jump into a long chapter (Verse) makes the rows about the verse read
@@ -1668,6 +1678,204 @@ private slots:
         if (rebuilds > 0) QCOMPARE(instantLeave.last().rebuilds - instantLeave.first().rebuilds, 1);
         bible->setMarginNotes(false); bible->setChapterOutline(false);
     }
+    // The cursor verse: a soft tint by default, or (alt c) a line under each
+    // of its lines, or the full ink to itself; alt shift c returns to the tint.
+    // A selection keeps the full tint under its dots in every style.
+    void cursorVerseStyles_data() { QTest::addColumn<QString>("mode"); QTest::newRow("verse") << "verse"; QTest::newRow("paragraph") << "paragraph"; }
+    void cursorVerseStyles() {
+        QFETCH(QString, mode);
+        setMode(mode); navigate("John 3:5"); settle();
+        const bool rows = mode == "verse";
+        const auto tinted = [&] { return rows ? !!item(QString("selectionSegment%1").arg(bible->cursorVerse())) : item("blockSelectionBackground")->childItems().size() > 0; };
+        QCOMPARE(bible->cursorStyle(), QString("tint"));
+        QVERIFY(prop("cursorTint").value<QColor>().alphaF() < prop("rangeTint").value<QColor>().alphaF());
+        if (rows) { QTRY_VERIFY(item("selectionSegment5")); QCOMPARE(item("selectionSegment5")->property("color").value<QColor>(), prop("cursorTint").value<QColor>()); }
+        key(Qt::Key_C, Qt::AltModifier);
+        QCOMPARE(bible->cursorStyle(), QString("underline")); QCOMPARE(toast(), QString("Cursor verse Underline"));
+        if (rows) {
+            QTRY_VERIFY(!item("selectionSegment5")); QTRY_VERIFY(item("cursorUnderline5"));
+            QTRY_VERIFY(item("cursorUnderline5")->property("count").toInt() >= 1);
+            key(Qt::Key_J); QTRY_VERIFY(item("cursorUnderline6")); QVERIFY(!item("cursorUnderline5"));
+        } else {
+            QTRY_COMPARE(object("blockReader")->property("cursorStyle").toString(), QString("underline"));
+        }
+        key(Qt::Key_C, Qt::AltModifier);
+        QCOMPARE(bible->cursorStyle(), QString("ink")); QVERIFY(prop("inkCursor").toBool());
+        if (rows) {
+            QTRY_VERIFY(!item("cursorUnderline6"));
+            QCOMPARE(item("verseBody6")->parentItem()->opacity(), 1.0);
+            QCOMPARE(item("verseBody7")->parentItem()->opacity(), prop("inkDimOpacity").toDouble());
+        } else {
+            QVariant level; const int cursor = bible->cursorVerse();
+            QTRY_VERIFY(item("blockFocusDim")->isVisible());
+            QVERIFY(QMetaObject::invokeMethod(object("blockReader"), "dimLevel", Q_RETURN_ARG(QVariant, level), Q_ARG(QVariant, cursor)));
+            QCOMPARE(level.toDouble(), 0.0);
+            QVERIFY(QMetaObject::invokeMethod(object("blockReader"), "dimLevel", Q_RETURN_ARG(QVariant, level), Q_ARG(QVariant, cursor + 2)));
+            QCOMPARE(level.toDouble(), 1 - prop("inkDimOpacity").toDouble());
+        }
+        // It is a preference: the next window keeps it.
+        BibleBackend second; QCOMPARE(second.cursorStyle(), QString("ink"));
+        key(Qt::Key_C, Qt::AltModifier | Qt::ShiftModifier);
+        QCOMPARE(bible->cursorStyle(), QString("tint")); QVERIFY(!prop("inkCursor").toBool());
+        QTRY_VERIFY(tinted());
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+    }
+    // Verse numbers step back (the muted ink) and may stand in the gutter of
+    // the flowing layouts, each on the line its verse starts on.
+    void verseNumbersInTheGutter() {
+        setMode("paragraph"); navigate("John 3:5"); settle();
+        auto reader = object("blockReader"); QVERIFY(reader);
+        QVERIFY(reader->property("numbers").toBool()); QVERIFY(!item("blockGutterNumber5"));
+        QVERIFY(QMetaObject::invokeMethod(window, "runCommand", Q_ARG(QVariant, QString("numberPlace"))));
+        QCOMPARE(bible->verseNumberPlace(), QString("gutter")); QCOMPARE(toast(), QString("Verse numbers in the gutter"));
+        QTRY_VERIFY(item("blockGutterNumber5")); QVERIFY(!reader->property("numbers").toBool());
+        auto number = item("blockGutterNumber5"), other = item("blockGutterNumber4"), body = item("blockBody");
+        QVERIFY(other && body);
+        // Left of the text, on its verse's first line; the cursor verse's in the accent.
+        QVERIFY(number->mapToScene(QPointF(number->width(), 0)).x() <= body->mapToScene(QPointF()).x());
+        QCOMPARE(number->property("color").value<QColor>(), desktop->property("accent").value<QColor>());
+        QCOMPARE(other->property("color").value<QColor>(), desktop->property("muted").value<QColor>());
+        QVERIFY(!body->property("text").toString().contains(QString::fromUtf8("5 ")));
+        // Focus mode shows the cursor verse's alone.
+        key(Qt::Key_F); QTRY_VERIFY(bible->focusMode()); QTRY_VERIFY(item("blockGutterNumber5")); settle();
+        QVERIFY(item("blockGutterNumber5")->isVisible()); QVERIFY(!item("blockGutterNumber4")->isVisible());
+        key(Qt::Key_F); QTRY_VERIFY(!bible->focusMode());
+        QVERIFY(QMetaObject::invokeMethod(window, "runCommand", Q_ARG(QVariant, QString("numberPlace"))));
+        QCOMPARE(bible->verseNumberPlace(), QString("text")); QTRY_VERIFY(!item("blockGutterNumber5"));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+    }
+    // Focus mode dims by distance (the verses next to the cursor's half as
+    // much), tints nothing, and shows the cursor verse's number alone, in a
+    // place every verse keeps: entering it moves no word.
+    void focusModeDimsByDistance_data() { QTest::addColumn<QString>("mode"); QTest::newRow("verse") << "verse"; QTest::newRow("paragraph") << "paragraph"; }
+    void focusModeDimsByDistance() {
+        QFETCH(QString, mode);
+        setMode(mode); navigate("John 3:5"); settle();
+        const bool rows = mode == "verse";
+        const QString before = rows ? QString() : item("blockBody")->property("text").toString();
+        key(Qt::Key_F); QTRY_VERIFY(bible->focusMode()); QTest::qWait(250); settle();
+        if (rows) {
+            QTRY_COMPARE(item("verseBody5")->parentItem()->opacity(), 1.0);
+            QCOMPARE(item("verseBody4")->parentItem()->opacity(), prop("focusNearOpacity").toDouble());
+            QCOMPARE(item("verseBody6")->parentItem()->opacity(), prop("focusNearOpacity").toDouble());
+            QCOMPARE(item("verseBody8")->parentItem()->opacity(), prop("focusDimOpacity").toDouble());
+            QVERIFY(!item("selectionSegment5"));
+            QVERIFY(item("verseNumberLabel5")->isVisible()); QVERIFY(!item("verseNumberLabel6")->isVisible());
+        } else {
+            auto reader = object("blockReader");
+            const auto level = [&](int verse) { QVariant out; QMetaObject::invokeMethod(reader, "dimLevel", Q_RETURN_ARG(QVariant, out), Q_ARG(QVariant, verse)); return out.toDouble(); };
+            QTRY_COMPARE(level(5), 0.0);
+            QCOMPARE(level(4), 1 - prop("focusNearOpacity").toDouble()); QCOMPARE(level(6), 1 - prop("focusNearOpacity").toDouble());
+            QCOMPARE(level(8), 1 - prop("focusDimOpacity").toDouble());
+            // The numbers keep their places, unseen: the same words on the same lines.
+            QVERIFY(reader->property("numbers").toBool());
+            QCOMPARE(reader->property("numberInk").value<QColor>().alpha(), 0);
+            QVERIFY(QTextDocumentFragment::fromHtml(before).toPlainText().contains("\n1 Original margins text 3:1"));
+            QVERIFY(QTextDocumentFragment::fromHtml(item("blockBody")->property("text").toString()).toPlainText().startsWith("1 Original margins text 3:1"));
+            QCOMPARE(reader->property("markedNumber").toInt(), 5);
+        }
+        key(Qt::Key_F); QTRY_VERIFY(!bible->focusMode());
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+    }
+    // Where a chapter ends, the chapters before and after it are named with
+    // their keys; the arrows beside the column show only under the pointer.
+    void chapterEndNamesItsNeighbors() {
+        setMode("paragraph"); navigate("John 3:36"); settle();
+        auto end = item("chapterEnd"); QVERIFY(end && end->isVisible());
+        auto previous = item("chapterEndPrevious"), next = item("chapterEndNext");
+        QVERIFY(previous && previous->isVisible()); QVERIFY(next && next->isVisible());
+        QVERIFY(end->mapToScene(QPointF()).y() > item("blockBody")->mapToScene(QPointF(0, item("blockBody")->height() - 1)).y() - 1);
+        // The arrows are hidden until the pointer is beside the column.
+        auto zone = item("chapterNextButtonZone"), arrow = item("chapterNextButton"); QVERIFY(zone && arrow);
+        QCOMPARE(arrow->opacity(), 0.0);
+        QVERIFY(std::abs(zone->x() - (columnX() + item("readerColumn")->width())) < 1 || zone->x() + zone->width() >= window->width() - 40);
+        QTest::mouseMove(window, zone->mapToScene(QPointF(zone->width() / 2, zone->height() / 2)).toPoint());
+        QTRY_COMPARE(arrow->opacity(), 1.0);
+        // A click on the next chapter's name goes there.
+        QVERIFY(QMetaObject::invokeMethod(window, "setReaderY", Q_ARG(QVariant, 1000000)));
+        QTRY_VERIFY(next->mapToScene(QPointF(0, next->height())).y() < window->height()); settle();
+        QTest::mouseClick(window, Qt::LeftButton, {}, next->mapToScene(QPointF(next->width() / 2, next->height() / 2)).toPoint());
+        QTRY_COMPARE(bible->chapter(), 4);
+        // The whole book reads on: no end line.
+        bible->setReadingSpan("book"); QTRY_VERIFY(!item("chapterEnd")->isVisible());
+        bible->setReadingSpan("chapter");
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+    }
+
+    // A toast speaks from the footer's centre, where the passage stands, so
+    // it covers no text: a change in the accent with the key that undoes it,
+    // a key that cannot act in the theme's red after a cross.
+    void toastsSpeakFromTheFooter() {
+        setMode("paragraph"); navigate("John 3:5"); settle();
+        auto frame = item("toastFrame"), location = item("locationControls"); QVERIFY(frame && location);
+        key(Qt::Key_D); QTRY_VERIFY(frame->isVisible()); QTRY_COMPARE(frame->opacity(), 1.0);
+        QVERIFY2(toast().contains("John 3:5") && toast().contains("Desk"), qPrintable(toast()));
+        // Where the passage stands, which steps aside; its buttons still take a click.
+        const QRectF at = frame->mapRectToScene(QRectF(0, 0, frame->width(), frame->height()));
+        const QRectF centre = location->mapRectToScene(QRectF(0, 0, location->width(), location->height()));
+        QVERIFY(qAbs(at.center().x() - centre.center().x()) <= 1); QVERIFY(qAbs(at.center().y() - centre.center().y()) <= 1);
+        QCOMPARE(location->opacity(), 0.0); QVERIFY(location->isEnabled());
+        QCOMPARE(object("toast")->property("color").value<QColor>(), desktop->property("accent").value<QColor>());
+        QVERIFY(item("toastUndo")->isVisible()); QVERIFY(!item("toastRefusal")->isVisible());
+        // A setting's toast names no undo.
+        key(Qt::Key_C, Qt::AltModifier); QCOMPARE(toast(), QString("Cursor verse Underline"));
+        QVERIFY(!item("toastUndo")->isVisible());
+        key(Qt::Key_C, Qt::AltModifier | Qt::ShiftModifier);
+        // A key that cannot act: red, after a cross.
+        QVERIFY(QMetaObject::invokeMethod(window, "rejected", Q_ARG(QVariant, QString("Nothing to do here"))));
+        QCOMPARE(toast(), QString("Nothing to do here"));
+        QVERIFY(item("toastRefusal")->isVisible()); QVERIFY(!item("toastUndo")->isVisible());
+        QCOMPARE(object("toast")->property("color").value<QColor>(), prop("refusalInk").value<QColor>());
+        // And the next plain toast is plain again.
+        QVERIFY(QMetaObject::invokeMethod(window, "notify", Q_ARG(QVariant, QString("Hello")), Q_ARG(QVariant, true)));
+        QVERIFY(!item("toastRefusal")->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(object("toastTimer"), "stop")); QTRY_COMPARE(location->opacity(), 1.0);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+    }
+    // The footer shows the passage as a breadcrumb (a click on its chapter
+    // lists the book's chapters), finds in the chapter from its centre with
+    // its buttons staying beside, and steps back at rest.
+    void footerBreadcrumbFindAndRest() {
+        setMode("paragraph"); navigate("John 3:5"); settle();
+        auto passage = item("passageControl"); QVERIFY(passage);
+        QCOMPARE(passage->property("text").toString(), QString("John 3:5"));
+        const QString rich = passage->property("richText").toString();
+        QVERIFY2(rich.contains(QString::fromUtf8("›")) && rich.contains("John") && rich.endsWith("5"), qPrintable(rich));
+        const auto crumb = value(passage->property("crumb")).toMap();
+        QCOMPARE(crumb["plain"].toString(), QString::fromUtf8("John › 3 › 5"));
+        // What is not in the chapter read is no breadcrumb.
+        QVariant none; QVERIFY(QMetaObject::invokeMethod(window, "passageCrumb", Q_RETURN_ARG(QVariant, none), Q_ARG(QVariant, QString("John 4:1-2"))));
+        QVERIFY(value(none).toMap()["rich"].toString().isEmpty());
+        // The version follows a quiet dot.
+        QVERIFY(item("versionControl")->property("richText").toString().contains(QString::fromUtf8("·")));
+        // Find: in the centre, no bar across the window; the side groups stay.
+        key(Qt::Key_Slash); QTRY_VERIFY(prop("findPromptOpen").toBool());
+        auto find = item("chapterFind"), location = item("locationControls");
+        QVERIFY(find->width() < window->width() - 200);
+        QVERIFY(qAbs(find->mapToScene(QPointF(find->width() / 2, 0)).x() - window->width() / 2.0) <= 1);
+        QVERIFY(!location->isVisible()); QVERIFY(item("leftActions")->isVisible()); QVERIFY(item("floatingActions")->isVisible());
+        type("margins"); QTRY_VERIFY(object("chapterFindCount")->property("text").toString().contains(" of ") || object("chapterFindCount")->property("text").toString().contains("matches"));
+        key(Qt::Key_Escape); QTRY_VERIFY(!prop("findPromptOpen").toBool()); QVERIFY(location->isVisible());
+        // At rest the footer steps back; the pointer along the window's foot brings it back.
+        QCOMPARE(prop("footerRestOpacity").toDouble(), 1.0);
+        QVERIFY(QMetaObject::invokeMethod(object("footerRestTimer"), "stop")); window->setProperty("footerAwake", false);
+        QTRY_VERIFY(prop("footerRestOpacity").toDouble() < 0.5);
+        QTRY_VERIFY(item("leftActions")->opacity() < 0.5); QVERIFY(item("floatingActions")->opacity() < 0.5); QVERIFY(location->opacity() < 0.5);
+        // (Verse steps leave it at rest.)
+        key(Qt::Key_J); QVERIFY(prop("footerRestOpacity").toDouble() < 0.5);
+        auto zone = item("footerWakeZone"); QVERIFY(zone);
+        const QPoint foot = zone->mapToScene(QPointF(zone->width() / 2, zone->height() - 2)).toPoint();
+        QTest::mouseMove(window, foot - QPoint(20, 0)); QTest::mouseMove(window, foot);
+        QTRY_COMPARE(prop("footerRestOpacity").toDouble(), 1.0); QTRY_COMPARE(item("leftActions")->opacity(), 1.0);
+        // A mode holds it awake, and stands where the left buttons were.
+        QVERIFY(QMetaObject::invokeMethod(object("footerRestTimer"), "stop")); window->setProperty("footerAwake", false);
+        key(Qt::Key_V, Qt::ShiftModifier); QTRY_VERIFY(item("visualStatus")->isVisible());
+        QCOMPARE(prop("footerRestOpacity").toDouble(), 1.0);
+        QCOMPARE(object("visualTitle")->property("text").toString(), QString("Verses")); QCOMPARE(toast(), QString("Verse selection on"));
+        key(Qt::Key_Escape);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+    }
+
 };
 int main(int argc, char **argv) {
     QQuickStyle::setStyle("Basic"); QApplication app(argc, argv);

@@ -386,16 +386,40 @@ user's real data for development or tests.
   (`textMotionAcross`) goes on into the next one, which the reader then reads
   (`crossChars`, as a verse step across), the anchor's chapter shown beside
   with its part selected (`paintBeside`); `characterTextAcross` copies across.
-- Key headers (`ModeHeader`): one at a time (`headerMode`): keys waiting on
-  another (after 300 ms), character selection, Visual mode, a range outside it,
-  chapter find's matches, Follow. They float over the reader's top
-  (`modeHeaders`), moving nothing; what reveals a verse or character keeps it
-  below them (`topSafety`), and the ribbon hangs over them.
-- Selection paint: the cursor's verse is tinted (`focusTint`, when `cursorTinted`),
-  as is character selection's focused character; a range's verses, and Visual
-  mode's from its first (`rangeUnderlined`), and text selected by character get `SelectionMarks`: a
-  faint wash (`rangeTint`; Verse rows of a range have a joined band instead) and
-  dots under the highlight band. The native TextEdit selection stays as state
+- Mode lines (`ModeHeader`): one at a time (`headerMode`): keys waiting on
+  another (after 300 ms), character selection, verse selection (shift V), a
+  range outside it, chapter find's matches, Follow. Each is a chip and a hint
+  row in the footer (`modeHeaders`): nothing covers the reader (`topSafety`
+  is 0). A keyboard mode (`modeTakesFooter`: the first three) takes the
+  whole row, with the passage after its chip, and the footer's buttons come
+  back when it ends; a range, find's matches, and Follow, which last, keep to
+  the room between the left buttons and the passage.
+- The footer's centre is the passage as a breadcrumb (`passageCrumb`: a click
+  on its chapter lists the book's chapters), then the ribbon and the version.
+  A toast speaks from there for its moment (`toastFrame`; `rejected` marks a
+  refusal, and a toast after a change of marks names the undo key), and
+  chapter find types there (`ChapterFind`). At rest (`footerRestTimer`, with
+  nothing holding it: `footerHeld`) the footer fades to `footerRestOpacity`;
+  the pointer along the window's foot wakes it, verse steps do not.
+- Selection paint: the full tint means "selected". The cursor's verse alone
+  shows by the Cursor verse preference (`bible.cursorStyle`, when
+  `cursorTinted`): a soft tint (`cursorTint`), a line under its lines, or the
+  full ink to itself (`inkCursor`: the Verse rows' opacity, the block reader's
+  veil). Its number takes the accent (`BlockDocument::markNumber` recolors it
+  in the document, announcing no geometry change). Character selection's
+  focused character has `focusTint`; a range's verses, and Visual
+  mode's from its first (`rangeUnderlined`), and text selected by character get `SelectionMarks`: the
+  wash (`rangeTint`; Verse rows of a range have a joined band instead) and
+  dots under the highlight band.
+- Focus mode dims by distance (the verses next to the focus at
+  `focusNearOpacity`, the rest at `focusDimOpacity`), tints nothing, and shows
+  the cursor verse's number alone. The flowing layouts keep every number's
+  place there in a transparent ink, so entering it and stepping move no word
+  (a copy across verses there has the numbers, as outside it).
+- Verse numbers are muted, and close to their verse (the no-break space after
+  one keeps its position at a fraction of its width). The Verse numbers
+  preference (`verseNumberPlace`) stands them in the gutter of the flowing
+  layouts instead (`gutterMarks`: each on the line its verse starts on). The native TextEdit selection stays as state
   (copy, PRIMARY) but paints nothing: its color is the background at alpha 0,
   since Qt veils selected inline cells with it at half alpha.
 - PRIMARY gets dragged text as shown before character conversion. Character
@@ -429,7 +453,10 @@ user's real data for development or tests.
   Drafts flush before switching; modal launchers preserve and restore panel focus.
 - Shared shells and controls are listed in AGENTS.md. `RowMenu.js` supplies list
   row actions, which `RowMore` (a row's "⋯") opens for a click; `HintRow` takes
-  `[keys, label, run, enabled]`. Disabled actions explain rejection rather than
+  `[keys, label, run, enabled]` and is one line of `KeyCap`s: parts that do
+  not fit are left out, a last "more" stays at the right edge, and only a row
+  that lists many keys sets `wrap`. `KeyNotation.splitTip` finds the keys a
+  tooltip ends with, so `AppToolTip` draws them as keycaps too. Disabled actions explain rejection rather than
   silently doing nothing.
 - Keybindings leads with the keys of where it was opened (`helpContext`: a
   catalog scope's, or a group's), and opens over a dialog (F1, or a hint row's

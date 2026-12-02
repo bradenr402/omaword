@@ -462,10 +462,14 @@ private slots:
         QCOMPARE(background->property("color").value<QColor>(), QColor("#222222"));
         QCOMPARE(QQmlProperty::read(background, "border.color").value<QColor>(), QColor("#555555"));
         QCOMPARE(background->property("radius").toReal(), 13.0);
-        QCOMPARE(content->property("color").value<QColor>(), QColor("#eeeeee"));
-        QCOMPARE(content->property("text").toString(), QString("<b>Plain text</b> ").repeated(50));
-        QCOMPARE(content->property("textFormat").toInt(), 0); // Text.PlainText
-        QCOMPARE(content->property("wrapMode").toInt(), 4); // Text.Wrap
+        // What the control does, as plain text; its keys, where it names any, are keycaps beside it.
+        auto *label = content->findChild<QQuickItem *>("tipLabel");
+        QVERIFY(label);
+        QCOMPARE(label->property("color").value<QColor>(), QColor("#eeeeee"));
+        QCOMPARE(label->property("text").toString(), QString("<b>Plain text</b> ").repeated(50));
+        QCOMPARE(label->property("textFormat").toInt(), 0); // Text.PlainText
+        QCOMPARE(label->property("wrapMode").toInt(), 4); // Text.Wrap
+        QVERIFY(!content->findChild<QQuickItem *>("tipKeys")->isVisible());
         QVERIFY(tooltip->property("width").toReal() <= 540);
         QVERIFY(tooltip->property("width").toReal() > 100);
         QVERIFY(content->implicitHeight() > 2 * font.pixelSize());

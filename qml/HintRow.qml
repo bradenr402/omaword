@@ -8,11 +8,14 @@ import "KeyNotation.js" as KeyNotation
 // clickable while it is enabled (the action works with the current focus),
 // showing a pointing hand and a light tint on hover. Navigation parts (↑ ↓,
 // j k, ← →, tabs, choose) carry no `run` and stay display only. Unhovered,
-// the row looks exactly like the styled-text hint it replaced; `text` keeps
-// that markup. An owner that cycles through its parts by key (the chapter
-// find prompt) marks the current one with `markedPart` (an index among the
-// clickable parts) and runs it with `activatePart`.
-Flow {
+// each key is a small keycap and its label is muted; `text` keeps the
+// styled-text markup the row replaced. The row is one line: parts that do
+// not fit are left out, never wrapped, and a last part labelled "more"
+// (Main's moreHint) stays at the right edge (`wrap` rows aside). An owner that cycles through
+// its parts by key (the chapter find prompt) marks the current one with
+// `markedPart` (an index among the clickable parts) and runs it with
+// `activatePart`.
+Item {
     id: row
     required property var theme
     property var parts: []
@@ -42,12 +45,53 @@ Flow {
         }
         return items
     }
-    // The same gap the plain hint used between parts (three no-break spaces and
-    // a space) trails each part but the last. Flow spacing would also open the
-    // same gap between wrapped lines.
+    // The gap between parts: two characters (the keycaps set the parts apart).
     readonly property real gapWidth: gap.advanceWidth
-    spacing: 0
-    TextMetrics { id: gap; font.family: row.theme.fontFamily; font.pixelSize: row.pixelSize; text: "\u00a0\u00a0\u00a0 " }
+    property real spacing: 0
+    TextMetrics { id: gap; font.family: row.theme.fontFamily; font.pixelSize: row.pixelSize; text: "\u00a0\u00a0" }
+    // The part pinned to the right edge: a last part labelled "more".
+    readonly property int moreIndex: !buttons && entries.length > 1 && entries[entries.length - 1].label === "more" ? entries.length - 1 : -1
+    readonly property real capHeight: Math.round(pixelSize * 1.4)
+    // A row that lists more than a panel's few keys (Keybindings' essentials)
+    // wraps instead, and pins nothing.
+    property bool wrap: false
+    function partWidth(index) { const part = repeater.itemAt(index) as HintPart; return part ? part.implicitWidth : 0 }
+    readonly property real lineHeight: buttons ? partHeight : capHeight
+    readonly property real lineGap: Math.round(pixelSize * 0.35)
+    // Where each part stands, and whether it shows: one line, a part shown
+    // only where all of it fits before the pinned "more"; or, wrapping, line
+    // after line.
+    readonly property var places: {
+        const count = repeater.count // (itemAt alone would not follow the parts made later.)
+        const gapW = buttons ? 0 : gapWidth, pinned = wrap ? -1 : moreIndex
+        const limit = width <= 0 ? Infinity : pinned >= 0 ? width - partWidth(pinned) - gapW : width
+        const parts = []
+        let x = 0, y = 0, natural = 0, dropped = false
+        for (let i = 0; i < count; ++i) {
+            const w = partWidth(i)
+            if (i === pinned) { parts.push({ x: width > 0 ? Math.max(x, width - w) : x, y: 0, shown: true }); natural = Math.max(natural, x + w); continue }
+            // (One left out, so are those after it: the row keeps its order.)
+            let shown = !dropped
+            if (shown && x > 0 && x + w > (wrap && width > 0 ? width : limit) + 0.5) {
+                if (wrap) { x = 0; y += lineHeight + lineGap }
+                else shown = false
+            }
+            parts.push({ x: x, y: y, shown: shown })
+            if (!shown) { dropped = true; continue }
+            natural = Math.max(natural, x + w)
+            x += w + gapW
+        }
+        return { parts: parts, height: y + lineHeight, natural: natural }
+    }
+    function place(index) { return places.parts[index] || { x: 0, y: 0, shown: true } }
+    readonly property real naturalWidth: {
+        repeater.count
+        let total = 0
+        for (let i = 0; i < repeater.count; ++i) total += partWidth(i) + (i && !buttons ? gapWidth : 0)
+        return total
+    }
+    implicitWidth: naturalWidth
+    implicitHeight: places.height
     component HintPart: Item {
         required property var modelData
         readonly property bool clickable: typeof modelData.run === "function" && modelData.enabled
@@ -59,18 +103,22 @@ Flow {
             id: part
             required property int index
             readonly property bool hovered: mouse.containsMouse
-            function activate() { if (clickable) modelData.run() }
+            function activate() { if (clickable && fits) modelData.run() }
             objectName: row.objectName.length ? row.objectName + "Part:" + modelData.label : ""
-            readonly property real trailing: !row.buttons && index < repeater.count - 1 ? row.gapWidth : 0
             readonly property real padding: row.buttons ? row.partPadding : 0
-            implicitWidth: label.implicitWidth + trailing + 2 * padding
-            implicitHeight: row.buttons ? row.partHeight : label.implicitHeight
-            width: Math.min(implicitWidth, Math.max(1, row.width))
-            height: row.buttons ? row.partHeight : label.height
+            readonly property var place: row.place(index)
+            readonly property bool fits: place.shown
+            x: place.x
+            y: place.y
+            visible: fits
+            implicitWidth: content.implicitWidth + 2 * padding
+            implicitHeight: row.buttons ? row.partHeight : row.capHeight
+            width: implicitWidth
+            height: implicitHeight
             readonly property bool marked: row.markedPart >= 0 && row.partItems().indexOf(part) === row.markedPart
             Rectangle {
                 objectName: part.objectName.length ? part.objectName + ":tint" : ""
-                anchors.fill: row.buttons ? part : label
+                anchors.fill: row.buttons ? part : content
                 anchors.leftMargin: row.buttons ? 0 : -3
                 anchors.rightMargin: row.buttons ? 0 : -3
                 z: -1
@@ -81,21 +129,27 @@ Flow {
                 border.color: row.theme.accent
                 radius: Math.min(row.theme.cornerRadius || 0, height / 2)
             }
-            Text {
-                id: label
+            Row {
+                id: content
                 x: part.padding
-                anchors.verticalCenter: row.buttons ? part.verticalCenter : undefined
-                width: Math.max(1, part.width - part.trailing - 2 * part.padding)
-                text: KeyNotation.hint([[part.modelData.sequences, part.modelData.label]], row.theme.foreground, row.theme.muted)
-                textFormat: Text.StyledText
-                wrapMode: Text.Wrap
-                color: row.theme.muted
-                font.family: row.theme.fontFamily
-                font.pixelSize: row.pixelSize
+                anchors.verticalCenter: part.verticalCenter
+                spacing: Math.round(row.pixelSize * 0.4)
+                Repeater {
+                    model: part.modelData.keys ? part.modelData.keys.split(" ") : []
+                    delegate: KeyCap { required property string modelData; theme: row.theme; pixelSize: row.pixelSize; key: modelData; y: Math.round((content.height - height) / 2) }
+                }
+                Text {
+                    id: label
+                    y: Math.round((content.height - height) / 2)
+                    text: part.modelData.label
+                    color: row.theme.muted
+                    font.family: row.theme.fontFamily
+                    font.pixelSize: row.pixelSize
+                }
             }
             MouseArea {
                 id: mouse
-                anchors.fill: row.buttons ? part : label
+                anchors.fill: row.buttons ? part : content
                 enabled: part.clickable
                 hoverEnabled: true
                 // A disabled MouseArea still sets the cursor: a pointing hand

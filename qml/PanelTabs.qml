@@ -4,8 +4,9 @@ import QtQuick.Layouts
 
 // One row of quiet tabs, shared by every tabbed panel (the Margin's panels,
 // the palette's Passage/Search/Command modes, Settings' sections) so they size, space, and mark
-// the selected and focused tab the same way: accent label on a light accent
-// tint when selected, an accent outline only for keyboard focus.
+// the selected and focused tab the same way: accent label over an accent
+// underline when selected, an accent outline only for keyboard focus. (The
+// tint is left to the row a list's cursor is on.)
 RowLayout {
     id: root
     required property var labels        // tab titles
@@ -15,6 +16,10 @@ RowLayout {
     // Per-tab objectNames (tests); defaults to namePrefix + index.
     property string namePrefix: "tab"
     property var names: []
+    // Per-tab key letters, shown dim before the label ("M Marks": the letter
+    // that opens the panel with shift); none where empty.
+    property var keys: []
+    function shown(index) { return keys[index] ? keys[index] + " " + labels[index] : labels[index] }
     // Per-tab tooltips (a tab's key); none where empty.
     property var tips: []
     // Per-tab enabled flags; missing entries are enabled.
@@ -37,7 +42,7 @@ RowLayout {
         const count = labels.length
         if (!count) return 14 * uiScale
         tabMetrics.font // (A function call alone would not follow the font.)
-        const text = Array.from(labels).reduce(function(sum, label) { return sum + tabMetrics.advanceWidth(label) }, 0)
+        const text = Array.from(labels).reduce(function(sum, label, index) { return sum + tabMetrics.advanceWidth(root.shown(index)) }, 0)
         // (A whole size: a font's letters are no narrower at a fraction less.)
         // (16: a tab's side padding, as the Basic style's Button has it.)
         return Math.floor(14 * uiScale * (width - spacing * (count - 1) - (16 * uiScale + 2) * count) / Math.max(1, text))
@@ -63,16 +68,17 @@ RowLayout {
             // Measured at the largest label size so the row's implicit width
             // never depends on its own width (no layout feedback loop).
             implicitWidth: Math.max(implicitHeight, natural.advanceWidth + 2 * padding)
-            TextMetrics { id: natural; text: tab.text; font.family: root.theme.fontFamily; font.pixelSize: 14 * root.uiScale }
+            TextMetrics { id: natural; text: root.shown(tab.index); font.family: root.theme.fontFamily; font.pixelSize: 14 * root.uiScale }
             padding: 6 * root.uiScale
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            Layout.preferredWidth: root.uniform ? 1 : Math.min(implicitWidth, root.shownWidth(tab.text) + leftPadding + rightPadding)
+            Layout.preferredWidth: root.uniform ? 1 : Math.min(implicitWidth, root.shownWidth(root.shown(tab.index)) + leftPadding + rightPadding)
             font.family: root.theme.fontFamily
             font.pixelSize: root.labelSize
             contentItem: Text {
                 id: label
-                text: tab.text
+                text: root.keys[tab.index] ? '<font color="' + root.theme.muted + '">' + root.keys[tab.index] + "</font> " + tab.text : tab.text
+                textFormat: root.keys[tab.index] ? Text.StyledText : Text.PlainText
                 font: tab.font
                 color: !tab.enabled ? Qt.rgba(root.theme.muted.r, root.theme.muted.g, root.theme.muted.b, 0.55)
                     : tab.emphasized ? root.theme.accent : root.theme.foreground
@@ -83,10 +89,15 @@ RowLayout {
             background: Rectangle {
                 radius: Math.min(root.theme.cornerRadius, width / 2, height / 2)
                 color: tab.down ? Qt.rgba(root.theme.accent.r, root.theme.accent.g, root.theme.accent.b, 0.16)
-                    : tab.emphasized ? Qt.rgba(root.theme.accent.r, root.theme.accent.g, root.theme.accent.b, 0.10)
-                    : tab.hovered ? root.theme.surface : "transparent"
+                    : tab.hovered ? Qt.rgba(root.theme.foreground.r, root.theme.foreground.g, root.theme.foreground.b, 0.06) : "transparent"
                 border.width: tab.activeFocus ? 1 : 0
                 border.color: root.theme.accent
+                Rectangle {
+                    objectName: tab.objectName + "Underline"
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                    height: Math.max(2, Math.round(2 * root.uiScale))
+                    color: tab.emphasized ? root.theme.accent : "transparent"
+                }
             }
             onClicked: root.activated(index)
             // A focused tab owns enter and space (never a window shortcut).

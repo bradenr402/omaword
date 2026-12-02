@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QColor>
 #include <QObject>
 #include <QPointer>
 #include <QQuickTextDocument>
@@ -24,7 +25,8 @@ public:
     explicit BlockDocument(QObject *parent = nullptr);
     QVariantList spans() const { return m_spans; }
     // spacing (pixels, from the reader's type scale): headingAbove,
-    // headingBelow, and poetryIndent (Paragraph layout's poetry lines).
+    // headingBelow, headingSize, and poetryIndent (Paragraph layout's poetry
+    // lines); and the theme's inks for what steps back: headingInk, numberInk.
     Q_INVOKABLE void build(QQuickTextDocument *target, const QVariantList &verses,
                           bool numbers, bool headings, double lineHeight,
                           const QString &mode = QStringLiteral("block"),
@@ -55,6 +57,10 @@ public:
     Q_INVOKABLE int verseAtPoint(double x, double y) const;
     Q_INVOKABLE int positionFor(int verse) const;
     Q_INVOKABLE QVariantList rectangles(int start, int end) const;
+    // The number of `verse` in `ink` (the cursor verse's, in the accent; in
+    // Focus mode the only one seen), every other in its built ink. An
+    // invalid ink marks none.
+    Q_INVOKABLE void markNumber(int verse, const QColor &ink);
     Q_INVOKABLE QVariantList searchRectangles(const QVariantList &segments) const;
     Q_INVOKABLE QRectF searchRect(const QVariantMap &segment) const;
     // Character selection over source text: a verse's source [start, start +
@@ -97,6 +103,9 @@ private:
     int m_selectionEnd = 0;
     bool m_filteringClipboard = false;
     bool m_building = false;
+    bool m_recoloring = false;
+    int m_markedNumber = 0;
+    QColor m_numberInk;
     QPointer<QTextDocument> m_document;
     QVariantList m_spans;
     QVariantList m_decorations;

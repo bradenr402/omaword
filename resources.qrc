@@ -21,6 +21,7 @@
     <file>qml/CommentaryPanel.qml</file>
     <file>qml/PanelTabs.qml</file>
     <file>qml/HintRow.qml</file>
+    <file>qml/KeyCap.qml</file>
     <file>qml/PeekCard.qml</file>
     <file>qml/QuoteBars.qml</file>
     <file>qml/Rule.qml</file>

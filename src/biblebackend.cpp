@@ -2062,6 +2062,9 @@ bool BibleBackend::loadPreferences()
     m_historyEnabled = boolean("historyEnabled",true);
     const QString mode = values.value("readingMode").toString();
     m_readingMode = mode == "block" || mode == "verse" ? mode : "paragraph";
+    const QString cursor = values.value("cursorStyle").toString();
+    m_cursorStyle = cursor == "underline" || cursor == "ink" ? cursor : "tint";
+    m_verseNumberPlace = values.value("verseNumberPlace").toString() == "gutter" ? "gutter" : "text";
     // (Whole book was a switch, "wholeBook", before the whole Bible joined it.)
     const QString span = values.value("readingSpan").toString();
     m_readingSpan = span == "chapter" || span == "book" || span == "bible" ? span : boolean("wholeBook",false) ? "book" : "chapter";
@@ -2146,6 +2149,22 @@ void BibleBackend::setReadingMode(QString value)
     }
     if (value == m_readingMode || !savePreference("readingMode",value)) return;
     m_readingMode = value; emit preferencesChanged();
+}
+void BibleBackend::setCursorStyle(QString value)
+{
+    if (value != "tint" && value != "underline" && value != "ink") {
+        setError("Cursor style must be tint, underline, or ink."); return;
+    }
+    if (value == m_cursorStyle || !savePreference("cursorStyle",value)) return;
+    m_cursorStyle = value; emit preferencesChanged();
+}
+void BibleBackend::setVerseNumberPlace(QString value)
+{
+    if (value != "text" && value != "gutter") {
+        setError("Verse numbers stand in the text or in the gutter."); return;
+    }
+    if (value == m_verseNumberPlace || !savePreference("verseNumberPlace",value)) return;
+    m_verseNumberPlace = value; emit preferencesChanged();
 }
 void BibleBackend::setFontSize(int value)
 {

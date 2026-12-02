@@ -4,7 +4,8 @@ import QtQuick
 import QtQuick.Controls
 import "TypeScale.js" as TypeScale
 
-// A chapter's header, centered over its text: the book's name, the version's
+// A chapter's header, on the left edge of its text (the edge the headings
+// and the verses start on): the book's name, the version's
 // own description of the book where it has one ("The Gospel According to
 // St. John"), and the chapter. In the whole book, a chapter after the first
 // has only its chapter: the book is named once, where it begins. With
@@ -57,16 +58,14 @@ Item {
             font.pixelSize: size
             font.weight: Font.DemiBold
             font.letterSpacing: 0.16 * size
-            leftPadding: 0.16 * size
             bottomPadding: TypeScale.size(header.bodySize, TypeScale.descriptionAbove)
             width: block.width
-            horizontalAlignment: Text.AlignHCenter
+            horizontalAlignment: Text.AlignLeft
             elide: Text.ElideRight
             MouseArea {
                 id: versionMouse
                 objectName: header.objectName + "VersionMouse"
                 visible: header.versionLink
-                x: (parent.width - width) / 2
                 width: Math.min(parent.width, parent.contentWidth + 16 * header.controller.scale)
                 height: parent.height
                 hoverEnabled: true
@@ -85,7 +84,7 @@ Item {
             font.pixelSize: TypeScale.size(header.bodySize, TypeScale.title)
             font.letterSpacing: -0.9 * header.controller.fontScale
             width: block.width
-            horizontalAlignment: Text.AlignHCenter
+            horizontalAlignment: Text.AlignLeft
             wrapMode: Text.Wrap
         }
         Label {
@@ -99,7 +98,7 @@ Item {
             font.italic: true
             topPadding: TypeScale.size(header.bodySize, TypeScale.descriptionAbove)
             width: block.width
-            horizontalAlignment: Text.AlignHCenter
+            horizontalAlignment: Text.AlignLeft
             wrapMode: Text.Wrap
         }
         Label {
@@ -114,11 +113,9 @@ Item {
             font.weight: Font.DemiBold
             font.capitalization: Font.AllUppercase
             font.letterSpacing: 0.16 * size
-            // The spacing after the last letter, evened out: it stays centered.
-            leftPadding: 0.16 * size
             topPadding: header.showsBook ? TypeScale.size(header.bodySize, TypeScale.chapterLabelAbove) : 0
             width: block.width
-            horizontalAlignment: Text.AlignHCenter
+            horizontalAlignment: Text.AlignLeft
         }
     }
     // Over what the header shows, not the room beside it.
@@ -128,7 +125,7 @@ Item {
         visible: header.link
         readonly property real span: Math.min(block.width, Math.max(nameLabel.visible ? nameLabel.contentWidth : 0,
             descriptionLabel.visible ? descriptionLabel.contentWidth : 0, chapterLabel.visible ? chapterLabel.contentWidth : 0))
-        x: block.x + (block.width - span) / 2
+        x: block.x
         y: versionLabel.visible ? versionLabel.height : 0
         width: span
         height: block.height - block.bottomPadding - y

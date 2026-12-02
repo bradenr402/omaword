@@ -440,11 +440,20 @@ private slots:
         verifyPeekFits();
         QVERIFY(card->property("y").toDouble() + card->property("height").toDouble() < window->height() - 24);
         key(Qt::Key_Escape); QTRY_VERIFY(!card->property("visible").toBool());
-        // Hints squeezed to nothing once (as a reader's screenshot showed them,
-        // a column of single letters) take the card's width again.
+        // Hints squeezed to nothing (as a reader's screenshot once showed them,
+        // a column of single letters) stay one line: the first keeps its
+        // width, and the ones that do not fit are left out, never wrapped.
         call("readerFocus"); key(Qt::Key_C); QTRY_VERIFY(card->property("opened").toBool());
+        const double hintsWidth = item("peekHints")->width(), hintsHeight = item("peekHints")->height();
+        QVERIFY(hintsWidth > 400);
+        const double firstWidth = item("peekHintsPart:switch")->width();
         item("peekHints")->setWidth(1);
-        QTRY_VERIFY(item("peekHints")->width() > 400);
+        QCoreApplication::processEvents();
+        QCOMPARE(item("peekHints")->implicitHeight(), hintsHeight);
+        QCOMPARE(item("peekHintsPart:switch")->width(), firstWidth);
+        QVERIFY(item("peekHintsPart:switch")->isVisible()); QVERIFY(!item("peekHintsPart:copy")->isVisible());
+        item("peekHints")->setWidth(hintsWidth);
+        QTRY_VERIFY(item("peekHintsPart:copy")->isVisible());
         verifyPeekFits();
         key(Qt::Key_Escape); QTRY_VERIFY(!card->property("visible").toBool());
         // Without a selection there is nothing to compare: c says why.

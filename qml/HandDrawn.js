@@ -273,12 +273,14 @@ function highlighterBand(ctx, rect, s, scale, opts) {
     return pts
 }
 
-// The highlighter band of a line of text, from its font metrics: from a
-// little above the x-height to a little below the baseline, offset from the
+// The highlighter band of a line of text, from its font metrics: from the
+// middle of the x-height to a little below the baseline, offset from the
 // line's top (text sits at the top of its line box). {top, height, xHeight}
 function highlightBand(ascent, descent, xHeight) {
     const x = xHeight > 0 ? xHeight : ascent * 0.5
-    const top = Math.max(0, ascent - 1.3 * x)
+    // The lower half of the letters: from the middle of the x-height to a
+    // little below the baseline, so the tops of the words stay on the page.
+    const top = Math.max(0, ascent - 0.6 * x)
     return { top: top, height: ascent + 0.45 * descent - top, xHeight: x }
 }
 

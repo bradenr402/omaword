@@ -89,3 +89,23 @@ function hint(parts, foreground, muted) {
             + '<font color="' + muted + '">' + escapeHtml(part.label).replace(/ /g, "&nbsp;") + "</font>"
     }).join("&nbsp;&nbsp;&nbsp; ")
 }
+
+// A tooltip says what the control does, then its key ("Marks · shift M",
+// "Next verse · j · ↓"): its label, and each alternative's keys as tokens,
+// so the keys can be drawn as keycaps. Trailing segments count as keys only
+// where every word is a modifier, a named key, or at most two characters
+// ("NET · NET Bible" keeps both as its label).
+var keyWords = ["ctrl", "alt", "shift", "esc", "enter", "delete", "backspace", "space", "tab", "pgup", "pgdn",
+    "home", "end", "menu", "click", "right", "middle", "double", "drag", "mouse", "back", "forward"]
+function isKeyText(text) {
+    var words = String(text).split(" ")
+    return words.length > 0 && words.every(function(word) {
+        return word.length > 0 && (word.length <= 2 || keyWords.indexOf(word) >= 0 || /^F\d{1,2}$/.test(word) || /^\d+[A-Za-z]{1,2}$/.test(word))
+    })
+}
+function splitTip(text) {
+    var segments = String(text).split(separator)
+    var keys = []
+    while (segments.length > 1 && isKeyText(segments[segments.length - 1])) keys.unshift(segments.pop().split(" "))
+    return { label: segments.join(separator), keys: keys }
+}

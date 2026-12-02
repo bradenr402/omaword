@@ -1,3 +1,4 @@
+#include <QTextDocumentFragment>
 #include "testenvironment.h"
 #include <QtTest/QTest>
 #include <QAbstractAnimation>
@@ -268,7 +269,10 @@ private slots:
         if (mode != "verse") QTRY_VERIFY(blockMapping() && blockMapping()->spans().size() == bible->verses().size());
         settle();
         QCOMPARE(dim(5), 0.0);
-        for (int verse : {1, 4, 6, 9}) QVERIFY2(dim(verse) > 0.5, qPrintable(QString::number(verse)));
+        // By distance: the verses next to the cursor's half as much as the rest.
+        const double near = 1 - prop("focusNearOpacity").toDouble();
+        for (int verse : {1, 9}) QVERIFY2(dim(verse) > 0.5, qPrintable(QString::number(verse)));
+        for (int verse : {4, 6}) QVERIFY2(std::abs(dim(verse) - near) < 1e-6 && near > 0.2 && near < 0.5, qPrintable(QString::number(verse)));
         if (mode != "verse") {
             auto veil = item("blockFocusDim");
             QVERIFY(veil->isVisible()); QCOMPARE(veil->opacity(), 1.0);
@@ -278,7 +282,8 @@ private slots:
         } else QVERIFY(item("chapterTitle")->opacity() < 1);
         // A visual range keeps the whole range undimmed.
         key(Qt::Key_V, Qt::ShiftModifier); key(Qt::Key_J); settle();
-        QCOMPARE(dim(5), 0.0); QCOMPARE(dim(6), 0.0); QVERIFY(dim(7) > 0.5); QVERIFY(dim(4) > 0.5);
+        QCOMPARE(dim(5), 0.0); QCOMPARE(dim(6), 0.0); QVERIFY(dim(8) > 0.5); QVERIFY(dim(3) > 0.5);
+        QVERIFY(std::abs(dim(7) - near) < 1e-6); QVERIFY(std::abs(dim(4) - near) < 1e-6);
         key(Qt::Key_Escape); key(Qt::Key_Escape); QTRY_VERIFY(!bible->focusMode());
         settle();
         for (int verse : {1, 4, 5, 6, 9}) QCOMPARE(dim(verse), 0.0);
@@ -321,7 +326,9 @@ private slots:
         QVERIFY(dim(4) > 0.5);
         navigate("John 1:4"); settle();
         QCOMPARE(dim(4), 0.0); QVERIFY(dim(2) > 0.5);
-        QCOMPARE(geometry(), rects); QCOMPARE(readerText(), text);
+        // (The cursor verse's number changes its ink with the cursor: never the words, or where they lie.)
+        QCOMPARE(geometry(), rects);
+        QCOMPARE(QTextDocumentFragment::fromHtml(readerText()).toPlainText(), QTextDocumentFragment::fromHtml(text).toPlainText());
         // Copy output is the backend quotation, unaffected by the paint layer.
         bible->selectVerses(4, 4); const auto expected = bible->copySelection();
         QGuiApplication::clipboard()->clear(); key(Qt::Key_Y);
@@ -407,7 +414,9 @@ private slots:
             QTest::qWait(1);
             for (int sample = 0; sample < 8; ++sample) {
                 QCOMPARE(dim(move.second), 0.0);
-                QVERIFY(std::abs(dim(previous) - full) < 1e-6);
+                // (The verse just left is next to the cursor's now.)
+                QVERIFY(std::abs(dim(previous) - (1 - prop("focusNearOpacity").toDouble())) < 1e-6);
+                QVERIFY(std::abs(dim(move.second + (move.second > previous ? 3 : -3)) - full) < 1e-6);
                 QVERIFY(!prop("pulseActive").toBool()); QVERIFY(!prop("flashActive").toBool());
                 QTest::qWait(20);
             }
@@ -887,7 +896,7 @@ private slots:
         call("readerFocus");
         key(Qt::Key_F); QTRY_VERIFY(bible->focusMode());
         QTest::qWait(30);
-        QCOMPARE(dim(9), 0.0); QVERIFY(std::abs(dim(8) - (1 - prop("focusDimOpacity").toDouble())) < 1e-6);
+        QCOMPARE(dim(9), 0.0); QVERIFY(std::abs(dim(6) - (1 - prop("focusDimOpacity").toDouble())) < 1e-6);
         key(Qt::Key_Escape); QTRY_VERIFY(!bible->focusMode());
         // Enable animations flips back and persists.
         QCOMPARE(commandTitle("animations"), QString("Enable animations"));

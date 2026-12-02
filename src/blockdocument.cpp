@@ -103,7 +103,8 @@ bool BlockDocument::beginBuild(QQuickTextDocument *target, const QVariantList &v
             disconnect(m_document->documentLayout(), nullptr, this, nullptr);
         }
         m_document = target->textDocument();
-        connect(m_document, &QTextDocument::contentsChanged, this, &BlockDocument::geometryChanged);
+        // (A number's ink alone changing moves nothing: markNumber.)
+        connect(m_document, &QTextDocument::contentsChanged, this, [this] { if (!m_recoloring) emit geometryChanged(); });
         connect(m_document->documentLayout(), &QAbstractTextDocumentLayout::documentSizeChanged,
                 this, &BlockDocument::geometryChanged);
         // TextEdit also requests geometry on font/width changes, including
@@ -120,6 +121,8 @@ bool BlockDocument::beginBuild(QQuickTextDocument *target, const QVariantList &v
     m_document->setDocumentMargin(0);
     SearchGeometry::forceLeftToRight(m_document);
     m_spans.clear();
+    m_markedNumber = 0;
+    m_numberInk = spacing.value("numberInk").value<QColor>();
     m_decorations.clear();
     m_decorationSegments.clear();
     m_sourceMaps.clear();
@@ -229,8 +232,14 @@ void BlockDocument::buildVerse(int verseIndex)
         section.setTopMargin(spacing.value("headingAbove", 18).toDouble());
         section.setBottomMargin(spacing.value("headingBelow", 12).toDouble());
         cursor.setBlockFormat(section);
+        // Small capitals in the muted ink: a heading is the editors', not Scripture.
         QTextCharFormat title;
-        title.setFontWeight(QFont::DemiBold);
+        QFont titleFont = m_document->defaultFont();
+        if (const double size = spacing.value("headingSize").toDouble(); size > 0) titleFont.setPixelSize(qMax(1, qRound(size)));
+        titleFont.setCapitalization(QFont::AllUppercase);
+        titleFont.setLetterSpacing(QFont::PercentageSpacing, 112);
+        title.setFont(titleFont);
+        if (const auto ink = spacing.value("headingInk").value<QColor>(); ink.isValid()) title.setForeground(ink);
         cursor.insertText(heading, title);
         cursor.insertBlock(lineFormat(0), normal);
     } else if (cursor.position()) {
@@ -244,11 +253,20 @@ void BlockDocument::buildVerse(int verseIndex)
         else cursor.insertText(" ", separator);
     } else cursor.setBlockFormat(lineFormat(0));
     const int start = cursor.position();
+    int numberEnd = start;
     if (numbers) {
+        // The number steps back (the muted ink) and stays close to its
+        // verse: the no-break space after it keeps its position (copies and
+        // offsets count it) at a fraction of its width.
         QTextCharFormat number;
         number.setVerticalAlignment(QTextCharFormat::AlignSuperScript);
+        if (const auto ink = spacing.value("numberInk").value<QColor>(); ink.isValid()) number.setForeground(ink);
         cursor.insertText(verse.value("number").toString(), number);
-        cursor.insertText(QString(QChar(0x00a0)), normal);
+        numberEnd = cursor.position();
+        QTextCharFormat gap;
+        gap.setFontLetterSpacingType(QFont::AbsoluteSpacing);
+        gap.setFontLetterSpacing(-0.7 * QFontMetricsF(m_document->defaultFont()).horizontalAdvance(QChar(0x00a0)));
+        cursor.insertText(QString(QChar(0x00a0)), gap);
     }
     auto decorate = [&](bool opening) {
         if (!annotationsVisible) return;
@@ -388,7 +406,7 @@ void BlockDocument::buildVerse(int verseIndex)
     m_sourceMaps[verse.value("number").toInt()].build(verse.value("text").toString(),
                                                    content.selectedText(), textStart);
     decorate(false);
-    m_spans.append(QVariantMap{{"number",verse.value("number")}, {"start",start},
+    m_spans.append(QVariantMap{{"number",verse.value("number")}, {"start",start}, {"numberEnd",numberEnd},
                               {"textStart",textStart}, {"textEnd",textEnd}, {"end",cursor.position()}});
     b.poemEnd = indented && levels.value(levels.size() - 1).toInt() > 0;
 }
@@ -690,4 +708,31 @@ QVariantList BlockDocument::rectangles(int start, int end) const
         }
     }
     return result;
+}
+
+// The number of one verse (the cursor's) in `ink`, every other in the ink it
+// was built with: a change of color only, so no geometry is announced.
+void BlockDocument::markNumber(int verse, const QColor &ink)
+{
+    if (!m_document || m_build) return;
+    QScopedValueRollback<bool> recoloring(m_recoloring, true);
+    const auto paint = [&](int number, const QColor &color) {
+        if (number <= 0 || !color.isValid()) return;
+        for (const auto &entry : std::as_const(m_spans)) {
+            const auto span = entry.toMap();
+            if (span.value("number").toInt() != number) continue;
+            const int start = span.value("start").toInt(), end = span.value("numberEnd").toInt();
+            if (end <= start || end > m_document->characterCount()) return;
+            QTextCursor cursor(m_document);
+            cursor.setPosition(start);
+            cursor.setPosition(end, QTextCursor::KeepAnchor);
+            QTextCharFormat format;
+            format.setForeground(color);
+            cursor.mergeCharFormat(format);
+            return;
+        }
+    };
+    if (m_markedNumber != verse) paint(m_markedNumber, m_numberInk);
+    paint(verse, ink);
+    m_markedNumber = ink.isValid() ? verse : 0;
 }
