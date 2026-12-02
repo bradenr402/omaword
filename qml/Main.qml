@@ -8651,6 +8651,64 @@ ApplicationWindow {
                             width: parent.width - x - 9
                             height: item ? item.height : 0
                         }
+                        // The ribbon: a small accent bookmark in the gutter, on the
+                        // first line of its verse; a click returns to its place (r).
+                        Canvas {
+                            id: ribbonTab
+                            objectName: "ribbonTab"
+                            // Where its verse's first line is (-1: not laid out now).
+                            readonly property real at: {
+                                readerColumn.height; blockLoader.height; app.rowsFirst; app.rowsEnd; app.readerScale; bible.lineHeight
+                                if (!app.ribbonHere || !bible.verses.length) return -1
+                                const extent = app.measureVerse(bible.ribbon.start || bible.verses[0].number)
+                                return extent ? extent.top : -1
+                            }
+                            visible: app.ribbonHere && at >= 0
+                            // Placing it (shift R) lifts it away and drops it
+                            // back in with a little settle (ribbonDrop).
+                            property real drop: 0
+                            opacity: app.focusDimmedOpacity * Math.max(0, Math.min(1, 1 + drop / (height + 2)))
+                            width: Math.round(8 * app.readerScale)
+                            height: Math.round(1.15 * app.readerSize * app.readerScale)
+                            x: Math.round(4 * app.readerScale)
+                            y: at + Math.max(0, (app.readerLineHeight - height) / 2) + drop
+                            z: 3
+                            readonly property color fill: desktop.accent
+                            onFillChanged: requestPaint()
+                            onWidthChanged: requestPaint()
+                            onHeightChanged: requestPaint()
+                            onPaint: {
+                                const ctx = getContext("2d")
+                                ctx.reset()
+                                ctx.fillStyle = fill
+                                ctx.beginPath()
+                                ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(width, height)
+                                ctx.lineTo(width / 2, height - width / 2); ctx.lineTo(0, height)
+                                ctx.closePath()
+                                ctx.fill()
+                            }
+                            MouseArea {
+                                id: ribbonTabMouse
+                                objectName: "ribbonTabMouse"
+                                anchors.fill: parent
+                                anchors.margins: -6 * app.readerScale
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                onClicked: function(mouse) {
+                                    if (mouse.button === Qt.RightButton) {
+                                        const p = ribbonTabMouse.mapToItem(null, mouse.x, mouse.y)
+                                        app.openRibbonMenu(p.x, p.y, true)
+                                    } else app.runCommand("ribbon")
+                                }
+                            }
+                            AppToolTip {
+                                theme: desktop
+                                uiScale: app.scale
+                                visible: ribbonTabMouse.containsMouse
+                                text: "Ribbon · " + (bible.ribbon.reference || "") + " · " + app.keyText("ribbon")
+                            }
+                        }
                         Label {
                             visible: bible.verses.length === 0 && !bible.busy
                             text: "This chapter has no text. Open another passage or add this version again."
@@ -9139,63 +9197,6 @@ ApplicationWindow {
                 Label { objectName: "setupPrivacy"; text: "All your Bible versions, highlights, tags, and notes stay on this device."; color: desktop.muted; font.pixelSize: 12 * app.scale; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; Layout.fillWidth: true }
                 QuietButton { objectName: "setupAbout"; text: "About & Attribution"; compact: true; Layout.alignment: Qt.AlignHCenter; onClicked: aboutDialog.open() }
             }
-            }
-            // The ribbon hangs from the top of the view, over a mode's header too.
-            Item {
-                anchors.fill: parent
-                clip: true
-                visible: bible.ready
-                // In the ribbon's chapter an accent ribbon hangs from the
-                // top of the view, just right of the column, wherever the
-                // chapter is scrolled; a click returns to its place (r).
-                Canvas {
-                    id: ribbonTab
-                    objectName: "ribbonTab"
-                    visible: app.ribbonHere
-                    opacity: app.focusDimmedOpacity
-                    width: 12 * app.readerScale
-                    height: 34 * app.readerScale
-                    x: reading.x + readerColumn.x + readerColumn.width + 8 * app.readerScale
-                    // Placing it (shift R) lifts it out of the top and drops it
-                    // back in with a little settle (ribbonDrop).
-                    property real drop: 0
-                    y: reading.y + drop
-                    readonly property color fill: desktop.accent
-                    onFillChanged: requestPaint()
-                    onWidthChanged: requestPaint()
-                    onHeightChanged: requestPaint()
-                    onPaint: {
-                        const ctx = getContext("2d")
-                        ctx.reset()
-                        ctx.fillStyle = fill
-                        ctx.beginPath()
-                        ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(width, height)
-                        ctx.lineTo(width / 2, height - width / 2); ctx.lineTo(0, height)
-                        ctx.closePath()
-                        ctx.fill()
-                    }
-                    MouseArea {
-                        id: ribbonTabMouse
-                        objectName: "ribbonTabMouse"
-                        anchors.fill: parent
-                        anchors.margins: -6 * app.readerScale
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        onClicked: function(mouse) {
-                            if (mouse.button === Qt.RightButton) {
-                                const p = ribbonTabMouse.mapToItem(null, mouse.x, mouse.y)
-                                app.openRibbonMenu(p.x, p.y, true)
-                            } else app.runCommand("ribbon")
-                        }
-                    }
-                    AppToolTip {
-                        theme: desktop
-                        uiScale: app.scale
-                        visible: ribbonTabMouse.containsMouse
-                        text: "Ribbon · " + (bible.ribbon.reference || "") + " · " + app.keyText("ribbon")
-                    }
-                }
             }
 
         }

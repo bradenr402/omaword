@@ -633,7 +633,7 @@ private slots:
         // r without a ribbon says how to place one.
         key(Qt::Key_R); QCOMPARE(toast(), QString("No ribbon yet · shift R places it"));
         QVERIFY(!item("ribbonTab")->isVisible()); QVERIFY(!item("ribbonControl")->isVisible());
-        // shift R places it at the selection; the tab drops in over this chapter.
+        // shift R places it at the selection; the tab drops in beside its verse.
         navigate("John 1:5"); key(Qt::Key_R, Qt::ShiftModifier);
         QCOMPARE(toast(), QString("Ribbon placed at John 1:5"));
         QCOMPARE(bible->ribbon()["reference"].toString(), QString("John 1:5"));
@@ -641,9 +641,17 @@ private slots:
         QVERIFY(object("ribbonDrop")->property("running").toBool());
         QTRY_VERIFY(!object("ribbonDrop")->property("running").toBool());
         QCOMPARE(item("ribbonTab")->property("drop").toDouble(), 0.0);
-        // Moving it within the chapter lifts it out and drops it again.
+        // It is a small bookmark in the gutter, on the first line of its verse.
+        const auto ribbonAt = [&] { return item("ribbonTab")->property("at").toDouble(); };
+        QVERIFY(item("ribbonTab")->parentItem() == item("readerColumn"));
+        QVERIFY(item("ribbonTab")->x() + item("ribbonTab")->width() < prop("verseGutter").toDouble() / 2);
+        QVERIFY(item("ribbonTab")->height() > item("ribbonTab")->width());
+        QVERIFY(prop("ribbonHere").toBool());
+        const double atFive = ribbonAt(); QVERIFY(atFive > 0);
+        // Moving it within the chapter lifts it out and drops it again, at the new verse.
         bible->selectVerses(6, 6); key(Qt::Key_R, Qt::ShiftModifier);
         QCOMPARE(bible->ribbon()["reference"].toString(), QString("John 1:6"));
+        QTRY_VERIFY(ribbonAt() >= atFive);
         QTRY_VERIFY(item("ribbonTab")->property("drop").toDouble() < -10);
         QTRY_VERIFY(!object("ribbonDrop")->property("running").toBool());
         QCOMPARE(item("ribbonTab")->property("drop").toDouble(), 0.0);
