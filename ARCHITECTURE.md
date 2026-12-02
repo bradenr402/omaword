@@ -45,9 +45,9 @@ user's real data for development or tests.
 
 | Format | Current | Compatibility |
 | --- | --- | --- |
-| `personal.sqlite` | `PRAGMA user_version = 11` | Transactional migrations; newer schemas refuse to open |
+| `personal.sqlite` | `PRAGMA user_version = 12` | Transactional migrations; newer schemas refuse to open |
 | Text generations (`bible-<UUID>.sqlite`) | Schema 8 (`ao-standard`), 7 where no verses are joined | Superseded USFM generations reject; replace through an explicit AO installation |
-| JSON backup | `format: "omaword-backup"`, version 7 | Imports versions 3–7; maximum 32 MiB |
+| JSON backup | `format: "omaword-backup"`, version 8 | Imports versions 3–8; maximum 32 MiB |
 | Study files (`study-<id>.sqlite`) | `format: "omaword-study"`, schema 1 | Another format, ID, or schema is not installed; installing again replaces the file whole |
 
 - Personal DB uses WAL and `synchronous=FULL`. Schema 9 migrated bookmarks to
@@ -154,6 +154,15 @@ user's real data for development or tests.
 - Highlights are paint: adding merges touching/overlapping highlight ranges;
   erasing subtracts only the selected portion. Notes and tags keep exact ranges.
   Overlap is not tag membership.
+- A highlight has a color: `annotations.highlight` is 0 (none) or 1 to
+  `BibleBackend::HighlightColors` (schema 12; a backup's `highlight` is that
+  number from format 8, a boolean before). `toggleHighlight(color)` paints in
+  that color, over another (cut back to what lies outside the selection),
+  joins only its own, and erases where its own covers the selection; color 0
+  is the one last used (the `highlightColor` preference) and erases any
+  color. The inks are Main's `highlightInks` (the theme's yellow, green,
+  cyan, and red); a stroke of another color than the first carries its own
+  `ink` to `AnnotationPaint`.
 - Tags are global, flat names: trimmed, NFC, case-folded `name_key`; reject
   controls, line/paragraph separators, empty names, and >4,096 UTF-16 units.
   Equivalent creation reuses the existing ID; rename rejects collisions; merge
@@ -198,6 +207,11 @@ user's real data for development or tests.
   version read's: a click selects there (`besideClick`), and reading a
   column's version changes places with it (`swapColumn`). The reader fills the
   window under the columns, which pass the wheel through to it.
+- Beside, once the cursor rests (`differTimer`), the words of its verse that
+  a version words otherwise are marked (`besideDiffers`, by version, from
+  `BibleBackend::differingWords`; the version read against the first
+  beside): `DifferMarks`, a child of the text it marks, draws an underline
+  for each, or a tint where the cursor is the underline.
 - Columns scroll by the reading line (`readingLine`): a line that goes down
   the view as the chapter read is scrolled through, from its top to its end,
   with the same verse kept at it in every column, so both ends of each version
@@ -543,6 +557,8 @@ user's real data for development or tests.
   read stays unless none is installed. Running readers follow (`noticeLibrary`).
   Bare passages open new readers; `omaword:` links use the active reader, even
   without a passage. Lookup uses a separate backend and opens into the last reader.
+  Words that name no passage are searched there (`searchScripture` on its own
+  backend, its rows copied as they arrive): a concordance line each.
   Terminal output replaces C0/DEL/C1 controls except tabs/newlines; JSON preserves
   values with escapes (Qt alone leaves DEL/C1 raw).
 - The agent skill (`assets/skill/SKILL.md`, a core resource) is written by
