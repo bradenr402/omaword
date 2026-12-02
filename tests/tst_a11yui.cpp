@@ -498,18 +498,19 @@ private slots:
         key(Qt::Key_F1); QTRY_VERIFY(opened("helpDialog"));
         key(Qt::Key_Escape); QTRY_VERIFY(!shown("helpDialog")); QTRY_VERIFY(item("versionSearch")->hasActiveFocus());
         key(Qt::Key_Escape); QTRY_VERIFY(!shown("versionDialog"));
-        // Settings: increase / reset.
+        // Settings: a row's steps change its value by mouse; the reset keys still act there.
         run("settings"); QTRY_VERIFY(opened("settingsDialog"));
         const int size = bible->fontSize();
-        clickHint("fontSizeHintsPart:increase"); QCOMPARE(bible->fontSize(), size + 1);
-        clickHint("fontSizeHintsPart:reset"); QCOMPARE(bible->fontSize(), 18);
+        click("setting:fontSizeOn"); QCOMPARE(bible->fontSize(), size + 1);
+        click("setting:fontSizeBack"); QCOMPARE(bible->fontSize(), size);
+        click("setting:fontSizeOn"); key(Qt::Key_0, Qt::ControlModifier); QCOMPARE(bible->fontSize(), 18);
         // The line height row may sit below the dialog's fold: scroll to it.
         if (travel("settingsScroll") > 0) {
             auto flick = object("settingsScroll")->property("contentItem").value<QObject *>(); QVERIFY(flick);
             flick->setProperty("contentY", travel("settingsScroll")); QTRY_VERIFY(contentY("settingsScroll") > 0);
         }
-        clickHint("lineHeightHintsPart:increase"); QCOMPARE(bible->lineHeight(), 1.6);
-        clickHint("lineHeightHintsPart:reset"); QCOMPARE(bible->lineHeight(), 1.5);
+        click("setting:lineHeightOn"); QCOMPARE(bible->lineHeight(), 1.6);
+        key(Qt::Key_0, Qt::ControlModifier | Qt::AltModifier); QCOMPARE(bible->lineHeight(), 1.5);
         key(Qt::Key_Escape); QTRY_VERIFY(!shown("settingsDialog"));
         // Annotations: open the current row by its hint.
         QVERIFY(bible->navigate("John 3:9")); bible->selectVerses(9, 9); QVERIFY(bible->toggleHighlight());
@@ -948,14 +949,14 @@ private slots:
         window->resize(roomy.width(), 380); QTRY_COMPARE(window->height(), 380);
         run("settings"); QTRY_VERIFY(opened("settingsDialog"));
         QTRY_VERIFY(travel("settingsScroll") > 20);
-        auto first = item("readingMode:paragraph"); QVERIFY(first); first->forceActiveFocus();
+        auto first = item("setting:layout"); QVERIFY(first); first->forceActiveFocus();
         QTRY_VERIFY(first->mapRectToItem(item("settingsScroll"), first->boundingRect()).top() >= -1);
         key(Qt::Key_Home); QTRY_COMPARE(contentY("settingsScroll"), 0.0);
         key(Qt::Key_PageDown); QTRY_VERIFY(contentY("settingsScroll") > 0);
         key(Qt::Key_Home); QTRY_COMPARE(contentY("settingsScroll"), 0.0);
-        // Focus reveals the slider where the dialog has it then: let its layout land first.
+        // Focus reveals a row where the dialog has it then: let its layout land first.
         QVERIFY(QQuickTest::qWaitForPolish(window));
-        auto line = item("lineHeightSlider"); line->forceActiveFocus(); QCoreApplication::processEvents();
+        auto line = item("setting:numbers"); line->forceActiveFocus(); QCoreApplication::processEvents();
         const auto slider = line->mapRectToItem(item("settingsScroll"), line->boundingRect());
         QVERIFY2(slider.top() >= -1 && slider.bottom() <= item("settingsScroll")->height() + 1, qPrintable(QString::number(slider.top())));
         key(Qt::Key_Escape); QTRY_VERIFY(!shown("settingsDialog"));
@@ -2201,72 +2202,69 @@ private slots:
         clickAt(glyph->mapToScene(QPointF(glyph->width() / 2, glyph->height() + 3)).toPoint());
         QTRY_COMPARE(bible->selectionReference(), QString("John 3:5–6"));
     }
-    void settingsSlidersTakeLeftAndRight() {
+    // A setting is one row: its name, its value between two steps, and its
+    // key. ← → (h l) change it, enter and space step on, ↑ ↓ (j k) go to the
+    // rows beside; the steps take clicks. The values stand in one line.
+    void settingRowsTakeLeftAndRight() {
+        setMode("paragraph");
         run("settings"); QTRY_VERIFY(opened("settingsDialog"));
-        auto font = item("fontSizeSlider"), line = item("lineHeightSlider");
-        // Keyboard: → increases, ← decreases; ↑ ↓ step to the other controls.
-        // Focused, the slider adds "← → adjust" after the others, which keep their places.
-        const QString unfocused = object("fontSizeHints")->property("plainText").toString();
-        const auto partX = [&](const char *row, const QString &name) {
-            auto part = item(QString("%1Part:%2").arg(row, name)); return part ? part->mapToScene(QPointF()).x() : -1;
-        };
-        QVERIFY(QQuickTest::qWaitForPolish(window));
-        const double decreaseAt = partX("fontSizeHints", "decrease"), resetAt = partX("fontSizeHints", "reset");
+        auto font = item("setting:fontSize"), line = item("setting:lineHeight"), layout = item("setting:layout");
+        QVERIFY(font && line && layout);
+        const QStringList rows = {"layout", "span", "fontSize", "lineHeight", "cursor", "numbers"};
+        const auto value = [&](const QString &row) { return object("setting:" + row + "Value")->property("text").toString(); };
+        // In one line down the list, whatever the keys beside them; each key a keycap.
+        const double valueAt = item("setting:layoutValue")->mapToScene(QPointF()).x();
+        for (const auto &row : rows) {
+            QVERIFY2(item("setting:" + row) && item("setting:" + row)->isVisible(), qPrintable(row));
+            QCOMPARE(item("setting:" + row + "Value")->mapToScene(QPointF()).x(), valueAt);
+            QVERIFY2(item("setting:" + row + "Keys")->childItems().size() > 1, qPrintable(row));
+        }
+        QCOMPARE(value("layout"), QString("Paragraph")); QCOMPARE(value("fontSize"), QString("18")); QCOMPARE(value("lineHeight"), QString("1.5"));
+        QCOMPARE(value("cursor"), QString("Tint")); QCOMPARE(value("numbers"), QString("In the text"));
+        // Keyboard.
         font->forceActiveFocus();
-        QTRY_VERIFY(object("fontSizeHints")->property("plainText").toString().contains(QStringLiteral("← → adjust")));
-        QVERIFY(object("fontSizeHints")->property("plainText").toString().startsWith(unfocused));
-        QVERIFY(object("fontSizeHints")->property("plainText").toString().endsWith(QStringLiteral("← → adjust")));
-        QVERIFY(QQuickTest::qWaitForPolish(window));
-        QTRY_COMPARE(partX("fontSizeHints", "decrease"), decreaseAt); QTRY_COMPARE(partX("fontSizeHints", "reset"), resetAt);
-        key(Qt::Key_Right); QCOMPARE(bible->fontSize(), 19);
-        key(Qt::Key_Left); key(Qt::Key_Left); QCOMPARE(bible->fontSize(), 17);
-        key(Qt::Key_Right); QCOMPARE(bible->fontSize(), 18);
+        QVERIFY(!object("settingHelp")->property("text").toString().isEmpty());
+        key(Qt::Key_Right); QCOMPARE(bible->fontSize(), 19); QCOMPARE(value("fontSize"), QString("19"));
+        key(Qt::Key_Left); key(Qt::Key_H); QCOMPARE(bible->fontSize(), 17);
+        key(Qt::Key_L); QCOMPARE(bible->fontSize(), 18);
         key(Qt::Key_Down); QVERIFY(line->hasActiveFocus()); QCOMPARE(bible->fontSize(), 18);
-        key(Qt::Key_Up); QVERIFY(font->hasActiveFocus()); QCOMPARE(bible->lineHeight(), 1.5);
-        line->forceActiveFocus();
-        QTRY_VERIFY(object("lineHeightHints")->property("plainText").toString().contains(QStringLiteral("← → adjust")));
-        QVERIFY(!object("fontSizeHints")->property("plainText").toString().contains("adjust"));
         key(Qt::Key_Right); QCOMPARE(bible->lineHeight(), 1.6);
         key(Qt::Key_Left); QCOMPARE(bible->lineHeight(), 1.5);
-        // Mouse: dragging along the track still sets the value.
-        const QPoint from = font->mapToScene(QPointF(font->width() * 0.3, font->height() / 2)).toPoint();
-        const QPoint to = font->mapToScene(QPointF(font->width() * 0.9, font->height() / 2)).toPoint();
-        QTest::mousePress(window, Qt::LeftButton, {}, from);
-        for (int i = 1; i <= 6; ++i) QTest::mouseMove(window, from + (to - from) * i / 6);
-        QTest::mouseRelease(window, Qt::LeftButton, {}, to);
-        QTRY_VERIFY(bible->fontSize() > 30);
-        key(Qt::Key_0, Qt::ControlModifier); QCOMPARE(bible->fontSize(), 18);
-        // Mouse: − left of each slider and + right of it step it, with their
-        // keys in the tooltip; at an end, that end's button is disabled. They
-        // are not tab stops (the slider's arrows and ctrl - / = do the same).
-        struct Step { const char *slider, *decrease, *increase, *less, *more; };
-        for (const Step &step : {Step{"fontSizeSlider", "fontSizeDecrease", "fontSizeIncrease", "ctrl -", "ctrl ="},
-                 Step{"lineHeightSlider", "lineHeightDecrease", "lineHeightIncrease", "ctrl alt -", "ctrl alt ="}}) {
-            auto slider = item(step.slider), less = item(step.decrease), more = item(step.increase);
-            QVERIFY2(less && more && less->isVisible() && more->isVisible(), step.slider);
-            const auto box = [](QQuickItem *target) { return target->mapRectToScene(QRectF(0, 0, target->width(), target->height())); };
-            QVERIFY(box(less).right() <= box(slider).left()); QVERIFY(box(more).left() >= box(slider).right());
-            QVERIFY(qAbs(box(less).center().y() - box(slider).center().y()) <= 1);
-            QCOMPARE(less->property("tip").toString(), QString("Decrease · ") + step.less);
-            QCOMPARE(more->property("tip").toString(), QString("Increase · ") + step.more);
-            QCOMPARE(less->property("focusPolicy").toInt(), int(Qt::NoFocus));
-            const double before = slider->property("value").toDouble();
-            // In view (the dialog scrolls): the slider, in the same row, focused and revealed.
-            slider->forceActiveFocus();
-            QVERIFY(QMetaObject::invokeMethod(window, "revealFocus", Q_ARG(QVariant, QVariant::fromValue<QObject *>(item("settingsScroll")->property("contentItem").value<QObject *>()))));
-            QVERIFY(QQuickTest::qWaitForPolish(window));
-            QTRY_VERIFY(QRectF(QPointF(), QSizeF(window->size())).contains(box(more)));
-            click(more); QTRY_VERIFY(slider->property("value").toDouble() > before);
-            click(less); QTRY_COMPARE(slider->property("value").toDouble(), before);
-            QTRY_VERIFY(opened("settingsDialog"));
-            slider->setProperty("value", slider->property("to")); QMetaObject::invokeMethod(slider, "moved");
-            QTRY_VERIFY(!more->isEnabled()); QVERIFY(less->isEnabled());
-            slider->setProperty("value", slider->property("from")); QMetaObject::invokeMethod(slider, "moved");
-            QTRY_VERIFY(!less->isEnabled()); QVERIFY(more->isEnabled());
-            key(Qt::Key_0, Qt::ControlModifier); key(Qt::Key_0, Qt::ControlModifier | Qt::AltModifier);
-            QCOMPARE(bible->fontSize(), 18); QCOMPARE(bible->lineHeight(), 1.5);
+        key(Qt::Key_Up); QVERIFY(font->hasActiveFocus()); QCOMPARE(bible->lineHeight(), 1.5);
+        // A choice goes round; enter and space step on.
+        layout->forceActiveFocus();
+        key(Qt::Key_Return); QCOMPARE(bible->readingMode(), QString("verse")); QCOMPARE(value("layout"), QString("Verse"));
+        key(Qt::Key_Space); QCOMPARE(bible->readingMode(), QString("block"));
+        key(Qt::Key_Right); QCOMPARE(bible->readingMode(), QString("paragraph"));
+        key(Qt::Key_Left); QCOMPARE(bible->readingMode(), QString("block"));
+        key(Qt::Key_Right); QCOMPARE(bible->readingMode(), QString("paragraph"));
+        // Mouse: the steps, each side of the value; at an end of a number, that step is spent.
+        const auto box = [](QQuickItem *target) { return target->mapRectToScene(QRectF(0, 0, target->width(), target->height())); };
+        for (const QString row : {"fontSize", "lineHeight"}) {
+            auto back = item("setting:" + row + "Back"), on = item("setting:" + row + "On"), shown = item("setting:" + row + "Value");
+            QVERIFY(box(back).right() <= box(shown).left() + 1); QVERIFY(box(on).left() >= box(shown).right() - 1);
+            QCOMPARE(back->property("text").toString(), QString::fromUtf8("−")); QCOMPARE(on->property("text").toString(), QString("+"));
         }
+        click("setting:fontSizeOn"); QCOMPARE(bible->fontSize(), 19); QVERIFY(font->hasActiveFocus());
+        click("setting:fontSizeBack"); QCOMPARE(bible->fontSize(), 18);
+        bible->setFontSize(40); QTRY_VERIFY(!item("setting:fontSizeOn")->property("on").toBool()); QVERIFY(item("setting:fontSizeBack")->property("on").toBool());
+        click("setting:fontSizeOn"); QCOMPARE(bible->fontSize(), 40);
+        bible->setFontSize(8); QTRY_VERIFY(!item("setting:fontSizeBack")->property("on").toBool());
+        key(Qt::Key_0, Qt::ControlModifier); key(Qt::Key_0, Qt::ControlModifier | Qt::AltModifier);
+        QCOMPARE(bible->fontSize(), 18); QCOMPARE(bible->lineHeight(), 1.5);
+        // The new settings: the cursor verse's look, and where verse numbers stand.
+        click("setting:cursorOn"); QCOMPARE(bible->cursorStyle(), QString("underline")); QCOMPARE(value("cursor"), QString("Underline"));
+        click("setting:cursorBack"); QCOMPARE(bible->cursorStyle(), QString("tint"));
+        click("setting:numbersOn"); QCOMPARE(bible->verseNumberPlace(), QString("gutter")); QCOMPARE(value("numbers"), QString("In the gutter"));
+        click("setting:numbersOn"); QVERIFY(!bible->showVerseNumbers()); QCOMPARE(value("numbers"), QString("Off"));
+        click("setting:numbersOn"); QVERIFY(bible->showVerseNumbers()); QCOMPARE(bible->verseNumberPlace(), QString("text"));
+        // The sample over the rows is the reader's own text, as the settings leave it.
+        const QString sample = object("settingsSampleText")->property("text").toString();
+        QVERIFY2(sample.contains("Original access text"), qPrintable(sample));
+        click("setting:cursorOn"); QVERIFY(object("settingsSampleText")->property("text").toString() != sample);
+        click("setting:cursorBack");
         key(Qt::Key_Escape); QTRY_VERIFY(!shown("settingsDialog"));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
     }
     void versionsBackspaceStepsBack() {
         run("removeVersion"); QTRY_VERIFY(opened("versionDialog"));
@@ -2299,9 +2297,9 @@ private slots:
             key(Qt::Key_Escape); QTRY_VERIFY(!shown("passagePalette")); QTRY_VERIFY2(item(panel.list)->hasActiveFocus(), panel.mode);
             key(Qt::Key_Comma, Qt::ControlModifier); QTRY_VERIFY(opened("settingsDialog")); QVERIFY2(panelShown(panel.mode), panel.mode);
             key(Qt::Key_Escape); QTRY_VERIFY(!shown("settingsDialog")); QTRY_VERIFY2(item(panel.list)->hasActiveFocus(), panel.mode);
-            const bool numbers = bible->showVerseNumbers();
-            key(Qt::Key_N, Qt::AltModifier); QCOMPARE(bible->showVerseNumbers(), !numbers); QVERIFY2(panelOpened(panel.mode), panel.mode);
-            bible->setShowVerseNumbers(numbers);
+            const bool headings = bible->showHeadings();
+            key(Qt::Key_H, Qt::AltModifier); QCOMPARE(bible->showHeadings(), !headings); QVERIFY2(panelOpened(panel.mode), panel.mode);
+            bible->setShowHeadings(headings);
             closeMargin();
         }
         {
@@ -2324,13 +2322,13 @@ private slots:
         key(Qt::Key_V, Qt::AltModifier); QTRY_VERIFY(item("notePreview")->hasActiveFocus());
         key(Qt::Key_K, Qt::ControlModifier); QTRY_VERIFY(opened("passagePalette")); QVERIFY(shown("notesDrawer"));
         key(Qt::Key_Escape); QTRY_VERIFY(!shown("passagePalette")); QTRY_VERIFY(item("notePreview")->hasActiveFocus());
-        const bool numbers = bible->showVerseNumbers();
-        key(Qt::Key_N, Qt::AltModifier); QCOMPARE(bible->showVerseNumbers(), !numbers); QVERIFY(opened("notesDrawer"));
+        const bool headings = bible->showHeadings();
+        key(Qt::Key_H, Qt::AltModifier); QCOMPARE(bible->showHeadings(), !headings); QVERIFY(opened("notesDrawer"));
         escapeNotes();
         // Nor is the Desk: from the reader, toggles and the palette act over it;
         // from its page, a launcher opens beside it and returns to the page.
         run("desk"); QTRY_VERIFY(item("deskEditor")->hasActiveFocus()); key(Qt::Key_W, Qt::ControlModifier); QTRY_VERIFY(readerFocused());
-        key(Qt::Key_N, Qt::AltModifier); QCOMPARE(bible->showVerseNumbers(), numbers); QVERIFY(prop("deskOpen").toBool());
+        key(Qt::Key_H, Qt::AltModifier); QCOMPARE(bible->showHeadings(), headings); QVERIFY(prop("deskOpen").toBool());
         key(Qt::Key_K, Qt::ControlModifier); QTRY_VERIFY(opened("passagePalette")); QVERIFY(prop("deskOpen").toBool());
         key(Qt::Key_Escape); QTRY_VERIFY(!shown("passagePalette")); QTRY_VERIFY(readerFocused());
         key(Qt::Key_D, Qt::ShiftModifier); QTRY_VERIFY(item("deskEditor")->hasActiveFocus());
@@ -2663,7 +2661,7 @@ private slots:
         auto scroll = item("settingsScroll");
         const QRectF view = scroll->mapRectToScene(QRectF(0, 0, scroll->width(), scroll->height()));
         // Each in its section: Text, Show, App.
-        const QList<QPair<int, QString>> controls = {{0, "readingMode:paragraph"}, {0, "readingMode:block"}, {1, "settingnumbers"},
+        const QList<QPair<int, QString>> controls = {{0, "setting:layout"}, {0, "setting:numbers"}, {1, "settingheadings"},
             {1, "settingmarginNotes"}, {2, "settingsoundEffects"}, {2, "settingtoggleHistory"}};
         for (const auto &[section, name] : controls) {
             QVERIFY(object("settingsDialog")->setProperty("section", section)); QVERIFY(QQuickTest::qWaitForPolish(window));
@@ -2677,14 +2675,14 @@ private slots:
     }
     void switchesAndTagButtonsShowFocus() {
         run("settings"); QTRY_VERIFY(opened("settingsDialog"));
-        click(item("settingsTab:show")); QTRY_VERIFY(item("settingnumbers")->isVisible());
-        auto first = item("settingnumbers"), outline = item("settingnumbersFocus"), next = item("settingheadingsFocus");
+        click(item("settingsTab:show")); QTRY_VERIFY(item("settingheadings")->isVisible());
+        auto first = item("settingheadings"), outline = item("settingheadingsFocus"), next = item("settingchapterOutlineFocus");
         QVERIFY(first && outline && next);
         // Keyboard: the focused switch is outlined; ↓ moves the outline.
         first->forceActiveFocus(Qt::TabFocusReason);
         QTRY_VERIFY(first->hasActiveFocus()); QCOMPARE(outline->property("border").value<QObject *>()->property("width").toInt(), 1);
         shot("settings-switch-focus");
-        key(Qt::Key_Down); QTRY_VERIFY(item("settingheadings")->hasActiveFocus());
+        key(Qt::Key_Down); QTRY_VERIFY(item("settingchapterOutline")->hasActiveFocus());
         QCOMPARE(outline->property("border").value<QObject *>()->property("width").toInt(), 0);
         QCOMPARE(next->property("border").value<QObject *>()->property("width").toInt(), 1);
         // Mouse: hover tints without an outline.
@@ -2896,35 +2894,20 @@ private slots:
         // It opens on Text, the keyboard on its first control, under its tab.
         QCOMPARE(object("settingsTitle")->property("text").toString(), QString("Settings"));
         QCOMPARE(object("settingsDialog")->property("section").toInt(), 0);
-        QTRY_VERIFY(item("readingMode:paragraph")->hasActiveFocus()); QCOMPARE(contentY("settingsScroll"), 0.0);
+        QTRY_VERIFY(item("setting:layout")->hasActiveFocus()); QCOMPARE(contentY("settingsScroll"), 0.0);
         QVERIFY(item("settingsText")->isVisible()); QVERIFY(!item("settingsShow")->isVisible()); QVERIFY(!item("settingsApp")->isVisible());
         // Focus mode is a mode, with its key and its button: no switch here.
         QVERIFY(!item("settingfocus"));
-        // Layout, with the footer's icons beside each choice.
-        QCOMPARE(object("readingModeTitle")->property("text").toString(), QString("Layout"));
-        for (const QString mode : {"paragraph", "verse", "block"}) {
-            auto icon = item("readingModeIcon:" + mode), button = item("readingMode:" + mode);
-            QVERIFY(icon && icon->isVisible());
-            auto label = qvariant_cast<QQuickItem *>(button->property("contentItem"));
-            const qreal textLeft = label->x() + (label->width() - label->implicitWidth()) / 2;
-            QVERIFY2(icon->x() + icon->width() <= textLeft && icon->x() >= 0, qPrintable(mode));
-        }
-        // Rules between Layout and Text size, and Text size and Line height.
-        QCOMPARE(object("textSizeTitle")->property("text").toString(), QString("Text size"));
+        // A sample of the reader, then one row a setting: the title and the tabs share the first line.
+        QVERIFY(item("settingsSample")->isVisible());
+        QCOMPARE(object("setting:layoutTitle")->property("text").toString(), QString("Layout"));
+        QCOMPARE(object("setting:fontSizeTitle")->property("text").toString(), QString("Text size"));
         auto below = [&](const char *name) { auto target = item(name); return target->mapToScene(QPointF(0, target->height())).y(); };
         auto top = [&](const char *name) { return item(name)->mapToScene(QPointF()).y(); };
-        auto rule = item("settingsTextSizeRule"); QVERIFY(rule && rule->isVisible());
-        for (const auto &[ruleName, above, under] : {std::tuple{"settingsTextSizeRule", "readingMode:block", "textSizeTitle"},
-                 std::tuple{"settingsLineHeightRule", "fontSizeHints", "lineHeightTitle"}}) {
-            auto fine = item(ruleName); QVERIFY2(fine && fine->isVisible(), ruleName);
-            QCOMPARE(fine->height(), rule->height()); QCOMPARE(fine->opacity(), rule->opacity());
-            QCOMPARE(fine->property("color"), rule->property("color"));
-            QCOMPARE(fine->width(), rule->width());
-            QVERIFY2(below(above) <= top(ruleName) && top(ruleName) + fine->height() <= top(under), ruleName);
-        }
-        // ctrl = is the listed increase key; ctrl + still works.
-        const QString hints = object("fontSizeHints")->property("plainText").toString();
-        QVERIFY2(hints.contains("ctrl = increase") && !hints.contains("ctrl +"), qPrintable(hints));
+        QVERIFY(below("settingsSample") <= top("setting:layout")); QVERIFY(below("setting:layout") <= top("setting:span") + 1);
+        QVERIFY(qAbs(top("settingsTitle") + item("settingsTitle")->height() / 2 - top("settingsTab:text") - item("settingsTab:text")->height() / 2) <= 2);
+        // ctrl = is the listed increase key (the row's keycaps); ctrl + still works.
+        QCOMPARE(object("setting:fontSize")->property("keys").toString(), QString("ctrl ="));
         const int size = bible->fontSize();
         key(Qt::Key_Equal, Qt::ControlModifier); QCOMPARE(bible->fontSize(), size + 1);
         key(Qt::Key_Plus, Qt::ControlModifier); QCOMPARE(bible->fontSize(), size + 2);
@@ -2942,8 +2925,8 @@ private slots:
             if (focusName() == stepped.last()) break;
             stepped << focusName();
         }
-        QCOMPARE(stepped, QStringList({"settingsTab:text", "readingMode:paragraph", "readingMode:verse", "readingMode:block",
-            "readingSpan:chapter", "readingSpan:book", "readingSpan:bible", "fontSizeSlider", "lineHeightSlider"}));
+        QCOMPARE(stepped, QStringList({"settingsTab:text", "setting:layout", "setting:span", "setting:fontSize", "setting:lineHeight",
+            "setting:cursor", "setting:numbers"}));
         QCOMPARE(lastSound(), QString("boundary"));
         for (int i = stepped.size() - 2; i >= 0; --i) { key(i % 2 ? Qt::Key_K : Qt::Key_Up); QCOMPARE(focusName(), stepped[i]); }
         key(Qt::Key_K); QCOMPARE(focusName(), QString("settingsTab:text")); QCOMPARE(lastSound(), QString("boundary"));
@@ -2956,30 +2939,32 @@ private slots:
         key(Qt::Key_Left); QCOMPARE(object("settingsDialog")->property("section").toInt(), 0); QTRY_COMPARE(focusName(), QString("settingsTab:text"));
         QCOMPARE(object("settingsDialog")->property("height").toReal(), tall);
         // tab turns to the next section from anywhere in the dialog, shift tab to the one before, round.
-        item("fontSizeSlider")->forceActiveFocus();
+        item("setting:fontSize")->forceActiveFocus();
         key(Qt::Key_Tab); QCOMPARE(object("settingsDialog")->property("section").toInt(), 1);
         QTRY_COMPARE(focusName(), QString("settingsTab:show"));
         key(Qt::Key_Backtab, Qt::ShiftModifier); QCOMPARE(object("settingsDialog")->property("section").toInt(), 0);
         key(Qt::Key_Backtab, Qt::ShiftModifier); QCOMPARE(object("settingsDialog")->property("section").toInt(), 2);
         key(Qt::Key_Tab); QCOMPARE(object("settingsDialog")->property("section").toInt(), 0);
-        // Keyboard: a focused layout choice takes enter.
-        item("readingMode:block")->forceActiveFocus(); key(Qt::Key_Return); QCOMPARE(bible->readingMode(), QString("block"));
-        click(item("readingMode:verse")); QCOMPARE(bible->readingMode(), QString("verse"));
-        // The Span's choices too.
-        item("readingSpan:bible")->forceActiveFocus(); key(Qt::Key_Return); QCOMPARE(bible->readingSpan(), QString("bible"));
-        click(item("readingSpan:chapter")); QCOMPARE(bible->readingSpan(), QString("chapter"));
+        // Keyboard: a focused row takes enter (a step on); a click on a step does the same.
+        bible->setReadingMode("paragraph");
+        item("setting:layout")->forceActiveFocus(); key(Qt::Key_Return); QCOMPARE(bible->readingMode(), QString("verse"));
+        click(item("setting:layoutOn")); QCOMPARE(bible->readingMode(), QString("block"));
+        click(item("setting:layoutBack")); QCOMPARE(bible->readingMode(), QString("verse"));
+        // The Span's too.
+        item("setting:span")->forceActiveFocus(); key(Qt::Key_Left); QCOMPARE(bible->readingSpan(), QString("bible"));
+        click(item("setting:spanOn")); QCOMPARE(bible->readingSpan(), QString("chapter"));
         // Show: what the page shows, each a switch that takes space, or a click; a disabled one is passed over.
         click(item("settingsTab:show")); QCOMPARE(object("settingsDialog")->property("section").toInt(), 1);
-        for (const QString name : {"settingnumbers", "settingheadings", "settingchapterOutline", "settingmarginNotes", "settingwordsOfJesus"})
+        for (const QString name : {"settingheadings", "settingchapterOutline", "settingmarginNotes", "settingwordsOfJesus"})
             QVERIFY2(item(name) && item(name)->isVisible(), qPrintable(name));
         item("settingsTab:show")->forceActiveFocus(Qt::TabFocusReason);
         QStringList switches{focusName()};
         for (int i = 0; i < 12; ++i) { key(Qt::Key_J); if (focusName() == switches.last()) break; switches << focusName(); }
         QCOMPARE(switches.first(), QString("settingsTab:show"));
         QCOMPARE(switches.last(), QString(item("settingwordsOfJesus")->isEnabled() ? "settingwordsOfJesus" : "settingmarginNotes"));
-        item("settingnumbers")->forceActiveFocus(); const bool numbers = bible->showVerseNumbers();
-        key(Qt::Key_Space); QCOMPARE(bible->showVerseNumbers(), !numbers);
-        click(item("settingnumbers")); QCOMPARE(bible->showVerseNumbers(), numbers);
+        item("settingheadings")->forceActiveFocus(); const bool headings = bible->showHeadings();
+        key(Qt::Key_Space); QCOMPARE(bible->showHeadings(), !headings);
+        click(item("settingheadings")); QCOMPARE(bible->showHeadings(), headings);
         QCOMPARE(object("settingsDialog")->property("height").toReal(), tall);
         // App: sound, animations, and History are switches here too.
         click(item("settingsTab:app")); QCOMPARE(object("settingsDialog")->property("section").toInt(), 2);

@@ -220,7 +220,8 @@ Generated from the action catalog by `bin/shortcuts`; alternatives are separated
 ### Reading
 
 - `f`: Focus mode
-- `alt n`: Show verse numbers
+- `alt n`: Verse numbers
+- `alt shift N`: Default verse numbers (In the text)
 - `alt h`: Show headings
 - `alt o`: Chapter outline
 - `alt w`: Show notes in margin
@@ -264,7 +265,6 @@ Generated from the action catalog by `bin/shortcuts`; alternatives are separated
 
 - Close the versions beside
 - Add or remove commentaries and the original languages
-- Verse numbers in the gutter
 - Add version
 - Remove version
 - Export your marks as Markdown

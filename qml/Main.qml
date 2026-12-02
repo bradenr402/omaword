@@ -656,7 +656,7 @@ ApplicationWindow {
     // palettes, dialogs, and reading toggles.
     readonly property var panelLeavingActions: ["books", "history", "bibleSearch", "commands", "help", "settings", "switchVersion",
         "about", "import", "removeVersion", "focus", "numbers", "headings", "wordsOfJesus", "chapterOutline",
-        "marginNotes", "readingMode", "readingSpan", "cursorStyle", "defaultCursor", "numberPlace", "soundEffects", "reduceMotion"]
+        "marginNotes", "readingMode", "readingSpan", "cursorStyle", "defaultCursor", "defaultNumbers", "soundEffects", "reduceMotion"]
     readonly property bool panelSwitchKeys: sidePanel.length > 0 && bible.ready && !bible.busy && !dialogOpen
         && !findPromptOpen && !textInputActive()
     // Leaves the open side panel for another (the Margin stays open and
@@ -7096,7 +7096,9 @@ ApplicationWindow {
         { id: "versionBackKey", group: "Palettes and windows", title: "Back a step in Remove version (Versions)", sequences: ["Backspace"], scope: "versions", explanation: true },
         { id: "reimportVersion", group: "Palettes and windows", title: "Re-import the highlighted version (Versions)", sequences: ["Ctrl+Shift+I"], scope: "versions", explanation: true },
         { id: "focus", group: "Reading", title: "Focus mode", sequences: ["F"], setting: "focusMode", command: true, keywords: "zen distraction dim typewriter" },
-        { id: "numbers", group: "Reading", title: "Show verse numbers", sequences: ["Alt+N"], setting: "showVerseNumbers", command: true, keywords: "hide" },
+        // Verse numbers: before each verse, in the gutter (of Paragraph and Block; Verse always stands them there), or off.
+        { id: "numbers", group: "Reading", title: "Verse numbers", sequences: ["Alt+N"], command: true, keywords: "hide show gutter margin side inline place" },
+        { id: "defaultNumbers", group: "Reading", title: "Default verse numbers (In the text)", sequences: ["Alt+Shift+N"], command: true, keywords: "reset show" },
         { id: "headings", group: "Reading", title: "Show headings", sequences: ["Alt+H"], setting: "showHeadings", command: true, keywords: "hide section titles" },
         { id: "chapterOutline", group: "Reading", title: "Chapter outline", sequences: ["Alt+O"], setting: "chapterOutline", command: true, keywords: "sections sidebar contents" },
         // alt w: w writes a note; alt w shows notes in the margin.
@@ -7111,8 +7113,6 @@ ApplicationWindow {
         // How the verse the cursor is on shows: a soft tint, a line under it, or the full ink to itself.
         { id: "cursorStyle", group: "Reading", title: "Cursor verse", sequences: ["Alt+C"], command: true, keywords: "tint underline ink current verse selection look" },
         { id: "defaultCursor", group: "Reading", title: "Default cursor verse (Tint)", sequences: ["Alt+Shift+C"], command: true, keywords: "reset current verse" },
-        // Where shown verse numbers stand in Paragraph and Block: before each verse, or in the gutter.
-        { id: "numberPlace", group: "Commands only", title: "Verse numbers in the gutter", sequences: [], command: true, keywords: "margin side text inline place" },
         { id: "soundEffects", group: "Reading", title: "Sound effects", sequences: ["Alt+S"], scope: "global", command: true, keywords: "audio mute volume" },
         { id: "reduceMotion", group: "Reading", title: "Animations", sequences: ["Alt+M"], scope: "global", command: true, keywords: "motion transitions" },
         { id: "larger", group: "Reading", title: "Larger text", sequences: ["Ctrl+="], aliases: ["Ctrl++"], aliasReason: "the zoom-in key in most apps (shift = on many layouts).", command: true, keywords: "font size zoom bigger" },
@@ -7269,7 +7269,7 @@ ApplicationWindow {
         if (action.id === "readingMode") return readingModeName(bible.readingMode) + (keys ? " · " + keys : "")
         if (action.id === "readingSpan") return readingModeName(bible.readingSpan) + (keys ? " · " + keys : "")
         if (action.id === "cursorStyle") return readingModeName(bible.cursorStyle) + (keys ? " · " + keys : "")
-        if (action.id === "numberPlace") return (bible.verseNumberPlace === "gutter" ? "On" : "Off") + (keys ? " · " + keys : "")
+        if (action.id === "numbers") return verseNumbersName(verseNumbersState) + (keys ? " · " + keys : "")
         if (action.setting) return (bible[action.setting] ? "On" : "Off") + (keys ? " · " + keys : "")
         return keys
     }
@@ -7287,6 +7287,66 @@ ApplicationWindow {
         return action.title
     }
     function readingModeName(mode) { return mode.charAt(0).toUpperCase() + mode.slice(1) }
+    // Verse numbers: "text" (before each verse), "gutter", or "off".
+    readonly property string verseNumbersState: !bible.showVerseNumbers ? "off" : bible.verseNumberPlace === "gutter" ? "gutter" : "text"
+    function verseNumbersName(state) { return state === "off" ? "Off" : state === "gutter" ? "In the gutter" : "In the text" }
+    function setVerseNumbersState(state) {
+        if (state !== "off") bible.setVerseNumberPlace(state === "gutter" ? "gutter" : "text")
+        bible.setShowVerseNumbers(state !== "off")
+    }
+    // Settings' sample of the reader: the cursor verse and the one after it
+    // (the first two, with none), as the layout, the number, and the cursor
+    // settings leave them.
+    readonly property string settingsSampleHtml: {
+        const verses = Array.from(bible.verses || [])
+        if (!verses.length) return ""
+        let at = verses.findIndex(function(verse) { return verse.number === bible.cursorVerse })
+        if (at < 0) at = 0
+        if (at > verses.length - 2) at = Math.max(0, verses.length - 2)
+        const numbers = verseNumbersState, style = bible.cursorStyle, separate = bible.readingMode === "verse"
+        function ink(color, text) { return '<span style="color:' + color + '">' + text + "</span>" }
+        return verses.slice(at, at + 2).map(function(verse, index) {
+            const current = index === 0
+            const number = numbers === "off" ? "" : numbers === "gutter" || separate
+                ? ink(current ? desktop.accent : desktop.muted, "<small>" + verse.number + "</small>") + "&nbsp;&nbsp;"
+                : "<sup>" + ink(current ? desktop.accent : desktop.muted, verse.number) + "</sup>&nbsp;"
+            let text = KeyNotation.escapeHtml(String(verse.text || "").replace(/\s*\n\s*/g, " "))
+            if (current && style === "tint") text = '<span style="background-color:' + Qt.tint(desktop.background, cursorTint) + '">' + text + "</span>"
+            else if (current && style === "underline") text = "<u>" + text + "</u>"
+            else if (!current && style === "ink") text = ink(desktop.muted, text)
+            return number + text
+        }).join(separate ? "<br>" : " ")
+    }
+    // Settings' Text rows: what each shows now (its title, value, the action
+    // whose key it names, a line of help, and whether it can step back and on).
+    function textSetting(name) {
+        switch (name) {
+        case "layout": return { title: "Layout", value: readingModeName(bible.readingMode), action: "readingMode", back: true, on: true,
+            help: "How the text flows: Paragraph (the default), Verse (a verse a line), or Block." }
+        case "span": return { title: "Span", value: readingModeName(bible.readingSpan), action: "readingSpan", back: true, on: true,
+            help: "How much shows at once: the chapter read (the default), its whole book, or the whole Bible." }
+        case "fontSize": return { title: "Text size", value: String(bible.fontSize), action: "larger", back: bible.fontSize > 8, on: bible.fontSize < 40,
+            help: "The size of the Bible text, 8 to 40 (18 is the default; " + keyText("resetText") + " returns to it)." }
+        case "lineHeight": return { title: "Line height", value: bible.lineHeight.toFixed(1), action: "lineMore", back: bible.lineHeight > 1, on: bible.lineHeight < 3,
+            help: "The room between lines, 1.0 to 3.0 (1.5 is the default; " + keyText("lineReset") + " returns to it)." }
+        case "cursor": return { title: "Cursor verse", value: readingModeName(bible.cursorStyle), action: "cursorStyle", back: true, on: true,
+            help: "How the verse the cursor is on shows: a soft tint (the default), a line under it, or the full ink to itself." }
+        default: return { title: "Verse numbers", value: verseNumbersName(verseNumbersState), action: "numbers", back: true, on: true,
+            help: "Where verse numbers stand: before each verse (the default), in the gutter, or nowhere." }
+        }
+    }
+    function stepTextSetting(name, delta) {
+        switch (name) {
+        case "layout": bible.setReadingMode(stepChoice(["paragraph", "verse", "block"], bible.readingMode, delta)); break
+        case "span": bible.setReadingSpan(stepChoice(["chapter", "book", "bible"], bible.readingSpan, delta)); break
+        case "fontSize": setTextSize(bible.fontSize + delta); break
+        case "lineHeight": runCommand(delta > 0 ? "lineMore" : "lineLess"); break
+        case "cursor": bible.setCursorStyle(stepChoice(["tint", "underline", "ink"], bible.cursorStyle, delta)); break
+        default: setVerseNumbersState(stepChoice(["text", "gutter", "off"], verseNumbersState, delta))
+        }
+    }
+    // The step from one of a setting's values to the next (or back), round.
+    function stepChoice(values, current, delta) { return values[(values.indexOf(current) + delta + values.length) % values.length] }
     function shortcutEnabled(action) {
         if (action.explanation || bible.busy) return false
         // A reader key whose action cannot run now still fires, so runCommand
@@ -7329,7 +7389,7 @@ ApplicationWindow {
         // ctrl t opens Manage tags over a side panel (Marks binds it itself).
         if (sidePanel.length && action.id === "manageTags") return panelSwitchKeys && !(marksOpen && marginKeys)
         if (settingsDialog.opened && !errorDialog.visible
-                && (action.setting || ["readingMode", "defaultLayout", "readingSpan", "defaultSpan", "cursorStyle", "defaultCursor", "numberPlace", "larger", "smaller", "resetText", "lineLess", "lineMore", "lineReset",
+                && (action.setting || ["readingMode", "defaultLayout", "readingSpan", "defaultSpan", "cursorStyle", "defaultCursor", "numbers", "defaultNumbers", "larger", "smaller", "resetText", "lineLess", "lineMore", "lineReset",
                 "soundEffects", "reduceMotion", "toggleHistory"].includes(action.id))) return true
         // visible, not opened: the palette accepts keys during its fade-in.
         if (action.scope === "palette") return !modalOpen || passagePalette.visible
@@ -7370,7 +7430,7 @@ ApplicationWindow {
         if (action.id === "noteUseSaved") return deskOpen ? deskConflict : notesOpen && noteConflict
         if (action.id === "noteLinkedFrom") return notesOpen && hasSelection && linkedFrom.length > 0
         return bible.ready || !!action.setting
-            || ["books", "commands", "newWindow", "help", "about", "soundEffects", "reduceMotion", "import", "switchVersion", "removeVersion", "settings", "readingMode", "defaultLayout", "readingSpan", "defaultSpan", "cursorStyle", "defaultCursor", "numberPlace", "larger", "smaller", "resetText", "lineLess", "lineMore", "lineReset"].includes(action.id)
+            || ["books", "commands", "newWindow", "help", "about", "soundEffects", "reduceMotion", "import", "switchVersion", "removeVersion", "settings", "readingMode", "defaultLayout", "readingSpan", "defaultSpan", "cursorStyle", "defaultCursor", "numbers", "defaultNumbers", "larger", "smaller", "resetText", "lineLess", "lineMore", "lineReset"].includes(action.id)
     }
     function scopeTitle(action) {
         if (action.scope === "list") return "List panels · Marks, Desk, History, See also"
@@ -7891,7 +7951,16 @@ ApplicationWindow {
         case "larger": setTextSize(readerSize + 1); break
         case "smaller": setTextSize(readerSize - 1); break
         case "resetText": setTextSize(18); break
-        case "numbers": bible.setShowVerseNumbers(!bible.showVerseNumbers); break
+        case "numbers": {
+            const previousNumbers = verseNumbersState
+            setVerseNumbersState(stepChoice(["text", "gutter", "off"], verseNumbersState, 1))
+            if (verseNumbersState !== previousNumbers) notify("Verse numbers " + verseNumbersName(verseNumbersState).toLowerCase(), true)
+            break
+        }
+        case "defaultNumbers":
+            setVerseNumbersState("text")
+            if (verseNumbersState === "text") notify("Verse numbers in the text, the default", true)
+            break
         case "headings": bible.setShowHeadings(!bible.showHeadings); break
         case "wordsOfJesus":
             // A version without \wj marks: say so; the setting stays as it is.
@@ -7939,12 +8008,6 @@ ApplicationWindow {
             bible.setCursorStyle("tint")
             notify("Cursor verse Tint, the default", true)
             break
-        case "numberPlace": {
-            const gutter = bible.verseNumberPlace !== "gutter"
-            bible.setVerseNumberPlace(gutter ? "gutter" : "text")
-            if ((bible.verseNumberPlace === "gutter") === gutter) notify(gutter ? "Verse numbers in the gutter" : "Verse numbers in the text", true)
-            break
-        }
         case "focus": bible.setFocusMode(!bible.focusMode); break
         case "lineLess": bible.setLineHeight(Math.round((bible.lineHeight - 0.1) * 10) / 10); break
         case "lineMore": bible.setLineHeight(Math.round((bible.lineHeight + 0.1) * 10) / 10); break
@@ -8094,9 +8157,7 @@ ApplicationWindow {
     function settingsControls() {
         const list = [settingsTab()]
         if (settingsDialog.section === 0) {
-            for (let i = 0; i < readingModeChoices.count; ++i) list.push(readingModeChoices.itemAt(i))
-            for (let i = 0; i < readingSpanChoices.count; ++i) list.push(readingSpanChoices.itemAt(i))
-            list.push(fontSizeSliderItem, lineHeightSlider)
+            for (let i = 0; i < textSettings.count; ++i) list.push(textSettings.itemAt(i))
         } else if (settingsDialog.section === 1) {
             for (let i = 0; i < settingSwitches.count; ++i) list.push(settingSwitches.itemAt(i))
         } else {
@@ -8194,6 +8255,113 @@ ApplicationWindow {
     component ModeHeader: Shared.ModeHeader { controller: app; theme: desktop }
     component SidePanel: Shared.SidePanel { controller: app; theme: desktop }
     component ModalCard: Shared.ModalCard { controller: app; theme: desktop }
+    // One setting on one line: what it is, its value between the two steps
+    // (‹ › through choices, − + through numbers), and its key. ← → (h l) and
+    // a click on a step change it; enter and space step on.
+    component SettingRow: Item {
+        id: settingRow
+        property string title: ""
+        property string value: ""
+        property string keys: ""
+        property string help: ""
+        property bool numeric: false
+        property bool canStepBack: true
+        property bool canStepOn: true
+        signal step(int delta)
+        function stepBy(delta) {
+            if (delta < 0 ? !canStepBack : !canStepOn) { sounds.play("boundary"); return }
+            step(delta)
+        }
+        implicitHeight: Math.round(30 * app.scale)
+        height: implicitHeight
+        activeFocusOnTab: true
+        Accessible.role: Accessible.SpinBox
+        Accessible.name: title
+        Accessible.description: value
+        Keys.onPressed: function(event) {
+            if ((event.modifiers & ~Qt.KeypadModifier) !== Qt.NoModifier) return
+            const delta = [Qt.Key_Left, Qt.Key_H, Qt.Key_Minus].includes(event.key) ? -1
+                : [Qt.Key_Right, Qt.Key_L, Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space, Qt.Key_Plus, Qt.Key_Equal].includes(event.key) ? 1 : 0
+            if (!delta) return
+            event.accepted = true
+            stepBy(delta)
+        }
+        Keys.onShortcutOverride: function(event) {
+            if ((event.modifiers & ~Qt.KeypadModifier) === Qt.NoModifier && [Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter].includes(event.key)) event.accepted = true
+        }
+        Rectangle {
+            objectName: settingRow.objectName + "Ground"
+            anchors.fill: parent
+            color: settingRow.activeFocus ? app.tint(desktop.accent, 0.16) : rowMouse.containsMouse ? app.tint(desktop.foreground, 0.05) : "transparent"
+            radius: Math.min(desktop.cornerRadius, height / 2)
+        }
+        MouseArea { id: rowMouse; anchors.fill: parent; hoverEnabled: true; onPressed: settingRow.forceActiveFocus(Qt.MouseFocusReason) }
+        Label {
+            objectName: settingRow.objectName + "Title"
+            x: 10 * app.scale
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.max(0, settingValue.x - x - 8 * app.scale)
+            text: settingRow.title
+            elide: Text.ElideRight
+            color: desktop.foreground
+            font.pixelSize: 13 * app.scale
+        }
+        // Fixed widths: the values stand in one line down the list, whatever the keys beside them.
+        Item {
+            id: settingValue
+            x: parent.width - width - settingKeys.width - 10 * app.scale
+            width: Math.round(150 * app.scale)
+            height: parent.height
+            Repeater {
+                model: [-1, 1]
+                delegate: Label {
+                    id: stepLabel
+                    required property int modelData
+                    readonly property bool on: modelData < 0 ? settingRow.canStepBack : settingRow.canStepOn
+                    objectName: settingRow.objectName + (modelData < 0 ? "Back" : "On")
+                    x: modelData < 0 ? 0 : settingValue.width - width
+                    width: Math.round(26 * app.scale); height: settingValue.height
+                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                    text: settingRow.numeric ? (modelData < 0 ? "\u2212" : "+") : (modelData < 0 ? "\u2039" : "\u203a")
+                    color: !on ? app.tint(desktop.muted, 0.45) : stepMouse.containsMouse ? desktop.accent : desktop.muted
+                    font.pixelSize: 14 * app.scale
+                    Accessible.role: Accessible.Button
+                    Accessible.name: settingRow.title + (modelData < 0 ? ", back" : ", on")
+                    Accessible.onPressAction: settingRow.stepBy(modelData)
+                    MouseArea {
+                        id: stepMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: stepLabel.on ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: { settingRow.forceActiveFocus(Qt.MouseFocusReason); settingRow.stepBy(stepLabel.modelData) }
+                    }
+                }
+            }
+            Label {
+                objectName: settingRow.objectName + "Value"
+                anchors.centerIn: parent
+                width: parent.width - Math.round(56 * app.scale)
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                text: settingRow.value
+                color: desktop.accent
+                font.pixelSize: 13 * app.scale
+            }
+        }
+        Row {
+            id: settingKeys
+            objectName: settingRow.objectName + "Keys"
+            x: parent.width - width - 10 * app.scale
+            width: Math.round(96 * app.scale)
+            height: parent.height
+            layoutDirection: Qt.RightToLeft
+            spacing: Math.round(4 * app.scale)
+            Repeater {
+                model: settingRow.keys.length ? settingRow.keys.split(" ").reverse() : []
+                delegate: Shared.KeyCap { required property string modelData; theme: desktop; pixelSize: 11 * app.scale; key: modelData; y: Math.round((settingKeys.height - height) / 2) }
+            }
+        }
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -11694,13 +11862,15 @@ ApplicationWindow {
                     app.moveSetting(step)
                 }
             }
+            // The title and the sections share the first line.
             RowLayout {
-                Label { objectName: "settingsTitle"; text: "Settings"; color: desktop.foreground; font.pixelSize: 22 * app.scale; Layout.fillWidth: true }
-            }
+                Layout.fillWidth: true
+                spacing: 16 * app.scale
+                Label { objectName: "settingsTitle"; text: "Settings"; color: desktop.foreground; font.pixelSize: 15 * app.scale; Layout.fillWidth: true }
             PanelTabs {
                 id: settingsTabs
                 objectName: "settingsTabs"
-                Layout.fillWidth: true
+                Layout.preferredWidth: Math.round(230 * app.scale)
                 labels: settingsDialog.sections
                 names: ["settingsTab:text", "settingsTab:show", "settingsTab:app"]
                 theme: desktop
@@ -11708,6 +11878,7 @@ ApplicationWindow {
                 uniform: true
                 currentIndex: settingsDialog.section
                 onActivated: function(index) { settingsDialog.showSection(index, false) }
+            }
             }
             // The sections share one place, as tall as the tallest, so the
             // dialog keeps its size from tab to tab.
@@ -11719,187 +11890,60 @@ ApplicationWindow {
                     objectName: "settingsText"
                     width: parent.width
                     visible: settingsDialog.section === 0
-                    spacing: 12 * app.scale
-                    RowLayout {
+                    spacing: 8 * app.scale
+                    // A sample of the reader as the settings below leave it: the
+                    // verse the cursor is on and the one after, on the page's colour.
+                    Rectangle {
+                        objectName: "settingsSample"
                         Layout.fillWidth: true
-                        Label { objectName: "readingModeTitle"; text: "Layout"; color: desktop.foreground; font.pixelSize: 13 * app.scale; Layout.fillWidth: true }
-                        Label { objectName: "readingModeKey"; text: app.keyRich("readingMode"); textFormat: Text.StyledText; color: desktop.muted; font.pixelSize: 12 * app.scale }
+                        implicitHeight: Math.min(sampleText.implicitHeight, 4.4 * app.readerBodySize * bible.lineHeight) + 16 * app.scale
+                        color: desktop.background
+                        clip: true
+                        Text {
+                            id: sampleText
+                            objectName: "settingsSampleText"
+                            x: 10 * app.scale; y: 8 * app.scale
+                            width: parent.width - 2 * x
+                            text: app.settingsSampleHtml
+                            textFormat: Text.RichText
+                            wrapMode: Text.Wrap
+                            color: desktop.foreground
+                            font.family: desktop.fontFamily
+                            font.pixelSize: app.readerBodySize
+                            lineHeight: bible.lineHeight
+                        }
                     }
-                    RowLayout {
+                    Column {
                         Layout.fillWidth: true
-                        spacing: 4 * app.scale
-                        uniformCellSizes: true
                         Repeater {
-                            id: readingModeChoices
-                            model: ["paragraph", "verse", "block"]
-                            delegate: QuietButton {
-                                id: layoutChoice
+                            id: textSettings
+                            // (A fixed list: a row reads its own value, so a change makes no row again.)
+                            model: ["layout", "span", "fontSize", "lineHeight", "cursor", "numbers"]
+                            delegate: SettingRow {
                                 required property string modelData
-                                readonly property real iconSize: 16 * app.scale
-                                readonly property real iconGap: 6 * app.scale
-                                objectName: "readingMode:" + modelData
-                                text: app.readingModeName(modelData)
-                                checkable: true
-                                autoExclusive: true
-                                checked: bible.readingMode === modelData
-                                emphasized: checked
-                                compact: true
-                                Layout.fillWidth: true
-                                // Room for the icon, keeping icon and name centred together.
-                                leftPadding: 10 + iconSize + iconGap
-                                rightPadding: 10
-                                onClicked: bible.setReadingMode(modelData)
-                                Accessible.name: text + " layout"
-                                // The footer layout button's icon for this layout, left of its name.
-                                Canvas {
-                                    objectName: "readingModeIcon:" + layoutChoice.modelData
-                                    width: layoutChoice.iconSize
-                                    height: width
-                                    x: layoutChoice.leftPadding + (layoutChoice.availableWidth - layoutChoice.contentItem.implicitWidth) / 2 - width - layoutChoice.iconGap
-                                    y: (layoutChoice.height - height) / 2
-                                    property color ink: !layoutChoice.enabled ? desktop.muted : layoutChoice.emphasized ? desktop.accent : desktop.foreground
-                                    onInkChanged: requestPaint()
-                                    onPaint: {
-                                        const ctx = getContext("2d")
-                                        ctx.reset()
-                                        ctx.scale(width / 24, height / 24)
-                                        ctx.strokeStyle = ink
-                                        ctx.lineWidth = 1.8
-                                        ctx.lineCap = "square"
-                                        ctx.beginPath()
-                                        app.paintLayoutGlyph(ctx, layoutChoice.modelData)
-                                        ctx.stroke()
-                                    }
-                                }
+                                readonly property var setting: app.textSetting(modelData)
+                                objectName: "setting:" + modelData
+                                width: parent ? parent.width : 0
+                                title: setting.title
+                                value: setting.value
+                                keys: KeyNotation.format(app.actionKeys(setting.action)[0] || "")
+                                help: setting.help
+                                numeric: modelData === "fontSize" || modelData === "lineHeight"
+                                canStepBack: setting.back; canStepOn: setting.on
+                                onStep: function(delta) { app.stepTextSetting(modelData, delta) }
                             }
                         }
                     }
                     Label {
-                        objectName: "readingModeDefault"
-                        text: "Paragraph is the default · " + app.keyRich("defaultLayout") + " returns to it"
-                        textFormat: Text.StyledText
-                        color: desktop.muted; font.pixelSize: 12 * app.scale
-                        Layout.fillWidth: true; wrapMode: Text.Wrap
-                    }
-                    RowLayout {
+                        objectName: "settingHelp"
                         Layout.fillWidth: true
-                        Label { objectName: "readingSpanTitle"; text: "Span"; color: desktop.foreground; font.pixelSize: 13 * app.scale; Layout.fillWidth: true }
-                        Label { objectName: "readingSpanKey"; text: app.keyRich("readingSpan"); textFormat: Text.StyledText; color: desktop.muted; font.pixelSize: 12 * app.scale }
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 4 * app.scale
-                        uniformCellSizes: true
-                        Repeater {
-                            id: readingSpanChoices
-                            model: ["chapter", "book", "bible"]
-                            delegate: QuietButton {
-                                required property string modelData
-                                objectName: "readingSpan:" + modelData
-                                text: app.readingModeName(modelData)
-                                checkable: true
-                                autoExclusive: true
-                                checked: bible.readingSpan === modelData
-                                emphasized: checked
-                                compact: true
-                                Layout.fillWidth: true
-                                onClicked: bible.setReadingSpan(modelData)
-                                Accessible.name: modelData === "chapter" ? "One chapter" : "Whole " + text
-                            }
-                        }
-                    }
-                    Label {
-                        objectName: "readingSpanDefault"
-                        text: "How much shows at once: the chapter read, its whole book, or the whole Bible · " + app.keyRich("defaultSpan") + " returns to Chapter"
-                        textFormat: Text.StyledText
-                        color: desktop.muted; font.pixelSize: 12 * app.scale
-                        Layout.fillWidth: true; wrapMode: Text.Wrap
-                    }
-                    FineRule { objectName: "settingsTextSizeRule"; Layout.fillWidth: true }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Label { objectName: "textSizeTitle"; text: "Text size"; color: desktop.foreground; font.pixelSize: 13 * app.scale }
-                        Item { Layout.fillWidth: true }
-                        Label { objectName: "fontSizeValue"; text: bible.fontSize; color: desktop.accent; font.pixelSize: 14 * app.scale }
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 4 * app.scale
-                        SliderStep {
-                            objectName: "fontSizeDecrease"
-                            glyph: "minus"; command: "smaller"; name: "text size"
-                            enabled: app.actionAvailable(command) && bible.fontSize > fontSizeSliderItem.from
-                        }
-                        SquareSlider {
-                            id: fontSizeSliderItem
-                            objectName: "fontSizeSlider"
-                            Layout.fillWidth: true
-                            from: 8; to: 40; stepSize: 1
-                            snapMode: Slider.SnapAlways
-                            value: bible.fontSize
-                            onMoved: app.setTextSize(Math.round(value))
-                            Accessible.name: "Text size"
-                        }
-                        SliderStep {
-                            objectName: "fontSizeIncrease"
-                            glyph: "plus"; command: "larger"; name: "text size"
-                            enabled: app.actionAvailable(command) && bible.fontSize < fontSizeSliderItem.to
-                        }
-                    }
-                    HintRow {
-                        objectName: "fontSizeHints"
-                        wrap: true
-                        theme: desktop
-                        // With the slider focused, its arrows adjust it too: listed last,
-                        // so the others keep their places as it comes and goes.
-                        parts: ["smaller", "larger", "resetText"].map(function(id, index) {
-                            return [app.actionKeys(id)[0], ["decrease", "increase", "reset"][index], () => app.runCommand(id), app.actionAvailable(id)]
-                        }).concat(fontSizeSliderItem.activeFocus ? [[["Left", "Right"], "adjust"]] : [])
-                        pixelSize: 11 * app.scale
-                        Layout.fillWidth: true
-                    }
-                    FineRule { objectName: "settingsLineHeightRule"; Layout.fillWidth: true }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Label { objectName: "lineHeightTitle"; text: "Line height"; color: desktop.foreground; font.pixelSize: 13 * app.scale }
-                        Item { Layout.fillWidth: true }
-                        Label { objectName: "lineHeightValue"; text: bible.lineHeight.toFixed(1); color: desktop.accent; font.pixelSize: 14 * app.scale }
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 4 * app.scale
-                        SliderStep {
-                            objectName: "lineHeightDecrease"
-                            glyph: "minus"; command: "lineLess"; name: "line height"
-                            enabled: app.actionAvailable(command) && bible.lineHeight > lineHeightSlider.from
-                        }
-                        SquareSlider {
-                            id: lineHeightSlider
-                            objectName: "lineHeightSlider"
-                            Layout.fillWidth: true
-                            from: 1; to: 3; stepSize: 0.1
-                            snapMode: Slider.SnapAlways
-                            value: bible.lineHeight
-                            onMoved: bible.setLineHeight(Math.round(value * 10) / 10)
-                            Accessible.name: "Line height"
-                        }
-                        SliderStep {
-                            objectName: "lineHeightIncrease"
-                            glyph: "plus"; command: "lineMore"; name: "line height"
-                            enabled: app.actionAvailable(command) && bible.lineHeight < lineHeightSlider.to
-                        }
-                    }
-                    HintRow {
-                        objectName: "lineHeightHints"
-                        wrap: true
-                        theme: desktop
-                        // With the slider focused, its arrows adjust it too: listed last,
-                        // so the others keep their places as it comes and goes.
-                        parts: ["lineLess", "lineMore", "lineReset"].map(function(id, index) {
-                            return [app.actionKeys(id)[0], ["decrease", "increase", "reset"][index], () => app.runCommand(id), app.actionAvailable(id)]
-                        }).concat(lineHeightSlider.activeFocus ? [[["Left", "Right"], "adjust"]] : [])
-                        pixelSize: 11 * app.scale
-                        Layout.fillWidth: true
+                        Layout.leftMargin: 10 * app.scale; Layout.rightMargin: 10 * app.scale
+                        // (Two lines' room, so the dialog keeps its height from row to row.)
+                        Layout.preferredHeight: 2.6 * font.pixelSize
+                        text: { for (let i = 0; i < textSettings.count; ++i) { const row = textSettings.itemAt(i); if (row && row.activeFocus) return row.help } return "" }
+                        color: desktop.muted; font.pixelSize: 11 * app.scale
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2; elide: Text.ElideRight
                     }
                 }
                 ColumnLayout {
@@ -11911,7 +11955,7 @@ ApplicationWindow {
                     Repeater {
                         id: settingSwitches
                         // Words of Jesus last: its "not marked in this version" note ends the section.
-                        model: ["numbers", "headings", "chapterOutline", "marginNotes", "wordsOfJesus"].map(function(id) { return app.actionById(id) })
+                        model: ["headings", "chapterOutline", "marginNotes", "wordsOfJesus"].map(function(id) { return app.actionById(id) })
                         delegate: SettingSwitch {
                             required property var modelData
                             catalogAction: modelData
@@ -11956,6 +12000,13 @@ ApplicationWindow {
                         onClicked: settingsDialog.leaveFor("about")
                     }
                 }
+            }
+            HintRow {
+                objectName: "settingsHints"
+                theme: desktop
+                pixelSize: 11 * app.scale
+                Layout.fillWidth: true
+                parts: [[["H", "L"], settingsDialog.section === 0 ? "change" : "section"], ["Tab", "section"], app.moreHint]
             }
         }
         }

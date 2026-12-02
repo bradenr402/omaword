@@ -551,12 +551,10 @@ private slots:
         type("reading settings"); key(Qt::Key_Return);
         QTRY_VERIFY(prop("settingsDialog","opened").toBool());
         // It opens on Text, the keyboard on its first control.
-        QTRY_VERIFY(item("readingMode:paragraph")->hasActiveFocus());
-        QCOMPARE(prop("fontSizeValue","text").toString(),QString("18"));
-        QCOMPARE(prop("fontSizeSlider","from").toInt(),8);
-        QCOMPARE(prop("fontSizeSlider","to").toInt(),40);
-        QCOMPARE(prop("fontSizeSlider","stepSize").toInt(),1);
-        for (const auto name : {"lineHeightSlider","fontSizeSlider","readingMode:paragraph"}) {
+        QTRY_VERIFY(item("setting:layout")->hasActiveFocus());
+        QCOMPARE(prop("setting:fontSizeValue","text").toString(),QString("18"));
+        QVERIFY(prop("setting:fontSize","canStepBack").toBool()); QVERIFY(prop("setting:fontSize","canStepOn").toBool());
+        for (const auto name : {"setting:lineHeight","setting:fontSize","setting:layout"}) {
             item(name)->forceActiveFocus();
             for (int i = 0; i < 4; ++i) { key(Qt::Key_Left); key(Qt::Key_Right); }
             QCOMPARE(bible->lineHeight(),1.5);
@@ -567,9 +565,9 @@ private slots:
             QCOMPARE(bible->lineHeight(),1.5);
             QCOMPARE(bible->fontSize(),18);
         }
-        item("fontSizeSlider")->forceActiveFocus();
+        item("setting:fontSize")->forceActiveFocus();
         key(Qt::Key_Right); QCOMPARE(bible->fontSize(),19);
-        QCOMPARE(prop("fontSizeValue","text").toString(),QString("19"));
+        QCOMPARE(prop("setting:fontSizeValue","text").toString(),QString("19"));
         QCOMPARE(window->property("readerSize").toInt(),19);
         key(Qt::Key_Equal,Qt::ControlModifier); QCOMPARE(bible->fontSize(),20);
         key(Qt::Key_Minus,Qt::ControlModifier); QCOMPARE(bible->fontSize(),19);
@@ -579,10 +577,9 @@ private slots:
         key(Qt::Key_L,Qt::AltModifier); QCOMPARE(bible->readingMode(),QString("verse"));
         key(Qt::Key_L,Qt::AltModifier); QCOMPARE(bible->readingMode(),QString("block"));
         key(Qt::Key_L,Qt::AltModifier); QCOMPARE(bible->readingMode(),QString("paragraph"));
-        bible->setFontSize(27); // UI binding must survive keyboard and slider actions.
+        bible->setFontSize(27); // UI binding must survive keyboard and row actions.
         QCOMPARE(window->property("readerSize").toInt(),27);
-        QCOMPARE(prop("fontSizeSlider","value").toInt(),27);
-        QCOMPARE(prop("fontSizeValue","text").toString(),QString("27"));
+        QCOMPARE(prop("setting:fontSizeValue","text").toString(),QString("27"));
         key(Qt::Key_Escape); QTRY_VERIFY(!prop("settingsDialog","visible").toBool());
         unloadUi(); loadUi();
         QCOMPARE(bible->fontSize(),27);
@@ -942,14 +939,12 @@ private slots:
         key(Qt::Key_Return); QTRY_COMPARE(bible->readingMode(),QString("block"));
         key(Qt::Key_Comma,Qt::ControlModifier); QTRY_VERIFY(prop("settingsDialog","opened").toBool());
         QTest::qWait(100);
-        // Settings names the default and its key.
-        QCOMPARE(plainHint(prop("readingModeDefault","text").toString()),QString("Paragraph is the default · alt shift L returns to it"));
-        click(item("readingMode:paragraph"));
+        // Settings names the default, under the list, for the row the keyboard is on.
+        item("setting:layout")->forceActiveFocus();
+        QVERIFY2(prop("settingHelp","text").toString().contains("Paragraph (the default)"),qPrintable(prop("settingHelp","text").toString()));
+        for (int i = 0; i < 3 && bible->readingMode() != "paragraph"; ++i) click(item("setting:layoutOn"));
         QCOMPARE(bible->readingMode(),QString("paragraph"));
-        QVERIFY(prop("readingMode:paragraph","checked").toBool());
-        QVERIFY(!prop("readingMode:block","checked").toBool());
-        click(item("readingMode:paragraph"));
-        QVERIFY(prop("readingMode:paragraph","checked").toBool());
+        QCOMPARE(prop("setting:layoutValue","text").toString(),QString("Paragraph"));
         key(Qt::Key_Escape); QTRY_VERIFY(!prop("settingsDialog","visible").toBool());
         unloadUi(); loadUi();
         QCOMPARE(bible->readingMode(),QString("paragraph"));
@@ -1658,12 +1653,10 @@ private slots:
         QCOMPARE(prop("referenceInput","text").toString(),QString("> "));
         type("reading settings"); key(Qt::Key_Return);
         QTRY_VERIFY(prop("settingsDialog","opened").toBool());
-        QTRY_VERIFY(item("readingMode:paragraph")->hasActiveFocus());
-        item("lineHeightSlider")->forceActiveFocus();
+        QTRY_VERIFY(item("setting:layout")->hasActiveFocus());
+        item("setting:lineHeight")->forceActiveFocus();
         QCOMPARE(bible->lineHeight(),1.5);
-        QCOMPARE(prop("lineHeightSlider","from").toDouble(),1.0);
-        QCOMPARE(prop("lineHeightSlider","to").toDouble(),3.0);
-        QCOMPARE(prop("lineHeightSlider","stepSize").toDouble(),0.1);
+        QCOMPARE(prop("setting:lineHeightValue","text").toString(),QString("1.5"));
         key(Qt::Key_Right); QCOMPARE(bible->lineHeight(),1.6);
         key(Qt::Key_Left); QCOMPARE(bible->lineHeight(),1.5);
         key(Qt::Key_Right); QTRY_COMPARE(bible->lineHeight(),1.6);
@@ -1674,14 +1667,16 @@ private slots:
         QCOMPARE(bible->lineHeight(),1.0);
         key(Qt::Key_Escape); QTRY_VERIFY(!prop("settingsDialog","visible").toBool());
         key(Qt::Key_Equal,Qt::ControlModifier | Qt::AltModifier); QCOMPARE(bible->lineHeight(),1.1);
-        key(Qt::Key_N,Qt::AltModifier); QVERIFY(!bible->showVerseNumbers());
+        // (alt n steps: in the gutter, then off.)
+        key(Qt::Key_N,Qt::AltModifier); key(Qt::Key_N,Qt::AltModifier); QVERIFY(!bible->showVerseNumbers());
         key(Qt::Key_H,Qt::AltModifier); QVERIFY(!bible->showHeadings());
         key(Qt::Key_Space,Qt::ControlModifier);
         QTRY_VERIFY(item("referenceInput")->hasActiveFocus());
         type("reading settings"); key(Qt::Key_Return);
         QTRY_VERIFY(prop("settingsDialog","opened").toBool());
         QTest::qWait(100); // Polish the newly visible settings layout before mouse input.
-        QVERIFY(!prop("settingnumbers","checked").toBool());
+        QCOMPARE(prop("setting:numbersValue","text").toString(),QString("Off"));
+        QVERIFY(object("settingsDialog")->setProperty("section",1)); // Show
         QVERIFY(!prop("settingheadings","checked").toBool());
         QVERIFY(!item("settingversePicker"));
         capture("phase-b-settings");
@@ -1788,11 +1783,11 @@ private slots:
         key(Qt::Key_Escape); QTRY_VERIFY(!prop("settingsDialog","visible").toBool());
         key(Qt::Key_Space,Qt::ControlModifier);
         QTRY_VERIFY(prop("passagePalette","opened").toBool());
-        type("show verse numbers");
-        QTRY_COMPARE(prop("paletteHintnumbers","text").toString(),QString("On · alt n"));
-        key(Qt::Key_Return); QTRY_VERIFY(!bible->showVerseNumbers());
+        type("verse numbers");
+        QTRY_COMPARE(prop("paletteHintnumbers","text").toString(),QString("In the text · alt n"));
+        key(Qt::Key_Return); QTRY_COMPARE(bible->verseNumberPlace(),QString("gutter")); QVERIFY(bible->showVerseNumbers());
         key(Qt::Key_Space); QTRY_VERIFY(prop("passagePalette","opened").toBool());
-        QTRY_COMPARE(prop("paletteHintnumbers","text").toString(),QString("Off · alt n"));
+        QTRY_COMPARE(prop("paletteHintnumbers","text").toString(),QString("In the gutter · alt n"));
     }
     void settingsKeysAndSwitchGeometry_data() {
         QTest::addColumn<double>("scale");
@@ -1814,7 +1809,7 @@ private slots:
         QTRY_VERIFY(prop("settingsDialog","opened").toBool());
         QVERIFY(object("settingsDialog")->setProperty("section",1)); // Show
         QTest::qWait(100);
-        for (const auto id : {"numbers","headings","chapterOutline"}) {
+        for (const auto id : {"headings","chapterOutline","marginNotes"}) {
             const QByteArray name = QByteArray("setting") + id;
             auto control = item(name);
             auto label = item(name + "Label");
@@ -1835,7 +1830,8 @@ private slots:
             QCOMPARE(track->property("radius").toDouble(),qMin(desktop->cornerRadius(),qMin(track->width(),track->height()) / 2));
             QCOMPARE(thumb->property("radius").toDouble(),qMin(desktop->cornerRadius(),qMin(thumb->width(),thumb->height()) / 2));
         }
-        key(Qt::Key_N,Qt::AltModifier); key(Qt::Key_H,Qt::AltModifier); key(Qt::Key_O,Qt::AltModifier); key(Qt::Key_L,Qt::AltModifier);
+        // (alt n steps: in the gutter, then off.)
+        key(Qt::Key_N,Qt::AltModifier); key(Qt::Key_N,Qt::AltModifier); key(Qt::Key_H,Qt::AltModifier); key(Qt::Key_O,Qt::AltModifier); key(Qt::Key_L,Qt::AltModifier);
         QVERIFY(!bible->showVerseNumbers()); QVERIFY(!bible->showHeadings());
         QVERIFY(bible->chapterOutline()); QVERIFY(bible->property("blockMode").toBool());
         key(Qt::Key_Equal,Qt::ControlModifier | Qt::AltModifier); QCOMPARE(bible->lineHeight(),1.6);
@@ -3555,7 +3551,8 @@ private slots:
         const auto height = item("blockBody")->height();
         key(Qt::Key_Equal,Qt::ControlModifier | Qt::AltModifier);
         QTRY_VERIFY(item("blockBody")->height() > height);
-        key(Qt::Key_N,Qt::AltModifier); key(Qt::Key_H,Qt::AltModifier);
+        // (alt n again, twice: off, then back in the text.)
+        key(Qt::Key_N,Qt::AltModifier); key(Qt::Key_N,Qt::AltModifier); key(Qt::Key_H,Qt::AltModifier);
         QTRY_VERIFY(doc->toPlainText().contains("A section title"));
         key(Qt::Key_F);
         QTRY_VERIFY(!doc->toPlainText().contains("A section title"));
@@ -4217,26 +4214,23 @@ private slots:
             QVERIFY(bible->focusMode());
         }
     }
-    void themedCornerSliders() {
+    void themedSettingRows() {
         for (const auto query : {"settings","reading settings"}) {
             key(Qt::Key_Space,Qt::ControlModifier);
             QTRY_VERIFY(prop("passagePalette","opened").toBool());
             type(query); key(Qt::Key_Return);
             QTRY_VERIFY(prop("settingsDialog","opened").toBool());
-            auto handle = item("lineHeightSliderHandle");
-            auto track = item("lineHeightSliderTrack");
-            QVERIFY(handle); QVERIFY(track);
-            QCOMPARE(handle->property("radius").toDouble(),qMin(desktop->cornerRadius(),qMin(handle->width(),handle->height()) / 2));
-            QCOMPARE(track->property("radius").toDouble(),qMin(desktop->cornerRadius(),qMin(track->width(),track->height()) / 2));
-            QCOMPARE(track->property("color"),desktop->property("accent"));
-            QCOMPARE(handle->property("color"),desktop->property("surface"));
-            item("lineHeightSlider")->forceActiveFocus(); // focus starts on the layout
+            // A row follows the desktop's corners; its value is in the accent.
+            auto ground = item("setting:lineHeightGround"); QVERIFY(ground);
+            QCOMPARE(ground->property("radius").toDouble(),qMin(desktop->cornerRadius(),ground->height() / 2));
+            QCOMPARE(prop("setting:lineHeightValue","color"),desktop->property("accent"));
+            item("setting:lineHeight")->forceActiveFocus(); // focus starts on the layout
             const auto old = bible->lineHeight();
             key(Qt::Key_Right); QTRY_COMPARE(bible->lineHeight(),old + 0.1);
             key(Qt::Key_Left); QTRY_COMPARE(bible->lineHeight(),old);
             key(Qt::Key_Right); QTRY_COMPARE(bible->lineHeight(),old + 0.1);
             QVERIFY(desktop->setProperty("accent",QColor("#b454ea")));
-            QCOMPARE(track->property("color").value<QColor>(),QColor("#b454ea"));
+            QCOMPARE(prop("setting:lineHeightValue","color").value<QColor>(),QColor("#b454ea"));
             capture(QString("review-square-slider-") + query);
             key(Qt::Key_Escape); QTRY_VERIFY(!prop("settingsDialog","visible").toBool());
         }
@@ -4930,10 +4924,14 @@ private slots:
         // Focus mode shows the cursor verse's number alone.
         QCOMPARE(item("verseNumberLabel1")->isVisible(), bible->cursorVerse() == 1);
         QVERIFY(!item(bible->cursorVerse() == 1 ? "verseNumberLabel2" : "verseNumberLabel1")->isVisible());
-        for (const auto &toggle : QList<QPair<Qt::Key,QString>>{{Qt::Key_N,"Show verse numbers"},
+        // alt n steps where verse numbers stand: in the gutter, off, and back in the text.
+        key(Qt::Key_N,Qt::AltModifier); checkToast("Verse numbers in the gutter");
+        key(Qt::Key_N,Qt::AltModifier); checkToast("Verse numbers off");
+        key(Qt::Key_N,Qt::AltModifier); checkToast("Verse numbers in the text");
+        for (const auto &toggle : QList<QPair<Qt::Key,QString>>{
                 {Qt::Key_H,"Show headings"},{Qt::Key_O,"Chapter outline"},
                 {Qt::Key_V,"Verse selection"}}) {
-            const bool initiallyOn = toggle.first != Qt::Key_V && toggle.first != Qt::Key_O;
+            const bool initiallyOn = toggle.first == Qt::Key_H;
             // shift V: verse (Visual) selection; v selects characters.
             const auto modifiers = toggle.first == Qt::Key_V ? Qt::ShiftModifier : Qt::AltModifier;
             key(toggle.first,modifiers); checkToast(toggle.second + (initiallyOn ? " off" : " on"));
@@ -4968,21 +4966,21 @@ private slots:
             QVERIFY(bible->showVerseNumbers()); QVERIFY(bible->showHeadings()); QVERIFY(!bible->chapterOutline());
             QVERIFY(!bible->blockMode()); QVERIFY(!bible->focusMode());
             QVERIFY(query.exec("DROP TRIGGER reject_preferences"));
-            key(Qt::Key_N,Qt::AltModifier); checkToast("Show verse numbers off");
+            key(Qt::Key_N,Qt::AltModifier); checkToast("Verse numbers in the gutter");
             key(Qt::Key_W); QTRY_VERIFY(item("noteEditor")->hasActiveFocus());
             QTRY_VERIFY(prop("notesDrawer","opened").toBool());
-            QCOMPARE(prop("toast","text").toString(),QString("Show verse numbers off"));
+            QCOMPARE(prop("toast","text").toString(),QString("Verse numbers in the gutter"));
             QVERIFY(query.exec("CREATE TRIGGER reject_note BEFORE INSERT ON annotations BEGIN SELECT RAISE(FAIL,'test note failure'); END"));
             QVERIFY(query.exec("CREATE TRIGGER reject_note_update BEFORE UPDATE ON annotations BEGIN SELECT RAISE(FAIL,'test note failure'); END"));
             type("An unsaved draft");
             key(Qt::Key_Escape);
             QVERIFY(prop("notesDrawer","opened").toBool());
-            QCOMPARE(prop("toast","text").toString(),QString("Show verse numbers off"));
+            QCOMPARE(prop("toast","text").toString(),QString("Verse numbers in the gutter"));
             QVERIFY(query.exec("DROP TRIGGER reject_note"));
             QVERIFY(query.exec("DROP TRIGGER reject_note_update"));
             key(Qt::Key_Escape); QTRY_VERIFY(!prop("notesDrawer","visible").toBool());
             QTRY_VERIFY(item("readerSurface")->hasActiveFocus());
-            QCOMPARE(prop("toast","text").toString(),QString("Show verse numbers off"));
+            QCOMPARE(prop("toast","text").toString(),QString("Verse numbers in the gutter"));
             QCOMPARE(bible->noteText(),QString("An unsaved draft"));
         }
         QSqlDatabase::removeDatabase("ui-toggle-failure");
@@ -5384,7 +5382,7 @@ private slots:
             {"newWindow","New window","ctrl n"},
             {"switchVersion","Switch version","ctrl v"},
             {"bibleSearch","Search Bible","ctrl /"}, {"help","Keybindings","?"},
-            {"numbers","Show verse numbers","alt n"}, {"headings","Show headings","alt h"},
+            {"numbers","Verse numbers","alt n"}, {"headings","Show headings","alt h"},
             {"chapterOutline","Chapter outline","alt o"}, {"readingMode","Layout","alt l"},
             {"soundEffects","Sound effects","alt s"}, {"reduceMotion","Animations","alt m"},
             {"lineMore","Increase line height","ctrl alt ="}, {"lineLess","Decrease line height","ctrl alt -"},

@@ -1039,10 +1039,11 @@ private slots:
         // Settings has the Span's choices, and Commands has it too.
         key(Qt::Key_Comma, Qt::ControlModifier); QTRY_VERIFY(object("settingsDialog")->property("opened").toBool());
         QVERIFY(object("settingsDialog")->setProperty("section", 0)); // Text
-        QVERIFY(item("readingSpan:book") && item("readingSpan:book")->isVisible());
-        QCOMPARE(item("readingSpan:book")->property("text").toString(), QString("Book"));
-        click(item("readingSpan:book")); QTRY_COMPARE(bible->readingSpan(), QString("book"));
-        QVERIFY(item("readingSpan:book")->property("checked").toBool());
+        // One row: its value between two steps; a click on the step goes on to Book.
+        QVERIFY(item("setting:span") && item("setting:span")->isVisible());
+        QCOMPARE(object("setting:spanValue")->property("text").toString(), QString("Chapter"));
+        click(item("setting:spanOn")); QTRY_COMPARE(bible->readingSpan(), QString("book"));
+        QCOMPARE(object("setting:spanValue")->property("text").toString(), QString("Book"));
         key(Qt::Key_Escape); QTRY_VERIFY(!object("settingsDialog")->property("visible").toBool());
         QStringList commands;
         QVERIFY(QMetaObject::invokeMethod(window, "openPalette", Q_ARG(QVariant, true), Q_ARG(QVariant, false)));
@@ -1726,7 +1727,8 @@ private slots:
         setMode("paragraph"); navigate("John 3:5"); settle();
         auto reader = object("blockReader"); QVERIFY(reader);
         QVERIFY(reader->property("numbers").toBool()); QVERIFY(!item("blockGutterNumber5"));
-        QVERIFY(QMetaObject::invokeMethod(window, "runCommand", Q_ARG(QVariant, QString("numberPlace"))));
+        // alt n steps: in the text, in the gutter, off; alt shift n returns to the text.
+        key(Qt::Key_N, Qt::AltModifier);
         QCOMPARE(bible->verseNumberPlace(), QString("gutter")); QCOMPARE(toast(), QString("Verse numbers in the gutter"));
         QTRY_VERIFY(item("blockGutterNumber5")); QVERIFY(!reader->property("numbers").toBool());
         auto number = item("blockGutterNumber5"), other = item("blockGutterNumber4"), body = item("blockBody");
@@ -1740,8 +1742,12 @@ private slots:
         key(Qt::Key_F); QTRY_VERIFY(bible->focusMode()); QTRY_VERIFY(item("blockGutterNumber5")); settle();
         QVERIFY(item("blockGutterNumber5")->isVisible()); QVERIFY(!item("blockGutterNumber4")->isVisible());
         key(Qt::Key_F); QTRY_VERIFY(!bible->focusMode());
-        QVERIFY(QMetaObject::invokeMethod(window, "runCommand", Q_ARG(QVariant, QString("numberPlace"))));
-        QCOMPARE(bible->verseNumberPlace(), QString("text")); QTRY_VERIFY(!item("blockGutterNumber5"));
+        key(Qt::Key_N, Qt::AltModifier); QVERIFY(!bible->showVerseNumbers()); QCOMPARE(toast(), QString("Verse numbers off"));
+        QTRY_VERIFY(!item("blockGutterNumber5")); QVERIFY(!reader->property("numbers").toBool());
+        key(Qt::Key_N, Qt::AltModifier); QVERIFY(bible->showVerseNumbers()); QCOMPARE(bible->verseNumberPlace(), QString("text"));
+        QCOMPARE(toast(), QString("Verse numbers in the text")); QTRY_VERIFY(reader->property("numbers").toBool());
+        key(Qt::Key_N, Qt::AltModifier); key(Qt::Key_N, Qt::AltModifier | Qt::ShiftModifier);
+        QCOMPARE(bible->verseNumberPlace(), QString("text")); QVERIFY(bible->showVerseNumbers()); QTRY_VERIFY(!item("blockGutterNumber5"));
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
     }
     // Focus mode dims by distance (the verses next to the cursor's half as
