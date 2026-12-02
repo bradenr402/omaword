@@ -677,6 +677,20 @@ private slots:
         QCOMPARE(rows.first().toMap()["title"].toString(), QString("Continue · John 1:5"));
         QCOMPARE(rows.first().toMap()["hint"].toString(), QString("Ribbon · r"));
         QVERIFY(rows.first().toMap()["lastRecent"].toBool()); // Alone above the books.
+        // Each group is under its name, its rows short; beside them, what the
+        // cursor's row opens: the ribbon's passage, then a book's chapters.
+        QCOMPARE(object("paletteGroup0")->property("text").toString(), QString("Continue")); QVERIFY(item("paletteGroup0")->isVisible());
+        QCOMPARE(object("paletteGroup1")->property("text").toString(), QString("Books")); QVERIFY(item("paletteGroup1")->isVisible());
+        QVERIFY(item("palettePreview")->isVisible());
+        QVERIFY(item("palettePreview")->mapToScene(QPointF()).x() > item("paletteResults")->mapToScene(QPointF(item("paletteResults")->width(), 0)).x() - 1);
+        QTRY_COMPARE(object("palettePreviewTitle")->property("text").toString(), QString("John 1:5"));
+        QVERIFY(item("palettePreviewText")->isVisible()); QVERIFY(object("palettePreviewText")->property("text").toString().contains("<sup>5</sup>"));
+        key(Qt::Key_Down);
+        QTRY_COMPARE(object("palettePreviewTitle")->property("text").toString(), rows[1].toMap()["title"].toString());
+        QVERIFY(item("palettePreviewChapters")->isVisible()); QVERIFY(!item("palettePreviewText")->isVisible());
+        QVERIFY(item("palettePreviewChapter:1"));
+        key(Qt::Key_Up);
+        QTRY_COMPARE(object("palettePreviewTitle")->property("text").toString(), QString("John 1:5"));
         key(Qt::Key_Return); QTRY_VERIFY(!object("passagePalette")->property("visible").toBool());
         QCOMPARE(here(), QString("John 1:5"));
         // It records a jump: [ goes back.

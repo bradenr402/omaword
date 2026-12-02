@@ -9,7 +9,7 @@ Item {
     property var body: null
     property var ranges: []
     property bool tinted: false
-    property color ink: "white"
+    required property color ink
     property real uiScale: 1
     parent: body
     anchors.fill: parent

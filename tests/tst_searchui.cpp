@@ -318,7 +318,19 @@ private slots:
     void plainSearchResultHighlight() {
         search("bright"); QCOMPARE(bible->searchResultCount(), 2);
         QTRY_VERIFY(object("paletteResults")->property("currentItem").value<QQuickItem *>());
-        auto row = object("paletteResults")->property("currentItem").value<QQuickItem *>();
+        // A result is a concordance line: its reference, then the match in the accent
+        // between what is before it and after it. The whole verse of the cursor's
+        // line is in the box under the lines, its matches marked.
+        auto line = object("paletteResults")->property("currentItem").value<QQuickItem *>();
+        QVERIFY(visual(line, "searchLine0") && visual(line, "searchLine0")->isVisible());
+        QCOMPARE(visual(line, "searchLineMatch0")->property("text").toString(), QString("bright"));
+        QCOMPARE(visual(line, "searchLineMatch0")->property("color").value<QColor>(), desktop->property("accent").value<QColor>());
+        QVERIFY(visual(line, "searchLineBefore0")->x() + visual(line, "searchLineBefore0")->width() <= visual(line, "searchLineMatch0")->x() + 0.5);
+        QCOMPARE(visual(line, "searchLineAfter0")->x(), visual(line, "searchLineMatch0")->x() + visual(line, "searchLineMatch0")->width());
+        QVERIFY(item("searchBooksList")->isVisible()); QVERIFY(item("searchBook:0"));
+        QVERIFY(item("searchBooksList")->mapToScene(QPointF(item("searchBooksList")->width(), 0)).x() <= item("paletteResults")->mapToScene(QPointF()).x());
+        auto row = item("searchVerse"); QVERIFY(row && row->isVisible());
+        QTRY_VERIFY(row->y() >= item("paletteResults")->y() + item("paletteResults")->height());
         QTRY_VERIFY(visual(row, "searchHighlightsCanvas"));
         auto canvas = visual(row, "searchHighlightsCanvas");
         auto overlay = canvas->parentItem()->parentItem(); // (Its canvas is made, by a loader, only with marks.)

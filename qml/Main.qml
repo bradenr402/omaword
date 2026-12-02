@@ -7610,9 +7610,51 @@ ApplicationWindow {
         // A book of one chapter opens it (Jude), with no grid to choose it from.
         return (query ? [] : recentPassages()).concat(books.map(function(b, i) {
             const one = b.chapterNumbers.length === 1
-            return { title: b.name, hint: one ? "1 chapter" : b.chapters + " chapters", book: b.id, chapter: one ? b.chapterNumbers[0] : 0,
-                oneChapter: one, beforeNew: i === firstNew - 1 }
+            return { title: b.name, hint: one ? "1 chapter" : b.chapters + " chapters", meta: String(b.chapters), book: b.id, chapter: one ? b.chapterNumbers[0] : 0,
+                oneChapter: one, beforeNew: i === firstNew - 1, firstOfGroup: i === 0, group: i === 0 ? "Books" : "" }
         }))
+    }
+    // Beside the passages' list, what the cursor's row would open: a
+    // passage's text, or a book's chapters (a click opens one).
+    // Search's books, at the left of its lines.
+    readonly property bool searchBooksShown: paletteTextMode && paletteSearchCurrent && paletteTextQuery.length > 0
+        && bible.searchBooks.length > 0 && palettePaneBeside
+    function searchBookFirst(book) {
+        const rows = paletteResults.model
+        for (let i = 0; i < rows.length; ++i) {
+            if (rows[i].book !== book.book || rows[i].versionId !== book.versionId) continue
+            paletteResults.currentIndex = i
+            paletteResults.positionViewAtIndex(i, ListView.Beginning)
+            return
+        }
+        rejected(book.name + " is after the results shown · Show more")
+    }
+    readonly property bool paletteShortRows: !paletteTextMode && !referenceInput.text.trim().startsWith(">")
+    readonly property bool palettePaneBeside: passagePalette.width >= 560 * scale
+    // (Under the list in a narrow window, where there is the height for both.)
+    readonly property bool palettePane: bible.ready && paletteShortRows && !paletteChapterGrid
+        && (palettePaneBeside || passagePalette.height >= 520 * scale)
+    readonly property var palettePreviewEntry: palettePane && passagePalette.visible && paletteResults.currentIndex >= 0
+        ? paletteResults.model[paletteResults.currentIndex] || null : null
+    onPalettePreviewEntryChanged: palettePreviewTimer.restart()
+    property var palettePreview: null
+    Timer { id: palettePreviewTimer; objectName: "palettePreviewTimer"; interval: 60; onTriggered: app.readPalettePreview() }
+    function readPalettePreview() {
+        const entry = palettePreviewEntry
+        let out = null
+        if (entry && entry.book && !entry.chapter) {
+            const book = bookEntry(entry.book)
+            if (book) out = { title: book.name, book: book.id, chapters: Array.from(book.chapterNumbers) }
+        } else if (entry) {
+            const passage = entry.ribbon ? bible.readScope(bible.ribbonLocation())
+                : entry.recent ? bible.readScope(entry.recent)
+                : entry.candidate ? bible.readPassage(entry.reference)
+                : entry.book && entry.chapter ? bible.readScope({ book: entry.book, chapter: entry.chapter }) : null
+            if (passage && !passage.error) out = { title: passage.reference, html: Array.from(passage.verses).slice(0, 12).map(function(verse) {
+                return "<font color=\"" + desktop.muted + "\"><sup>" + verse.verse + "</sup></font> " + KeyNotation.escapeHtml(String(verse.text || "").replace(/\s+/g, " "))
+            }).join(" ") }
+        }
+        palettePreview = out
     }
     // Commands. Typed words each match a command's title or its keywords
     // ("vers add", "font"), titles first. With nothing typed: the commands
@@ -7666,15 +7708,19 @@ ApplicationWindow {
             const sameChapter = entry.versionId === here.versionId && entry.book === here.book && entry.chapter === here.chapter
             return !app.sameLocation(entry, here) && !(sameChapter && (!entry.start || !here.start))
         }).slice(0, paletteRecentLimit).map(function(entry) {
-            return { title: entry.reference, hint: "Recent · " + entry.versionAbbreviation, recent: entry }
+            return { title: entry.reference, hint: "Recent · " + entry.versionAbbreviation, meta: entry.versionAbbreviation, recent: entry }
         })
         // Then all of History, a step away; the rule follows the group.
         const all = bible.historyEnabled && bible.history.length
             ? [{ title: "All History", hint: bible.history.length + (bible.history.length === 1 ? " passage" : " passages"), allHistory: true }] : []
         // The ribbon comes first, away from it.
         const ribbon = bible.ribbon.versionId && !ribbonHere
-            ? [{ title: "Continue · " + bible.ribbon.reference, hint: "Ribbon · " + keyText("ribbon"), ribbon: true }] : []
-        const group = ribbon.concat(recents).concat(all)
+            ? [{ title: "Continue · " + bible.ribbon.reference, hint: "Ribbon · " + keyText("ribbon"), label: bible.ribbon.reference,
+                 meta: keyText("ribbon"), ribbon: true, firstOfGroup: true, group: "Continue" }] : []
+        // (Each group under its name: a row says only what the name does not.)
+        const later = recents.concat(all)
+        if (later.length) { later[0].firstOfGroup = true; later[0].group = "Recent" }
+        const group = ribbon.concat(later)
         if (group.length) group[group.length - 1].lastRecent = true
         return group
     }
@@ -11344,11 +11390,77 @@ ApplicationWindow {
                     Accessible.name: chapterCell.modelData.title
                 }
             }
+            GridLayout {
+                id: paletteBody
+                visible: !app.paletteChapterGrid
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                columns: app.palettePaneBeside || app.searchBooksShown ? 2 : 1
+                columnSpacing: 12 * app.scale
+                rowSpacing: 8 * app.scale
+            // Search: the books with matches; a click goes to a book's first line.
+            ListView {
+                id: searchBooksList
+                objectName: "searchBooksList"
+                visible: app.searchBooksShown
+                Layout.fillHeight: true
+                Layout.preferredWidth: Math.round(150 * app.scale)
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                model: app.searchBooksShown ? bible.searchBooks : []
+                KineticScroll { animated: !app.reduceMotion }
+                // The book of the line the cursor is on.
+                readonly property string currentBook: { const entry = app.paletteTextMode && paletteResults.currentIndex >= 0 ? paletteResults.model[paletteResults.currentIndex] : null
+                    return entry && entry.text !== undefined ? entry.versionId + ":" + entry.book : "" }
+                onCurrentBookChanged: { const at = Array.from(bible.searchBooks).findIndex(function(entry) { return entry.versionId + ":" + entry.book === currentBook })
+                    if (at >= 0) positionViewAtIndex(at, ListView.Contain) }
+                delegate: Item {
+                    id: searchBook
+                    required property var modelData
+                    required property int index
+                    readonly property bool isCurrent: modelData.versionId + ":" + modelData.book === searchBooksList.currentBook
+                    objectName: "searchBook:" + index
+                    width: searchBooksList.width
+                    height: Math.round(28 * app.scale)
+                    Accessible.role: Accessible.Button
+                    Accessible.name: modelData.name + ", " + modelData.count + (modelData.count === 1 ? " result" : " results")
+                    Accessible.onPressAction: app.searchBookFirst(modelData)
+                    RowGround { anchors.fill: parent; current: searchBook.isCurrent; hovered: searchBookMouse.containsMouse; keys: true }
+                    Text {
+                        x: 10 * app.scale
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - x - searchBookCount.width - 14 * app.scale
+                        text: (bible.searchAllVersions && bible.versions.length > 1 ? searchBook.modelData.versionAbbreviation + " · " : "") + searchBook.modelData.name
+                        textFormat: Text.PlainText; elide: Text.ElideRight
+                        color: searchBook.isCurrent ? desktop.foreground : desktop.muted
+                        font.family: desktop.fontFamily; font.pixelSize: 13 * app.scale
+                    }
+                    Text {
+                        id: searchBookCount
+                        anchors.right: parent.right; anchors.rightMargin: 6 * app.scale
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: searchBook.modelData.count
+                        textFormat: Text.PlainText
+                        color: searchBook.isCurrent ? desktop.accent : app.tint(desktop.muted, 0.7)
+                        font.family: desktop.fontFamily; font.pixelSize: 11 * app.scale
+                    }
+                    MouseArea {
+                        id: searchBookMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: app.searchBookFirst(searchBook.modelData)
+                    }
+                }
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 8 * app.scale
             ListView {
                 id: paletteResults
                 KineticScroll { animated: !app.reduceMotion }
                 objectName: "paletteResults"
-                visible: !app.paletteChapterGrid
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumHeight: 40
@@ -11371,7 +11483,9 @@ ApplicationWindow {
                     width: paletteResults.width - app.scrollGutter(paletteResults)
                     // History's day (Today, Yesterday, Earlier) heads its first row.
                     readonly property real groupHeight: paletteEntry.modelData.firstOfGroup ? 24 * app.scale : 0
-                    height: (app.paletteTextMode ? searchResultContent.implicitHeight + 20 * app.scale : 44 * app.scale) + groupHeight
+                    // A search result is a concordance line: its match in a column down the list.
+                    readonly property bool concordance: app.paletteTextMode && modelData.text !== undefined
+                    height: (concordance ? 30 : app.paletteShortRows ? 36 : 44) * app.scale + groupHeight
                     topInset: groupHeight
                     topPadding: groupHeight + verticalPadding
                     highlighted: ListView.isCurrentItem
@@ -11381,8 +11495,10 @@ ApplicationWindow {
                         text: paletteEntry.modelData.group || ""
                         x: 12 * app.scale
                         y: paletteEntry.groupHeight - height - 3 * app.scale
-                        color: desktop.muted
-                        font.pixelSize: 12 * app.scale; font.weight: Font.Medium
+                        color: app.paletteShortRows ? app.tint(desktop.muted, 0.8) : desktop.muted
+                        font.pixelSize: (app.paletteShortRows ? 10.5 : 12) * app.scale; font.weight: Font.Medium
+                        font.capitalization: app.paletteShortRows ? Font.AllUppercase : Font.MixedCase
+                        font.letterSpacing: app.paletteShortRows ? 0.8 * app.scale : 0
                     }
                     // Unavailable rows read muted and stay clickable: a click sounds the error.
                     readonly property bool available: !modelData.action || app.actionAvailable(modelData.action)
@@ -11399,8 +11515,57 @@ ApplicationWindow {
                         spacing: 6 * app.scale
                         RowLayout {
                             Layout.fillWidth: true
-                            Label { text: paletteEntry.modelData.title || ((paletteEntry.modelData.reference || "") + " · " + (paletteEntry.modelData.versionAbbreviation || "")); textFormat: Text.PlainText; color: paletteEntry.available ? desktop.foreground : desktop.muted; Layout.fillWidth: true; elide: Text.ElideRight; font.pixelSize: 14 * app.scale }
-                            Label { objectName: "paletteHint" + (paletteEntry.modelData.action || ""); text: paletteEntry.modelData.hint || ""; color: desktop.muted; font.pixelSize: 11 * app.scale }
+                            Label { visible: !paletteEntry.concordance; text: (app.paletteShortRows && paletteEntry.modelData.label) || paletteEntry.modelData.title || ((paletteEntry.modelData.reference || "") + " · " + (paletteEntry.modelData.versionAbbreviation || "")); textFormat: Text.PlainText; color: paletteEntry.available ? desktop.foreground : desktop.muted; Layout.fillWidth: true; elide: Text.ElideRight; font.pixelSize: 14 * app.scale }
+                            Item {
+                                id: searchLine
+                                objectName: "searchLine" + paletteEntry.index
+                                visible: paletteEntry.concordance
+                                Layout.fillWidth: true
+                                implicitHeight: lineReference.implicitHeight
+                                readonly property var segment: visible ? Array.from(paletteEntry.modelData.displaySegments || [])[0] || null : null
+                                // (A line break is one character, as the space that stands for it.)
+                                readonly property string words: visible ? String(paletteEntry.modelData.text || "").replace(/\n/g, " ") : ""
+                                readonly property string before: segment ? words.slice(0, segment.start) : ""
+                                readonly property real referenceWidth: Math.round(width * 0.23)
+                                readonly property real matchX: referenceWidth + Math.round((width - referenceWidth) * (segment ? 0.4 : 0))
+                                readonly property color quiet: paletteEntry.highlighted ? desktop.foreground : desktop.muted
+                                Text {
+                                    id: lineReference
+                                    width: searchLine.referenceWidth - 10 * app.scale
+                                    text: (paletteEntry.modelData.reference || "") + (bible.searchAllVersions && bible.versions.length > 1 ? " · " + (paletteEntry.modelData.versionAbbreviation || "") : "")
+                                    textFormat: Text.PlainText; elide: Text.ElideRight
+                                    color: paletteEntry.highlighted ? desktop.foreground : desktop.muted
+                                    font.family: desktop.fontFamily; font.pixelSize: 12 * app.scale
+                                }
+                                Text {
+                                    objectName: "searchLineBefore" + paletteEntry.index
+                                    x: searchLine.referenceWidth
+                                    width: Math.max(0, searchLine.matchX - x - (/\s$/.test(searchLine.before) ? 4 * app.scale : 0))
+                                    text: searchLine.before.replace(/\s+$/, "")
+                                    textFormat: Text.PlainText; elide: Text.ElideLeft; horizontalAlignment: Text.AlignRight
+                                    color: searchLine.quiet
+                                    font.family: desktop.fontFamily; font.pixelSize: 13 * app.scale
+                                }
+                                Text {
+                                    id: lineMatch
+                                    objectName: "searchLineMatch" + paletteEntry.index
+                                    x: searchLine.matchX
+                                    text: searchLine.segment ? searchLine.words.substr(searchLine.segment.start, searchLine.segment.length) : ""
+                                    textFormat: Text.PlainText
+                                    color: desktop.accent
+                                    font.family: desktop.fontFamily; font.pixelSize: 13 * app.scale; font.weight: Font.DemiBold
+                                }
+                                Text {
+                                    objectName: "searchLineAfter" + paletteEntry.index
+                                    x: lineMatch.x + lineMatch.width
+                                    width: Math.max(0, parent.width - x)
+                                    text: searchLine.segment ? searchLine.words.slice(searchLine.segment.start + searchLine.segment.length) : searchLine.words
+                                    textFormat: Text.PlainText; elide: Text.ElideRight
+                                    color: searchLine.quiet
+                                    font.family: desktop.fontFamily; font.pixelSize: 13 * app.scale
+                                }
+                            }
+                            Label { visible: !paletteEntry.concordance; objectName: "paletteHint" + (paletteEntry.modelData.action || ""); text: (app.paletteShortRows && paletteEntry.modelData.meta) || paletteEntry.modelData.hint || ""; color: desktop.muted; font.pixelSize: 11 * app.scale }
                             RowMore {
                                 id: paletteMore
                                 objectName: "paletteMore" + paletteEntry.index
@@ -11420,28 +11585,6 @@ ApplicationWindow {
                                     text: "›"
                                     color: desktop.muted
                                 }
-                            }
-                        }
-                        Item {
-                            visible: app.paletteTextMode
-                            Layout.fillWidth: true
-                            implicitHeight: resultText.contentHeight
-                            SearchHighlights {
-                                anchors.fill: resultText
-                                body: resultText; sourceText: resultText.text; theme: desktop; markScale: app.scale
-                                outlined: true
-                                segments: paletteEntry.modelData.displaySegments || []
-                            }
-                            TextEdit {
-                                id: resultText
-                                objectName: "searchResultText" + paletteEntry.index
-                                width: parent.width; height: contentHeight
-                                text: app.paletteTextMode ? paletteEntry.modelData.text || "" : ""
-                                textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
-                                horizontalAlignment: TextEdit.AlignLeft
-                                readOnly: true; selectByMouse: false; activeFocusOnPress: false
-                                enabled: false
-                                color: desktop.foreground; font.pixelSize: 13 * app.scale
                             }
                         }
                     }
@@ -11476,6 +11619,137 @@ ApplicationWindow {
                     color: desktop.muted
                     font.pixelSize: 13 * app.scale
                 }
+            }
+            // The whole verse of the line the cursor is on, its matches marked.
+            Rectangle {
+                id: searchVerse
+                objectName: "searchVerse"
+                readonly property var entry: app.paletteTextMode && paletteResults.currentIndex >= 0 ? paletteResults.model[paletteResults.currentIndex] || null : null
+                visible: !!entry && entry.text !== undefined
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.round(92 * app.scale)
+                color: desktop.background
+                radius: Math.min(desktop.cornerRadius, 8 * app.scale)
+                clip: true
+                Item {
+                    anchors.fill: parent
+                    anchors.margins: 12 * app.scale
+                    clip: true
+                    SearchHighlights {
+                        anchors.fill: resultText
+                        body: resultText; sourceText: resultText.text; theme: desktop; markScale: app.scale
+                        outlined: true
+                        segments: searchVerse.visible ? searchVerse.entry.displaySegments || [] : []
+                    }
+                    TextEdit {
+                        id: resultText
+                        objectName: "searchResultText" + paletteResults.currentIndex
+                        width: parent.width; height: contentHeight
+                        text: searchVerse.visible ? searchVerse.entry.text || "" : ""
+                        textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
+                        horizontalAlignment: TextEdit.AlignLeft
+                        readOnly: true; selectByMouse: false; activeFocusOnPress: false
+                        enabled: false
+                        color: desktop.foreground; font.pixelSize: 13 * app.scale
+                    }
+                }
+            }
+            }
+            Rectangle {
+                id: palettePreviewPane
+                objectName: "palettePreview"
+                visible: app.palettePane
+                Layout.fillHeight: app.palettePaneBeside
+                Layout.fillWidth: !app.palettePaneBeside
+                Layout.preferredWidth: app.palettePaneBeside ? Math.round((passagePalette.availableWidth - paletteBody.columnSpacing) * 0.52) : -1
+                Layout.preferredHeight: app.palettePaneBeside ? -1 : Math.round(96 * app.scale)
+                color: desktop.background
+                radius: Math.min(desktop.cornerRadius, 8 * app.scale)
+                clip: true
+                Flickable {
+                    id: palettePreviewFlick
+                    anchors.fill: parent
+                    anchors.margins: 12 * app.scale
+                    contentWidth: width
+                    contentHeight: palettePreviewColumn.height
+                    interactive: contentHeight > height
+                    boundsBehavior: Flickable.StopAtBounds
+                    clip: true
+                    KineticScroll { animated: !app.reduceMotion }
+                    Column {
+                        id: palettePreviewColumn
+                        width: palettePreviewFlick.width
+                        spacing: 6 * app.scale
+                        Label {
+                            objectName: "palettePreviewTitle"
+                            width: parent.width
+                            text: app.palettePreview ? app.palettePreview.title : ""
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            color: desktop.accent
+                            font.pixelSize: 11 * app.scale
+                            font.capitalization: Font.AllUppercase
+                            font.letterSpacing: 0.8 * app.scale
+                        }
+                        Text {
+                            objectName: "palettePreviewText"
+                            visible: !!app.palettePreview && !app.palettePreview.chapters
+                            width: parent.width
+                            text: visible ? app.palettePreview.html : ""
+                            textFormat: Text.StyledText
+                            wrapMode: Text.Wrap
+                            color: desktop.foreground
+                            font.family: desktop.fontFamily
+                            font.pixelSize: 13 * app.scale
+                            lineHeight: 1.35
+                        }
+                        Grid {
+                            id: palettePreviewChapters
+                            objectName: "palettePreviewChapters"
+                            visible: !!app.palettePreview && !!app.palettePreview.chapters
+                            columns: Math.max(4, Math.floor(parent.width / (34 * app.scale)))
+                            readonly property real cell: Math.floor(parent.width / columns)
+                            Repeater {
+                                model: palettePreviewChapters.visible ? app.palettePreview.chapters : []
+                                delegate: Item {
+                                    id: previewChapter
+                                    required property var modelData
+                                    readonly property bool here: app.palettePreview.book === bible.book && modelData === bible.chapter
+                                    objectName: "palettePreviewChapter:" + modelData
+                                    width: palettePreviewChapters.cell
+                                    height: Math.round(28 * app.scale)
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: app.palettePreview.title + " " + modelData
+                                    Accessible.onPressAction: previewChapterMouse.clicked(null)
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        anchors.margins: 1
+                                        visible: previewChapterMouse.containsMouse
+                                        color: desktop.surface
+                                        radius: Math.min(desktop.cornerRadius, height / 2)
+                                    }
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: previewChapter.modelData
+                                        textFormat: Text.PlainText
+                                        font.family: desktop.fontFamily
+                                        font.pixelSize: 12 * app.scale
+                                        color: previewChapter.here ? desktop.accent : previewChapterMouse.containsMouse ? desktop.foreground : desktop.muted
+                                    }
+                                    MouseArea {
+                                        id: previewChapterMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: app.activatePaletteEntry({ title: app.palettePreview.title + " " + previewChapter.modelData,
+                                            book: app.palettePreview.book, chapter: previewChapter.modelData })
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             }
             RowLayout {
                 visible: app.paletteTextMode && app.paletteSearchCurrent && !bible.searchBusy && paletteResults.count > 0
@@ -11812,17 +12086,60 @@ ApplicationWindow {
             ColumnLayout {
                 objectName: "keybindingEssentials"
                 // Where the list keeps room to scroll: short windows show the list alone.
-                visible: !keybindingSearch.text.length && !app.helpContext && helpDialog.height >= 420 * app.scale
+                visible: !keybindingSearch.text.length && !app.helpContext && helpDialog.height >= 520 * app.scale
                 Layout.fillWidth: true
                 spacing: 6 * app.scale
                 SectionLabel { text: "ESSENTIALS"; Layout.fillWidth: true }
-                HintRow {
+                // A tile each: its keys as keycaps over what they do (a click does it).
+                Grid {
+                    id: essentialTiles
                     objectName: "essentialHints"
-                    wrap: true
-                    theme: desktop
-                    parts: app.essentialParts()
-                    pixelSize: 13 * app.scale
+                    readonly property var parts: app.essentialParts()
+                    readonly property string plainText: KeyNotation.hintPlain(parts)
                     Layout.fillWidth: true
+                    columns: 4
+                    spacing: 6 * app.scale
+                    Repeater {
+                        model: essentialTiles.parts.length
+                        delegate: Rectangle {
+                            id: essentialTile
+                            required property int index
+                            readonly property var part: essentialTiles.parts[index]
+                            readonly property bool clickable: !!part[2] && part[3] !== false
+                            objectName: "essentialHintsPart:" + part[1]
+                            width: Math.floor((essentialTiles.width - 3 * essentialTiles.spacing) / 4)
+                            height: Math.round(46 * app.scale)
+                            color: essentialMouse.containsMouse && clickable ? desktop.surface : desktop.background
+                            radius: Math.min(desktop.cornerRadius, 6 * app.scale)
+                            Accessible.role: Accessible.Button
+                            Accessible.name: part[1] + " · " + KeyNotation.formatList([].concat(part[0]))
+                            Accessible.onPressAction: if (clickable) part[2]()
+                            Row {
+                                x: 8 * app.scale; y: 7 * app.scale
+                                spacing: 3 * app.scale
+                                Repeater {
+                                    model: [].concat(essentialTile.part[0]).map(function(sequence) { return KeyNotation.format(sequence) }).join(" ").split(" ")
+                                    delegate: KeyCap { required property string modelData; theme: desktop; key: modelData; pixelSize: 11 * app.scale }
+                                }
+                            }
+                            Text {
+                                x: 8 * app.scale
+                                anchors.bottom: parent.bottom; anchors.bottomMargin: 6 * app.scale
+                                width: parent.width - 2 * x
+                                text: essentialTile.part[1]
+                                textFormat: Text.PlainText; elide: Text.ElideRight
+                                color: essentialTile.part[3] === false ? app.tint(desktop.muted, 0.6) : desktop.muted
+                                font.family: desktop.fontFamily; font.pixelSize: 11 * app.scale
+                            }
+                            MouseArea {
+                                id: essentialMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: essentialTile.clickable ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onClicked: if (essentialTile.clickable) essentialTile.part[2](); else if (essentialTile.part[2]) app.rejected()
+                            }
+                        }
+                    }
                 }
                 FineRule { Layout.fillWidth: true }
             }
@@ -11879,11 +12196,31 @@ ApplicationWindow {
                         font.pixelSize: 13 * app.scale; Layout.fillWidth: true
                         Layout.preferredWidth: keybindingRow.width * 0.48; wrapMode: Text.Wrap
                     }
-                    Label {
+                    // Its keys as keycaps, each other way to press it after a gap.
+                    Flow {
                         objectName: "keybindingHint" + keybindingRow.modelData.id
-                        text: app.keyRich(keybindingRow.modelData); textFormat: Text.StyledText; color: desktop.muted
-                        font.pixelSize: 12 * app.scale; horizontalAlignment: Text.AlignRight
-                        Layout.fillWidth: true; Layout.preferredWidth: keybindingRow.width * 0.48; wrapMode: Text.Wrap
+                        // (The same keys as text: what a search of the list reads.)
+                        readonly property string text: app.keyRich(keybindingRow.modelData)
+                        Layout.fillWidth: true; Layout.preferredWidth: keybindingRow.width * 0.48
+                        layoutDirection: Qt.RightToLeft
+                        spacing: 3 * app.scale
+                        Repeater {
+                            model: {
+                                const caps = []
+                                for (const sequence of app.actionKeys(keybindingRow.modelData)) {
+                                    if (caps.length) caps.push("")
+                                    for (const cap of KeyNotation.format(sequence).split(" ")) caps.push(cap)
+                                }
+                                return caps.reverse()
+                            }
+                            delegate: Item {
+                                id: rowCap
+                                required property string modelData
+                                implicitWidth: modelData.length ? rowCapKey.implicitWidth : 5 * app.scale
+                                implicitHeight: rowCapKey.implicitHeight
+                                KeyCap { id: rowCapKey; visible: rowCap.modelData.length > 0; theme: desktop; key: rowCap.modelData; pixelSize: 11 * app.scale }
+                            }
+                        }
                     }
                     }
                 }
