@@ -35,6 +35,14 @@ Item {
     readonly property alias view: view
     readonly property alias text: text
     clip: true
+    // The words of the cursor verse this version words differently from the
+    // one read ({start, length} into the verse's text; Main.besideDiffers).
+    property var differs: []
+    function verseText(number) {
+        const row = rows.find(function(entry) { return entry.number === number })
+        return row ? String(row.text || "") : ""
+    }
+    onRowsChanged: controller.scheduleDiffers()
 
     // Its backend is made a turn later: making one tells every other of the
     // library, which a binding still settling (the columns shown) would read again.
@@ -150,6 +158,43 @@ Item {
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
             }
+        }
+    }
+    DifferMarks {
+        body: text.body
+        ink: column.theme.accent
+        uiScale: column.controller.readerScale
+        tinted: column.controller.cursorStyle === "underline"
+        ranges: {
+            const out = []
+            if (!text.building && column.selectionHere) for (const span of column.differs) {
+                const range = Array.from(text.mapping.documentRange(column.primary.cursorVerse, span.start, span.length))
+                if (range.length === 2) out.push(range)
+            }
+            return out
+        }
+    }
+    // A hairline divides it from the column before, and its version's name
+    // stays at the top as the text scrolls.
+    Rectangle { width: 1; height: parent.height; color: column.theme.border; opacity: column.controller.focusDimmedOpacity }
+    Rectangle {
+        objectName: "columnLabelStrip:" + column.versionId
+        x: 1
+        width: parent.width - 1
+        height: column.controller.columnLabelHeight
+        color: column.theme.background
+        opacity: column.controller.focusDimmedOpacity
+        Text {
+            objectName: "columnLabel:" + column.versionId
+            x: column.textX
+            anchors.verticalCenter: parent.verticalCenter
+            text: column.abbreviation
+            textFormat: Text.PlainText
+            color: column.theme.muted
+            font.family: column.theme.fontFamily
+            font.pixelSize: 11 * column.controller.scale
+            font.capitalization: Font.AllUppercase
+            font.letterSpacing: 0.8 * column.controller.scale
         }
     }
     // Where the text of verse `number` begins, in the view's content; NaN

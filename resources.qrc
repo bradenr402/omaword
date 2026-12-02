@@ -23,6 +23,7 @@
     <file>qml/HintRow.qml</file>
     <file>qml/KeyCap.qml</file>
     <file>qml/RowGround.qml</file>
+    <file>qml/DifferMarks.qml</file>
     <file>qml/PeekCard.qml</file>
     <file>qml/QuoteBars.qml</file>
     <file>qml/Rule.qml</file>

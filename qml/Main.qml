@@ -3826,6 +3826,36 @@ ApplicationWindow {
         return columnsWanted.slice(0, count)
     }
     readonly property bool columnsActive: columnsShown.length > 0
+    // Beside, each version's name stays at the top of its column.
+    readonly property real columnLabelHeight: Math.round(24 * scale)
+    // The words of the cursor verse each version beside words differently
+    // from the one read (by version; "": the one read, against the first
+    // beside): marked once the cursor rests.
+    property var besideDiffers: ({})
+    readonly property string differKey: columnsActive ? bible.versionId + ":" + bible.book + ":" + bible.chapter + ":" + bible.cursorVerse + ":" + columnsShown.join(",") : ""
+    onDifferKeyChanged: { if (Object.keys(besideDiffers).length) besideDiffers = ({}); scheduleDiffers() }
+    Timer { id: differTimer; objectName: "differTimer"; interval: 140; onTriggered: app.markDiffers() }
+    function scheduleDiffers() { if (columnsActive) differTimer.restart() }
+    function markDiffers() {
+        const out = {}
+        const verse = bible.cursorVerse, base = verse > 0 && !bible.crossChapterSelection ? verseText(verse) : ""
+        for (let i = 0; base.length && i < columnRepeater.count; ++i) {
+            const column = columnRepeater.itemAt(i) as ReaderColumn
+            const text = column ? column.verseText(verse) : ""
+            if (!text.length) continue
+            out[column.versionId] = Array.from(bible.differingWords(base, text))
+            if (out[""] === undefined) out[""] = Array.from(bible.differingWords(text, base))
+        }
+        besideDiffers = out
+    }
+    readonly property var primaryDifferRanges: {
+        const out = []
+        for (const span of besideDiffers[""] || []) {
+            const range = charDocRange(bible.cursorVerse, span.start, span.length)
+            if (range) out.push(range)
+        }
+        return out
+    }
     // The columns made: one kept for each place, whatever version comes to
     // it, so a change makes or unmakes only the columns it adds or takes.
     ListModel { id: columnModel }
@@ -8233,6 +8263,7 @@ ApplicationWindow {
     component ContextChapter: Shared.ContextChapter { controller: app; theme: desktop }
     component ChapterHeader: Shared.ChapterHeader { controller: app; theme: desktop }
     component ReaderColumn: Shared.ReaderColumn {}
+    component DifferMarks: Shared.DifferMarks {}
     component CommentaryPanel: Shared.CommentaryPanel {}
     component VerseTint: Shared.VerseTint { controller: app; theme: desktop }
     component VerseHighlights: Shared.VerseHighlights { controller: app }
@@ -8942,7 +8973,39 @@ ApplicationWindow {
                         textX: app.columnGutter / 2
                         textWidth: app.columnTextWidth
                         line: app.readingLine
+                        differs: app.besideDiffers[versionId] || []
                     }
+                }
+                // The version read, named over its own column as the ones beside are.
+                Rectangle {
+                    objectName: "columnLabelStrip"
+                    visible: app.columnsActive
+                    x: reading.x
+                    y: reading.y
+                    width: columnRepeater.count && columnRepeater.itemAt(0) ? columnRepeater.itemAt(0).x - x : reading.width
+                    height: app.columnLabelHeight
+                    color: desktop.background
+                    opacity: app.focusDimmedOpacity
+                    Text {
+                        objectName: "columnLabel"
+                        x: app.columnsX + app.verseGutter - parent.x
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: bible.versionAbbreviation + " · reading"
+                        textFormat: Text.PlainText
+                        color: desktop.accent
+                        font.family: desktop.fontFamily
+                        font.pixelSize: 11 * app.scale
+                        font.capitalization: Font.AllUppercase
+                        font.letterSpacing: 0.8 * app.scale
+                    }
+                }
+                DifferMarks {
+                    objectName: "differMarks"
+                    body: app.primaryDifferRanges.length ? app.primaryDifferRanges[0].body : null
+                    ranges: app.primaryDifferRanges.map(function(range) { return [range.start, range.end] })
+                    ink: desktop.accent
+                    uiScale: app.readerScale
+                    tinted: app.cursorStyle === "underline"
                 }
                 // The mouse selection's bar, scrolling with the text above the
                 // selection's first line (below it at the top). Its actions are

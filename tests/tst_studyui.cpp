@@ -898,6 +898,28 @@ private slots:
         auto column = item("besideColumn:0"); auto reader = object("columnReader:wide"); auto view = item("columnView:wide");
         QVERIFY(reader && view);
         QTRY_VERIFY(!reader->property("building").toBool());
+        // Each column says which version it is at its top (the one read in the accent), a
+        // hairline between them; once the cursor rests, the words of its verse that the two
+        // word differently are underlined (tinted where the cursor is the underline).
+        QCOMPARE(item("columnLabel")->property("text").toString(), bible->versionAbbreviation() + QStringLiteral(" \u00b7 reading"));
+        QCOMPARE(item("columnLabel")->property("color").value<QColor>(), desktop->property("accent").value<QColor>());
+        QCOMPARE(item("columnLabel:wide")->property("text").toString(), QString("wide"));
+        QVERIFY(item("columnLabelStrip:wide")->mapToScene(QPointF()).y() <= item("reading")->mapToScene(QPointF()).y() + 1);
+        {
+            const auto differs = [&] { return value(prop("besideDiffers")).toMap(); };
+            QTRY_VERIFY(!differs().value("wide").toList().isEmpty());
+            QVERIFY(!differs().value("").toList().isEmpty());
+            QObject *marks = nullptr;
+            for (auto found : column->findChildren<QObject *>()) if (QString(found->metaObject()->className()).startsWith("DifferMarks")) marks = found;
+            QVERIFY(marks);
+            QTRY_VERIFY(!value(marks->property("rects")).toList().isEmpty());
+            QVERIFY(!marks->property("tinted").toBool());
+            QVERIFY(bible->setProperty("cursorStyle", "underline")); QTRY_VERIFY(marks->property("tinted").toBool());
+            QVERIFY(bible->setProperty("cursorStyle", "tint"));
+            // Another verse: they go at once, and come again for it.
+            key(Qt::Key_J); QVERIFY(differs().isEmpty()); QTRY_VERIFY(!differs().value("wide").toList().isEmpty());
+            key(Qt::Key_K); QTRY_COMPARE(bible->selectionReference(), QString("John 3:3"));
+        }
         // The two texts are as wide, the column to the right of the text read; each header names its version.
         const double text = prop("columnTextWidth").toDouble();
         QVERIFY(text >= prop("columnMinText").toDouble());

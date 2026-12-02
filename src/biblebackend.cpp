@@ -1360,6 +1360,15 @@ QVariantList BibleBackend::compareVersions(QVariantMap scope) const
     return rows;
 }
 
+QVariantList BibleBackend::differingWords(const QString &base, const QString &text) const
+{
+    QList<TextDiff::Span> spans;
+    QVariantList differs;
+    if (base.isEmpty() || text.isEmpty() || !TextDiff::differing(base,text,&spans)) return differs;
+    for (const auto &span : std::as_const(spans)) differs.append(QVariantMap{{"start",span.start},{"length",span.length}});
+    return differs;
+}
+
 QVariantList BibleBackend::contextChapters(int firstBook, int firstChapter, int lastBook, int lastChapter) const
 {
     if (!m_ready) return {};

@@ -417,6 +417,9 @@ public:
     // `differs`, the words it does not share with the one read ({start,
     // length} into its text), unless the passage is too long to compare.
     Q_INVOKABLE QVariantList compareVersions(QVariantMap scope = QVariantMap()) const;
+    // The words of `text` that `base` does not have ({start, length} into
+    // `text`): one verse in two versions, read beside each other.
+    Q_INVOKABLE QVariantList differingWords(const QString &base, const QString &text) const;
     // The chapters shown beside the one read, in order, each {book, chapter,
     // title, first, last (its selected verses, or 0), before}: those a
     // selection reaches into (the nearest three before the chapter read and
