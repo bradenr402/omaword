@@ -408,10 +408,11 @@ user's real data for development or tests.
   whole row, with the passage after its chip, and the footer's buttons come
   back when it ends; a range, find's matches, and Follow, which last, keep to
   the room between the left buttons and the passage.
-- The footer's centre is the passage as a breadcrumb (`passageCrumb`: a click
+- The footer's centre is the passage (`passageCrumb` gives its parts: a click
   on its chapter lists the book's chapters), then the ribbon and the version.
   A toast speaks from there for its moment (`toastFrame`; `rejected` marks a
-  refusal, and a toast after a change of marks names the undo key), and
+  refusal, and a toast after a change of marks names the undo key; while a
+  keyboard mode's line has the row, the toast is at the row's end, beside it), and
   chapter find types there (`ChapterFind`). At rest (`footerRestTimer`, with
   nothing holding it: `footerHeld`) the footer fades to `footerRestOpacity`;
   the pointer along the window's foot wakes it, verse steps do not.

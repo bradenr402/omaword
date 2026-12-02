@@ -49,6 +49,7 @@ class BibleBackend : public QObject
     Q_PROPERTY(QVariantList overlappingTags READ overlappingTags NOTIFY tagsChanged)
     Q_PROPERTY(QString noteText READ noteText WRITE setNoteText NOTIFY noteTextChanged)
     Q_PROPERTY(bool selectionHighlighted READ selectionHighlighted NOTIFY annotationChanged)
+    Q_PROPERTY(int selectionHighlightColor READ selectionHighlightColor NOTIFY annotationChanged)
     Q_PROPERTY(double readingPosition READ readingPosition WRITE setReadingPosition NOTIFY readingPositionChanged)
     Q_PROPERTY(bool showVerseNumbers READ showVerseNumbers WRITE setShowVerseNumbers NOTIFY preferencesChanged)
     Q_PROPERTY(bool showHeadings READ showHeadings WRITE setShowHeadings NOTIFY preferencesChanged)
@@ -222,6 +223,8 @@ public:
     Q_INVOKABLE bool restoreSelection(QVariantMap scope, bool reversed = false, double position = -1);
     QString noteText() const { return m_note; }
     bool selectionHighlighted() const { return m_highlighted; }
+    // The one color that covers the whole selection, or 0 (none, or more than one).
+    int selectionHighlightColor() const { return m_selectionHighlightColor; }
     double readingPosition() const { return m_position; }
     void setReadingPosition(double position);
     bool showVerseNumbers() const { return m_showVerseNumbers; }
@@ -768,6 +771,7 @@ private:
     QSqlDatabase m_bible, m_store;
     bool m_storeReady = false;
     bool m_ready = false, m_busy = false, m_highlighted = false;
+    int m_selectionHighlightColor = 0;
     int m_book = 1, m_chapter = 1, m_start = 0, m_end = 0;
     int m_anchor = 0, m_cursor = 0; // Directional canonical indices; zero means no selection.
     double m_position = 0, m_progress = 0;

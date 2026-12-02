@@ -981,6 +981,12 @@ private slots:
         QCOMPARE(object("visualReference")->property("text").toString(), bible->selectionReference());
         key(Qt::Key_V); QTRY_VERIFY(item("characterStatus")->isVisible()); settle(); still("characters");
         key(Qt::Key_Escape); QTRY_VERIFY(!item("modeHeaders")->isVisible()); settle(); still("none");
+        // A mode's line and the toast that names the mode show together: the toast at the row's end, the line before it.
+        key(Qt::Key_V, Qt::ShiftModifier); QTRY_VERIFY(item("visualStatus")->isVisible());
+        auto toastBox = item("toastFrame"); QTRY_COMPARE(toastBox->opacity(), 1.0);
+        QCOMPARE(headers->opacity(), 1.0);
+        QVERIFY(headers->mapToScene(QPointF(headers->width(), 0)).x() <= toastBox->mapToScene(QPointF()).x());
+        key(Qt::Key_Escape); QTRY_VERIFY(!item("modeHeaders")->isVisible()); settle();
         QCOMPARE(prop("topSafety").toDouble(), 0.0);
         // The footer's buttons are back.
         QVERIFY(left->isVisible() && location->isVisible() && item("floatingActions")->isVisible());
@@ -1889,22 +1895,22 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(object("toastTimer"), "stop")); QTRY_COMPARE(location->opacity(), 1.0);
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
     }
-    // The footer shows the passage as a breadcrumb (a click on its chapter
+    // The footer shows the passage as it reads (a click on its chapter
     // lists the book's chapters), finds in the chapter from its centre with
     // its buttons staying beside, and steps back at rest.
     void footerBreadcrumbFindAndRest() {
         setMode("paragraph"); navigate("John 3:5"); settle();
         auto passage = item("passageControl"); QVERIFY(passage);
         QCOMPARE(passage->property("text").toString(), QString("John 3:5"));
-        const QString rich = passage->property("richText").toString();
-        QVERIFY2(rich.contains(QString::fromUtf8("›")) && rich.contains("John") && rich.endsWith("5"), qPrintable(rich));
+        QCOMPARE(object("passageControlLabel")->property("text").toString(), QString("John 3:5"));
         const auto crumb = value(passage->property("crumb")).toMap();
-        QCOMPARE(crumb["plain"].toString(), QString::fromUtf8("John › 3 › 5"));
-        // What is not in the chapter read is no breadcrumb.
+        QCOMPARE(crumb["plain"].toString(), QString("John 3:5"));
+        QCOMPARE(crumb["bookText"].toString(), QString("John ")); QCOMPARE(crumb["chapterText"].toString(), QString("John 3"));
+        // What is not in the chapter read has no parts to click.
         QVariant none; QVERIFY(QMetaObject::invokeMethod(window, "passageCrumb", Q_RETURN_ARG(QVariant, none), Q_ARG(QVariant, QString("John 4:1-2"))));
-        QVERIFY(value(none).toMap()["rich"].toString().isEmpty());
-        // The version follows a quiet dot.
-        QVERIFY(item("versionControl")->property("richText").toString().contains(QString::fromUtf8("·")));
+        QVERIFY(value(none).toMap()["plain"].toString().isEmpty());
+        // The version is its abbreviation alone.
+        QCOMPARE(object("versionControlLabel")->property("text").toString(), bible->versionAbbreviation());
         // Find: in the centre, no bar across the window; the side groups stay.
         key(Qt::Key_Slash); QTRY_VERIFY(prop("findPromptOpen").toBool());
         auto find = item("chapterFind"), location = item("locationControls");

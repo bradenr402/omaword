@@ -8,6 +8,9 @@ import OmaWord.Reader 1.0
 
 // One themed context menu for every target. Entries are plain objects:
 // { id, text, shortcut, enabled, run } or { separator: true } between groups.
+// An entry with `choices` is a row of swatches to pick from (a highlighter's
+// colors): each { id, text, key, ink or glyph, enabled, current, run }, with
+// `choice` the one the row's cursor starts on (← → move it; enter picks it).
 // Actions run after the menu closes and focus returns to where it was.
 Popup {
     id: menu
@@ -20,6 +23,21 @@ Popup {
     property string header: ""
     readonly property real headerHeight: header.length ? Math.round(24 * uiScale) : 0
     property int currentIndex: -1
+    // In a row of choices, the one its cursor is on.
+    property int choiceIndex: 0
+    function choicesAt(index) { const entry = entries[index]; return entry && entry.choices ? entry.choices : [] }
+    function moveChoice(delta) {
+        const choices = choicesAt(currentIndex)
+        for (let at = choiceIndex + delta; at >= 0 && at < choices.length; at += delta)
+            if (choices[at].enabled !== false) { choiceIndex = at; return }
+    }
+    function triggerChoice(index, choice) {
+        const picked = choicesAt(index)[choice]
+        if (!enabledAt(index) || !picked) return
+        if (picked.enabled === false) { rejected(); return }
+        pendingRun = { id: entries[index].id + ":" + picked.id, run: picked.run }
+        close()
+    }
     property Item restoreFocusItem: null
     property var pendingRun: null
     // Data-only view of the entries for tests and accessibility.
@@ -112,7 +130,7 @@ Popup {
         if (top < scroller.contentY) scroller.contentY = top
         else if (bottom > scroller.contentY + scroller.height) scroller.contentY = bottom - scroller.height
     }
-    onCurrentIndexChanged: revealCurrent()
+    onCurrentIndexChanged: { const entry = entries[currentIndex]; if (entry && entry.choices) choiceIndex = entry.choice || 0; revealCurrent() }
     height: Math.min(implicitHeight, (parent as Item) ? (parent as Item).height : implicitHeight)
     function move(delta) {
         if (!entries.length) return
@@ -124,6 +142,7 @@ Popup {
     }
     function trigger(index) {
         if (!enabledAt(index)) return
+        if (entries[index].choices) { triggerChoice(index, choiceIndex); return }
         pendingRun = entries[index]
         close()
     }
@@ -213,6 +232,8 @@ Popup {
                     && event.key !== Qt.Key_Backtab) { event.accepted = true; return }
             if (event.key === Qt.Key_Up || event.key === Qt.Key_Backtab) menu.move(-1)
             else if (event.key === Qt.Key_Down || event.key === Qt.Key_Tab) menu.move(1)
+            else if (event.key === Qt.Key_Left && menu.choicesAt(menu.currentIndex).length) menu.moveChoice(-1)
+            else if (event.key === Qt.Key_Right && menu.choicesAt(menu.currentIndex).length) menu.moveChoice(1)
             else if (event.key === Qt.Key_Home) { menu.currentIndex = -1; menu.move(1) }
             else if (event.key === Qt.Key_End) { menu.currentIndex = menu.entries.length; menu.move(-1) }
             else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) menu.trigger(menu.currentIndex)
@@ -254,7 +275,7 @@ Popup {
                     }
                     Text {
                         objectName: "contextMenuLabel:" + row.entry.id
-                        visible: !row.separator
+                        visible: !row.separator && !row.entry.choices
                         anchors.left: parent.left; anchors.leftMargin: 10 * menu.uiScale
                         anchors.verticalCenter: parent.verticalCenter
                         text: row.entry.text || ""
@@ -294,8 +315,74 @@ Popup {
                         // Follow real pointer motion, not a cursor resting where the menu appears.
                         onPositionChanged: if (row.active) menu.currentIndex = row.index
                         onClicked: {
+                            // (Beside a row's choices: the one the row starts on, as enter there.)
+                            if (row.active && row.entry.choices) menu.choiceIndex = row.entry.choice || 0
                             if (row.active) menu.trigger(row.index)
                             else menu.rejected()
+                        }
+                    }
+                    // The row's choices as swatches: a click picks one.
+                    Row {
+                        objectName: "contextMenuChoices:" + row.entry.id
+                        visible: !!row.entry.choices
+                        x: Math.round(5 * menu.uiScale)
+                        height: parent.height
+                        opacity: row.active ? 1 : 0.55
+                        Repeater {
+                            model: row.entry.choices ? row.entry.choices.length : 0
+                            delegate: Item {
+                                id: swatch
+                                required property int index
+                                readonly property var choice: row.entry.choices[index] || ({})
+                                readonly property bool on: row.active && choice.enabled !== false
+                                readonly property bool cursor: on && menu.currentIndex === row.index && menu.choiceIndex === index
+                                objectName: "contextMenuChoice:" + row.entry.id + ":" + choice.id
+                                width: Math.round(24 * menu.uiScale); height: row.height
+                                Accessible.role: Accessible.Button
+                                Accessible.name: choice.text || ""
+                                Accessible.onPressAction: menu.triggerChoice(row.index, index)
+                                // The cursor's box, as a focus outline.
+                                Rectangle {
+                                    objectName: "contextMenuChoiceCursor:" + swatch.choice.id
+                                    anchors.centerIn: parent
+                                    width: Math.round(22 * menu.uiScale); height: width
+                                    visible: swatch.cursor
+                                    color: "transparent"
+                                    border.width: 1; border.color: menu.theme.accent
+                                    radius: Math.min((menu.theme.cornerRadius || 0) / 2, width / 2)
+                                }
+                                // (The selection's own color wears a ring.)
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    visible: !!swatch.choice.ink
+                                    width: Math.round((swatch.choice.current ? 14 : 12) * menu.uiScale); height: width; radius: width / 2
+                                    color: swatch.choice.ink || "transparent"
+                                    opacity: swatch.on ? 1 : 0.4
+                                    border.width: swatch.choice.current ? Math.max(1, Math.round(1.5 * menu.uiScale)) : 0
+                                    border.color: menu.theme.foreground
+                                }
+                                Text {
+                                    anchors.centerIn: parent
+                                    visible: !swatch.choice.ink
+                                    text: swatch.choice.glyph || ""
+                                    textFormat: Text.PlainText
+                                    font.family: menu.theme.fontFamily; font.pixelSize: 12 * menu.uiScale
+                                    color: swatch.on ? menu.theme.foreground : Qt.rgba(menu.theme.muted.r, menu.theme.muted.g, menu.theme.muted.b, 0.5)
+                                }
+                                MouseArea {
+                                    id: swatchMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: swatch.on ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                    onPositionChanged: if (swatch.on) { menu.currentIndex = row.index; menu.choiceIndex = swatch.index }
+                                    onClicked: menu.triggerChoice(row.index, swatch.index)
+                                }
+                                AppToolTip {
+                                    theme: menu.theme; uiScale: menu.uiScale; z: menu.z + 1
+                                    visible: swatchMouse.containsMouse && text.length > 0
+                                    text: (swatch.choice.text || "") + (swatch.choice.key ? " · " + swatch.choice.key : "")
+                                }
+                            }
                         }
                     }
                 }

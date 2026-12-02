@@ -3505,6 +3505,9 @@ void BibleBackend::updateSelection()
         if (a.start == std::min(m_anchor,m_cursor) && a.end == std::max(m_anchor,m_cursor)) note = a.note;
     if (note != m_note) { m_note = note; emit noteTextChanged(); }
     m_highlighted = highlightCovered(m_annotations);
+    m_selectionHighlightColor = 0;
+    for (int color = 1; m_highlighted && color <= HighlightColors && !m_selectionHighlightColor; ++color)
+        if (highlightCovered(m_annotations,color)) m_selectionHighlightColor = color;
     emit annotationChanged();
 }
 bool BibleBackend::highlightCovered(const QVector<Annotation> &annotations, int color) const

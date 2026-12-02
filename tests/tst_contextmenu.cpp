@@ -167,6 +167,15 @@ class ContextMenuTest : public QObject
         QCoreApplication::processEvents();
         QTRY_VERIFY(!menuOpen());
     }
+    // A click on one of a row's choices (a highlighter's color).
+    void clickChoice(const QString &id, const QString &choice) {
+        QTRY_VERIFY(item("contextMenuContent") && item("contextMenuContent")->height() > 0);
+        QTest::qWait(50);
+        auto swatch = item("contextMenuChoice:" + id + ":" + choice); QVERIFY2(swatch, qPrintable(choice)); QVERIFY(swatch->isVisible());
+        QTest::mouseClick(window, Qt::LeftButton, {}, swatch->mapToScene(QPointF(swatch->width() / 2, swatch->height() / 2)).toPoint());
+        QCoreApplication::processEvents();
+        QTRY_VERIFY(!menuOpen());
+    }
     void escape() { key(Qt::Key_Escape); QTRY_VERIFY(!menuOpen()); }
     void layouts() {
         QTest::addColumn<QString>("mode");
@@ -412,6 +421,21 @@ private slots:
         QCOMPARE(entry("desk").value("text").toString(), QString("Add to Desk"));
         clickEntry("highlight");
         QVERIFY(!bible->selectionHighlighted());
+        // The row is the highlighters to pick from: a click on one paints in its color,
+        // ← and → move the row's cursor for enter, and the cross erases.
+        rightClick(versePoint(2)); QTRY_VERIFY(menuOpen());
+        QVERIFY(!item("contextMenuLabel:highlight")->isVisible());
+        clickChoice("highlight", "green");
+        QCOMPARE(bible->property("selectionHighlightColor").toInt(), 2);
+        rightClick(versePoint(2)); QTRY_VERIFY(menuOpen());
+        menu()->setProperty("currentIndex", passageIds.indexOf("highlight"));
+        QCOMPARE(menu()->property("choiceIndex").toInt(), 0); // Over a highlight: on the cross.
+        key(Qt::Key_Right); key(Qt::Key_Right); key(Qt::Key_Right); QCOMPARE(menu()->property("choiceIndex").toInt(), 3);
+        key(Qt::Key_Return); QTRY_VERIFY(!menuOpen());
+        QCOMPARE(bible->property("selectionHighlightColor").toInt(), 3);
+        rightClick(versePoint(2)); QTRY_VERIFY(menuOpen());
+        clickChoice("highlight", "none");
+        QVERIFY(!bible->selectionHighlighted()); QCOMPARE(bible->property("selectionHighlightColor").toInt(), 0);
         // A Visual range completes after an action, exactly like the key.
         navigate("John 1:4"); key(Qt::Key_V, Qt::ShiftModifier); key(Qt::Key_J);
         QVERIFY(prop("verseMode").toBool());

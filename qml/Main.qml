@@ -2680,7 +2680,7 @@ ApplicationWindow {
     function findHintParts() {
         const ready = acceptedSearchQuery.length > 0
         return [[[], findCount], ["N", "next", function() { app.runCommand("nextMatch") }, ready && searchMatches.length > 0],
-            ["Shift+N", "previous", function() { app.navigateSearch(-1, 1) }, ready && searchMatches.length > 0],
+            ["Shift+N", "previous", function() { app.runCommand("previousMatch") }, ready && searchMatches.length > 0],
             ["Escape", "clear", function() { app.clearSearch(); app.readerFocus() }, ready]]
     }
     function followHintParts() {
@@ -2692,6 +2692,23 @@ ApplicationWindow {
             ["Shift+Y", "plain text", function() { app.copyCharSelection(true) }, ready],
             ["O", "swap", app.swapEnds, ready], moreHint]
     }
+    // Highlight, as a row of the highlighters to pick from, after a cross that
+    // erases: enter (or a click beside them) does what x would, and the cursor
+    // starts there (on the cross over a highlight, else on the color used last).
+    function highlightMenuEntry() {
+        const entry = menuAction("highlight", bible.selectionHighlighted ? "Remove highlight" : "Highlight", "highlight")
+        const key = menuKey("highlight"), own = bible.selectionHighlightColor
+        entry.choices = [{ id: "none", text: "Remove highlight", key: key, glyph: "\u2715", enabled: bible.selectionHighlighted,
+            run: function() { if (bible.selectionHighlighted) app.runCommand("highlight") } }]
+            .concat(highlightInks.map(function(ink, index) {
+                const color = index + 1, name = highlightNames[index]
+                return { id: name, text: name.charAt(0).toUpperCase() + name.slice(1), key: color + key, ink: ink, current: own === color,
+                    // (Its own color again changes nothing: the cross erases.)
+                    run: function() { if (bible.selectionHighlightColor !== color) app.highlightPassage(color) } }
+            }))
+        entry.choice = bible.selectionHighlighted ? 0 : Math.max(1, Math.min(highlightInks.length, bible.highlightColor || 1))
+        return entry
+    }
     // What a passage's menu acts on, over its entries.
     function passageMenuTitle() { return (bible.selectionReference || bible.passage) + " · " + bible.versionAbbreviation }
     function passageMenuEntries(sceneX, sceneY) {
@@ -2699,7 +2716,7 @@ ApplicationWindow {
             menuAction("copy", "Copy quotation", "copy"),
             menuAction("copyPlain", "Copy plain text", "copyPlain"),
             menuDivider,
-            menuAction("highlight", bible.selectionHighlighted ? "Remove highlight" : "Highlight", "highlight"),
+            highlightMenuEntry(),
             menuAction("note", bible.noteText.length ? "Edit note" : "Write note", "notes"),
             menuAction("tags", "Tags…", "tags")
         ].concat(undoMenuEntries()).concat([
@@ -4404,22 +4421,16 @@ ApplicationWindow {
     }
     // A book of the version read (bible.books), or null.
     function bookEntry(book) { return Array.from(bible.books).find(function(entry) { return entry.id === book }) || null }
-    // The passage as a breadcrumb for the footer ("John › 3 › 16"), where it
-    // is in the chapter read (a range from it into the next keeps its own
-    // end: "36-4:2"); "" for what is not.
+    // The parts of the footer's passage ("John 3:16"), where it is in the
+    // chapter read: what its text is up to the chapter, and through it (a
+    // click on the chapter lists the book's chapters); "" for what is not.
     function passageCrumb(reference) {
-        const none = { rich: "", plain: "", bookText: "", chapterText: "" }
+        const none = { plain: "", bookText: "", chapterText: "" }
         if (!bible.ready || !reference) return none
         const book = bookName(bible.book), chapter = String(bible.chapter), prefix = book + " " + chapter
         if (!book || (reference !== prefix && !reference.startsWith(prefix + ":"))) return none
-        const verse = reference.slice(prefix.length + 1)
-        function quiet(text) { return '<font color="' + desktop.muted + '">' + KeyNotation.escapeHtml(text) + "</font>" }
-        const mark = " " + quiet("›") + " "
-        return { rich: quiet(book) + mark + (verse ? quiet(chapter) + mark + KeyNotation.escapeHtml(verse) : KeyNotation.escapeHtml(chapter)),
-            plain: book + " › " + chapter + (verse ? " › " + verse : ""), bookText: book + " › ", chapterText: book + " › " + chapter + " › " }
+        return { plain: reference, bookText: book + " ", chapterText: prefix }
     }
-    // A footer text after a quiet dot ("· NET"): what follows the passage.
-    function afterDot(text) { return text ? '<font color="' + desktop.muted + '">·</font>&nbsp;' + KeyNotation.escapeHtml(text) : "" }
     function bookName(book) {
         const found = bookEntry(book)
         return found ? found.name : ""
@@ -7076,8 +7087,7 @@ ApplicationWindow {
         { id: "reselect", group: "Select", title: "Select the earlier range of verses again", sequences: ["G, V"], command: true },
         { id: "chapterFind", group: "Search", title: "Find in chapter", sequences: ["/"], command: true, keywords: "search text" },
         { id: "nextMatch", group: "Search", title: "Next search match", sequences: ["N"] },
-        // shift N is bound once, as notesPanel, which steps a find back while one is on in the reader.
-        { id: "previousMatch", group: "Search", title: "Previous search match (while a find is on)", sequences: ["Shift+N"], explanation: true },
+        { id: "previousMatch", group: "Search", title: "Previous search match", sequences: ["Shift+N"] },
         { id: "bibleSearch", group: "Search", title: "Search Bible", sequences: ["Ctrl+/"], scope: "palette", command: true, keywords: "find text words" },
         { id: "searchScope", group: "Search", title: "Bible search: every version or the one you read", sequences: ["Alt+A"], scope: "search", command: true },
         // Bound by the palette's input itself.
@@ -7118,7 +7128,8 @@ ApplicationWindow {
         { id: "copyTextPlain", group: "Copy", title: "Copy selected text as plain text (else the passage)", sequences: ["Ctrl+Shift+C"] },
         { id: "contextMenu", group: "Copy", title: "Open context menu", sequences: ["Menu", "Shift+F10"] },
         { id: "clickMenu", group: "Copy", title: "Open context menu", sequences: ["RightClick"], explanation: true },
-        { id: "notesPanel", group: "Panels", title: "Notes panel", sequences: ["Shift+N"], scope: "notes", command: true, keywords: "note margin write" },
+        // (w's bigger variant: the panel, where w writes.)
+        { id: "notesPanel", group: "Panels", title: "Notes panel", sequences: ["Shift+W"], scope: "notes", command: true, keywords: "note margin write" },
         { id: "annotations", group: "Panels", title: "Marks panel", sequences: ["Shift+M"], command: true, keywords: "highlights notes tags bookmarks list" },
         // The Desk shows in the Margin, in place of the note (w turns back).
         { id: "desk", group: "Panels", title: "Open Desk", sequences: ["Shift+D"], command: true, keywords: "study page scratch" },
@@ -7691,6 +7702,8 @@ ApplicationWindow {
     property var palettePreview: null
     Timer { id: palettePreviewTimer; objectName: "palettePreviewTimer"; interval: 60; onTriggered: app.readPalettePreview() }
     function readPalettePreview() {
+        // (Kept while a book's grid has the pane: back in the list, it is there at once.)
+        if (paletteChapterGrid) return
         const entry = palettePreviewEntry
         let out = null
         if (entry && entry.book && !entry.chapter) {
@@ -8055,6 +8068,7 @@ ApplicationWindow {
         case "topVerse": alignCurrentVerse("top"); break
         case "bottomVerse": alignCurrentVerse("bottom"); break
         case "nextMatch": navigateSearch(1, count); break
+        case "previousMatch": navigateSearch(-1, count); break
         case "commands": showPaletteMode("commands"); break
         case "resume": openPalette(false, true); break
         case "previousChapter": chapterStep(-count); break
@@ -8156,8 +8170,7 @@ ApplicationWindow {
         case "lineReset": bible.setLineHeight(1.5); break
         case "settings": settingsDialog.open(); break
         case "annotations": case "notes": case "desk": turnMargin(action); break
-        // (shift N: Vim's previous match while a find is on in the reader.)
-        case "notesPanel": if (acceptedSearchQuery.length && readerKeys) navigateSearch(-1, count); else turnMargin("notes"); break
+        case "notesPanel": turnMargin("notes"); break
         case "toggleDesk": addPassageToDesk(); break
         case "cleanDesk": requestCleanDesk(); break
         case "highlight": highlightPassage(counted ? count : 0); break
@@ -10690,10 +10703,12 @@ ApplicationWindow {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: app.footerMargin
         x: app.modeTakesFooter ? app.footerMargin : leftActions.x + leftActions.width + app.footerGroupGap / 2
-        width: Math.max(0, (app.modeTakesFooter ? app.stageWidth - app.footerMargin : locationControls.x - app.footerGroupGap / 2) - x)
+        // (A keyboard mode's line shows at once: a toast then has the row's end, and the line the rest.)
+        width: Math.max(0, (app.modeTakesFooter ? app.stageWidth - app.footerMargin - (toastFrame.visible ? toastFrame.width + app.footerGroupGap : 0)
+            : locationControls.x - app.footerGroupGap / 2) - x)
         height: app.footerHeight
         visible: app.headerMode.length > 0 && !app.findPromptOpen
-        opacity: 1 - toastFrame.opacity
+        opacity: app.modeTakesFooter ? 1 : 1 - toastFrame.opacity
         ModeHeader {
             id: pendingStatus
             objectName: "pendingStatus"
@@ -10785,10 +10800,8 @@ ApplicationWindow {
             objectName: "passageControl"
             width: Math.max(0, locationControls.width - locationControls.fixedWidth)
             text: bible.ready ? (bible.selectionReference || bible.passage) : "Open a passage"
-            // A breadcrumb (book › chapter › verse): a click on the chapter
-            // lists the book's chapters; on the rest, the passage palette.
+            // A click on the chapter lists the book's chapters; on the rest, the passage palette.
             readonly property var crumb: app.passageCrumb(text)
-            richText: crumb.rich
             label: (app.hasSelection ? bible.selectionReference : bible.passage) + " · Open passage"
             keys: app.keyText("books")
             available: !bible.busy && !app.modalOpen
@@ -10797,7 +10810,7 @@ ApplicationWindow {
             TextMetrics { id: crumbAll; font: passageControl.font; text: passageControl.crumb.plain }
             // Which part the last press was on: "book", "chapter", or "" (the verse, or the keyboard).
             function pressedPart() {
-                if (!crumb.rich.length || !pressed && !hovered) return ""
+                if (!crumb.plain.length || !pressed && !hovered) return ""
                 const x = pressX - (width - crumbAll.advanceWidth) / 2
                 return x < 0 || x > crumbAll.advanceWidth ? "" : x < crumbBook.advanceWidth ? "book" : x < crumbChapter.advanceWidth ? "chapter" : ""
             }
@@ -10827,7 +10840,6 @@ ApplicationWindow {
             objectName: "versionControl"
             width: Math.min(implicitWidth, locationControls.availableWidth * 0.4)
             text: bible.versionAbbreviation + (app.following ? " ⇄ " + app.followPartner : "")
-            richText: app.afterDot(text)
             label: bible.edition + (app.following ? ", following " + app.followPartner : "") + " · Switch version"
             keys: app.keyText("switchVersion")
             visible: bible.ready
@@ -11853,31 +11865,41 @@ ApplicationWindow {
                         ScrollBar.vertical: OverlayScrollbar { objectName: "paletteChaptersScrollbar" }
                         Keys.onReturnPressed: app.acceptPalette()
                         Keys.onEnterPressed: app.acceptPalette()
-                        delegate: ItemDelegate {
+                        // (The preview's cell again, piece for piece, so no number moves as the keyboard comes in.)
+                        delegate: Item {
                             id: chapterCell
                             required property var modelData
                             required property int index
                             objectName: "paletteChapter" + modelData.chapter
                             width: paletteChapters.cellWidth
                             height: paletteChapters.cellHeight
-                            padding: 0
-                            highlighted: GridView.isCurrentItem
-                            focusPolicy: Qt.NoFocus
+                            readonly property bool highlighted: GridView.isCurrentItem
                             readonly property bool here: modelData.book === bible.book && modelData.chapter === bible.chapter
-                            onClicked: app.activatePaletteEntry(modelData)
-                            contentItem: Label {
+                            Accessible.role: Accessible.Button
+                            Accessible.name: modelData.title
+                            Accessible.onPressAction: app.activatePaletteEntry(modelData)
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.margins: 1
+                                visible: chapterCell.highlighted || chapterCellMouse.containsMouse
+                                color: chapterCell.highlighted ? app.tint(desktop.accent, 0.22) : desktop.surface
+                                radius: Math.min(desktop.cornerRadius, height / 2)
+                            }
+                            Text {
+                                anchors.centerIn: parent
                                 text: chapterCell.modelData.chapter
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                                color: chapterCell.here ? desktop.accent : desktop.foreground
+                                textFormat: Text.PlainText
+                                font.family: desktop.fontFamily
                                 font.pixelSize: 12 * app.scale
+                                color: chapterCell.here ? desktop.accent : desktop.foreground
                             }
-                            background: Rectangle {
-                                anchors.fill: parent; anchors.margins: 1
-                                radius: Math.min(desktop.cornerRadius, width / 2, height / 2)
-                                color: chapterCell.highlighted ? app.tint(desktop.accent, 0.22) : chapterCell.hovered ? desktop.surface : "transparent"
+                            MouseArea {
+                                id: chapterCellMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: app.activatePaletteEntry(chapterCell.modelData)
                             }
-                            Accessible.name: chapterCell.modelData.title
                         }
                     }
                 }
@@ -13484,8 +13506,8 @@ ApplicationWindow {
     // page's own colour.
     Rectangle {
         parent: Overlay.overlay
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.horizontalCenterOffset: -app.chromeDock / 2
+        // At the footer's middle; at its end while a keyboard mode's line has the row.
+        x: Math.round(app.modeTakesFooter ? parent.width - app.chromeDock - app.footerMargin - width : (parent.width - app.chromeDock - width) / 2)
         anchors.bottom: parent.bottom
         anchors.bottomMargin: app.footerMargin
         // (The text's room comes from the window, never from this frame: no layout loop.)

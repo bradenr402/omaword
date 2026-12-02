@@ -864,9 +864,8 @@ private slots:
         navigate("John 2:35"); QTRY_VERIFY(!prop("searchSegments").toList().isEmpty());
         QCOMPARE(bible->cursorVerse(), 35); QCOMPARE(prop("searchMatchIndex").toInt(), -1);
         key(Qt::Key_N); QCOMPARE(bible->cursorVerse(), 50);
-        // With no find on, shift N is the Notes panel's key.
-        key(Qt::Key_Escape); QTRY_VERIFY(prop("acceptedSearchQuery").toString().isEmpty());
-        key(Qt::Key_N, Qt::ShiftModifier); QTRY_VERIFY(prop("notesOpen").toBool());
+        // shift W is the Notes panel's key, a find on or not.
+        key(Qt::Key_W, Qt::ShiftModifier); QTRY_VERIFY(prop("notesOpen").toBool());
         QCOMPARE(bible->cursorVerse(), 50);
         key(Qt::Key_Escape); key(Qt::Key_Escape); QTRY_VERIFY(!prop("notesOpen").toBool());
     }
