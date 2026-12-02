@@ -278,10 +278,11 @@ function highlighterBand(ctx, rect, s, scale, opts) {
 // line's top (text sits at the top of its line box). {top, height, xHeight}
 function highlightBand(ascent, descent, xHeight) {
     const x = xHeight > 0 ? xHeight : ascent * 0.5
-    // The lower half of the letters: from the middle of the x-height to a
-    // little below the baseline, so the tops of the words stay on the page.
-    const top = Math.max(0, ascent - 0.6 * x)
-    return { top: top, height: ascent + 0.45 * descent - top, xHeight: x }
+    // The lower half of the line: from the middle of the x-height down
+    // through the descenders, so the stroke lies under the words (their tops
+    // stay on the page) and never reads as a line struck through them.
+    const top = Math.max(0, ascent - 0.5 * x)
+    return { top: top, height: ascent + 0.9 * descent - top, xHeight: x }
 }
 
 // A selection's dotted underline (DottedUnderline): the dots' size at a

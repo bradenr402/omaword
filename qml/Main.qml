@@ -8781,12 +8781,25 @@ ApplicationWindow {
                         Canvas {
                             id: ribbonTab
                             objectName: "ribbonTab"
-                            // Where its verse's first line is (-1: not laid out now).
-                            readonly property real at: {
-                                readerColumn.height; blockLoader.height; app.rowsFirst; app.rowsEnd; app.readerScale; bible.lineHeight
-                                if (!app.ribbonHere || !bible.verses.length) return -1
+                            // Where its verse's first line is (-1: not laid out now): measured
+                            // once the text is laid out, and again as its layout changes.
+                            property real at: -1
+                            readonly property var placeKey: [app.ribbonHere, bible.ribbon.start, bible.ribbon.chapter, bible.ribbon.book,
+                                readerColumn.height, blockLoader.height, app.rowsFirst, app.rowsEnd, app.readerScale, bible.lineHeight, bible.readingMode]
+                            onPlaceKeyChanged: ribbonPlace.restart()
+                            Timer { id: ribbonPlace; interval: 0; onTriggered: ribbonTab.place() }
+                            Connections {
+                                target: blockLoader.item
+                                function onBuilt() { ribbonPlace.restart() }
+                                function onLayoutRefreshed() { ribbonPlace.restart() }
+                            }
+                            Connections { target: bible; function onVersesChanged() { ribbonPlace.restart() } }
+                            function place() {
+                                if (!app.ribbonHere || !bible.verses.length) { at = -1; return }
+                                const block = blockLoader.item as BlockReader
+                                if (block && block.building) return
                                 const extent = app.measureVerse(bible.ribbon.start || bible.verses[0].number)
-                                return extent ? extent.top : -1
+                                at = extent ? extent.top : -1
                             }
                             visible: app.ribbonHere && at >= 0
                             // Placing it (shift R) lifts it away and drops it
@@ -8795,8 +8808,10 @@ ApplicationWindow {
                             opacity: app.focusDimmedOpacity * Math.max(0, Math.min(1, 1 + drop / (height + 2)))
                             width: Math.round(8 * app.readerScale)
                             height: Math.round(1.15 * app.readerSize * app.readerScale)
-                            x: Math.round(4 * app.readerScale)
-                            y: at + Math.max(0, (app.readerLineHeight - height) / 2) + drop
+                            // (The column is a positioner: the ribbon is beside it, in its parent, at its verse.)
+                            parent: readerColumn.parent
+                            x: readerColumn.x + Math.round(4 * app.readerScale)
+                            y: readerColumn.y + app.columnHold + at + Math.max(0, (app.readerLineHeight - height) / 2) + drop
                             z: 3
                             readonly property color fill: desktop.accent
                             onFillChanged: requestPaint()
@@ -11635,7 +11650,7 @@ ApplicationWindow {
                                 // (A line break is one character, as the space that stands for it.)
                                 readonly property string words: visible ? String(paletteEntry.modelData.text || "").replace(/\n/g, " ") : ""
                                 readonly property string before: segment ? words.slice(0, segment.start) : ""
-                                readonly property real referenceWidth: Math.round(width * 0.23)
+                                readonly property real referenceWidth: Math.round(Math.max(width * 0.27, 112 * app.scale))
                                 readonly property real matchX: referenceWidth + Math.round((width - referenceWidth) * (segment ? 0.4 : 0))
                                 readonly property color quiet: paletteEntry.highlighted ? desktop.foreground : desktop.muted
                                 Text {
@@ -11759,7 +11774,7 @@ ApplicationWindow {
                         horizontalAlignment: TextEdit.AlignLeft
                         readOnly: true; selectByMouse: false; activeFocusOnPress: false
                         enabled: false
-                        color: desktop.foreground; font.pixelSize: 13 * app.scale
+                        color: desktop.foreground; font.family: desktop.fontFamily; font.pixelSize: 13 * app.scale
                     }
                 }
             }

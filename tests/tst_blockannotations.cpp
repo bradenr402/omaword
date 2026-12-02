@@ -381,8 +381,8 @@ ApplicationWindow {
                 // under the lower half of the letters: lightly inked mid-band,
                 // clear (tint only) at the line's top, never a bar left of the text.
                 QFontMetricsF metrics(body->property("font").value<QFont>());
-                const double top = qMax(0.0, metrics.ascent() - 0.6 * metrics.xHeight());
-                const double bandHeight = metrics.ascent() + 0.45 * metrics.descent() - top;
+                const double top = qMax(0.0, metrics.ascent() - 0.5 * metrics.xHeight());
+                const double bandHeight = metrics.ascent() + 0.9 * metrics.descent() - top;
                 QVERIFY(bandHeight > 0.5 * metrics.xHeight() && bandHeight < metrics.ascent());
                 const int x = qCeil(r["x"].toDouble()) + 5 + qMin(12, int(r["width"].toDouble() / 2));
                 const int mid = qFloor(r["y"].toDouble() + top + bandHeight / 2);

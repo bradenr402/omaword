@@ -643,8 +643,17 @@ private slots:
         QCOMPARE(item("ribbonTab")->property("drop").toDouble(), 0.0);
         // It is a small bookmark in the gutter, on the first line of its verse.
         const auto ribbonAt = [&] { return item("ribbonTab")->property("at").toDouble(); };
-        QVERIFY(item("ribbonTab")->parentItem() == item("readerColumn"));
-        QVERIFY(item("ribbonTab")->x() + item("ribbonTab")->width() < prop("verseGutter").toDouble() / 2);
+        QVERIFY(item("ribbonTab")->parentItem() == item("readerColumn")->parentItem());
+        QVERIFY(item("ribbonTab")->x() - item("readerColumn")->x() + item("ribbonTab")->width() < prop("verseGutter").toDouble() / 2);
+        // (Beside the first line of its verse: the cursor's, which it was placed at.)
+        {
+            QVariant measured;
+            QVERIFY(QMetaObject::invokeMethod(window, "measureVerse", Q_RETURN_ARG(QVariant, measured), Q_ARG(QVariant, 5)));
+            const auto extent = value(measured).toMap();
+            QVERIFY(extent.contains("top"));
+            const double top = item("readerColumn")->y() + extent["top"].toDouble();
+            QVERIFY2(item("ribbonTab")->y() >= top - 1 && item("ribbonTab")->y() < extent["bottom"].toDouble() + item("readerColumn")->y(), qPrintable(QString("%1 %2").arg(item("ribbonTab")->y()).arg(top)));
+        }
         QVERIFY(item("ribbonTab")->height() > item("ribbonTab")->width());
         QVERIFY(prop("ribbonHere").toBool());
         const double atFive = ribbonAt(); QVERIFY(atFive > 0);

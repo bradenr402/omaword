@@ -178,7 +178,8 @@ Item {
             tagRanges: v.tagRanges, footnotes: v.footnotes,
             noteRanges: Array.from(v.noteRanges || []).map(function(r) { return [r.reference, r.continuesBefore, r.continuesAfter] }) }
     }))
-    readonly property string contentKey: versesKey + (controller.wordsOfJesusColor || "") + numbers + headings + backend.lineHeight + mode + focusLayout + noteMarks + controller.readerSize + root.readerScale
+    // (The inks the text is built in are in the key: a theme change builds it again.)
+    readonly property string contentKey: versesKey + (controller.wordsOfJesusColor || "") + quietInk + theme.accent + numbers + headings + backend.lineHeight + mode + focusLayout + noteMarks + controller.readerSize + root.readerScale
     height: body.height
     onContentKeyChanged: if (!destroying) rebuildTimer.restart()
     // The text's size and width are those of its last build: a new text
