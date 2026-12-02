@@ -813,9 +813,22 @@ private slots:
             QVERIFY(item("outlineEntry:31")->property("isCurrent").toBool());
             QVERIFY(!item("outlineEntry:1")->property("isCurrent").toBool());
             QCOMPARE(outline->mapToScene(QPointF(0, 0)), before);
-            // The chapter title heads the outline, larger and bolder than sections.
+            // The sections hang on a rail, each with the verse it starts at.
+            QCOMPARE(item("outlineEntryVerse:31")->property("text").toString(), QString("31"));
+            QVERIFY(item("outlineEntryVerse:31")->isVisible());
+            QCOMPARE(item("outlineEntryVerse:31")->property("color").value<QColor>(), desktop->property("accent").value<QColor>());
+            QVERIFY(item("outlineEntryVerse:1")->property("color").value<QColor>() != desktop->property("accent").value<QColor>());
+            QVERIFY(item("outlineEntryVerse:31")->x() >= item("outlineEntryText:31")->x() + item("outlineEntryText:31")->width());
+            // The book's name heads the outline, larger and bolder than sections,
+            // over a grid of its chapters: the one read is marked.
             auto title = item("outlineTitleText");
-            QCOMPARE(title->property("text").toString(), bible->passage());
+            QCOMPARE(title->property("text").toString(), QString("John"));
+            QVERIFY(item("outlineChapters")->isVisible());
+            QVERIFY(item("outlineChapter:3")->property("isCurrent").toBool());
+            QVERIFY(!item("outlineChapter:2")->property("isCurrent").toBool());
+            QVERIFY(item("outlineTitle")->y() < item("outlineChapters")->y());
+            QVERIFY(item("outlineChapters")->y() < item("outlineEntry:1")->y());
+            QVERIFY(!item(QString("outlineChapter:%1").arg(bible->chapterCount() + 1)));
             QCOMPARE(bible->passage(), QString("John 3"));
             QVERIFY(item("outlineTitle")->y() < item("outlineEntry:1")->y());
             QVERIFY(title->property("font").value<QFont>().pixelSize() > 12.5 * window->property("readerScale").toDouble() + 1);
@@ -830,12 +843,16 @@ private slots:
             // the title is current.
             navigate("John 1:2"); QTRY_VERIFY(outlineShown());
             QTRY_COMPARE(window->property("outlineCurrent").toInt(), 0);
-            QCOMPARE(item("outlineTitleText")->property("text").toString(), QString("John 1"));
+            QCOMPARE(item("outlineTitleText")->property("text").toString(), QString("John"));
             QVERIFY(item("outlineTitle")->property("isCurrent").toBool());
             QVERIFY(item("outlineTitleMark")->isVisible());
             QVERIFY(!item("outlineEntry:4")->property("isCurrent").toBool());
             navigate("John 1:5"); QTRY_COMPARE(window->property("outlineCurrent").toInt(), 4);
             QVERIFY(!item("outlineTitle")->property("isCurrent").toBool());
+            // A click in the grid opens that chapter, a History jump as the palette's is.
+            click(item("outlineChapter:3"));
+            QTRY_COMPARE(bible->passage(), QString("John 3"));
+            QTRY_VERIFY(item("outlineChapter:3")->property("isCurrent").toBool());
         }
     }
     // Whole book: a step into a chapter shown beside brings its view to the
@@ -1053,6 +1070,8 @@ private slots:
         navigate("John 3:2");
         QTRY_VERIFY(outlineShown());
         QCOMPARE(item("outlineTitleText")->property("text").toString(), QString("John"));
+        // (Its entries are the chapters: no grid of them.)
+        QVERIFY(!item("outlineChapters")->isVisible());
         for (const QString key : {"1:0", "1:4", "2:0", "3:0", "3:16", "4:0", "4:52"}) QVERIFY2(item("outlineEntry:" + key), qPrintable(key));
         QCOMPARE(item("outlineEntryText:3:0")->property("text").toString().remove(QChar(0x200e)), QString("John 3"));
         QVERIFY(item("outlineEntryText:3:16")->x() > item("outlineEntryText:3:0")->x());
@@ -1093,8 +1112,9 @@ private slots:
         key(Qt::Key_BraceLeft); QTRY_COMPARE(bible->selectionReference(), QString("John 1:35"));
         // Off: the chapter's own outline again.
         bible->setReadingSpan("chapter");
-        QTRY_COMPARE(item("outlineTitleText")->property("text").toString(), QString("John 1"));
-        QVERIFY(item("outlineEntry:4")); QVERIFY(!item("outlineEntry:3:0"));
+        QTRY_VERIFY(item("outlineChapters")->isVisible());
+        QCOMPARE(item("outlineTitleText")->property("text").toString(), QString("John"));
+        QTRY_VERIFY(item("outlineEntry:4")); QVERIFY(!item("outlineEntry:3:0"));
         bible->setChapterOutline(false);
     }
     void outlineScrollsToCurrentWhenTall() {

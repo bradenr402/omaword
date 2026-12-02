@@ -8990,7 +8990,11 @@ ApplicationWindow {
                     width: app.marginSpace.outline.width
                     height: Math.max(0, reading.height - app.floatingSafety - y - 12 * app.readerScale)
                     headings: app.outlineHeadings
-                    title: app.bookWindow ? app.bookName(app.outlineBook) : bible.passage
+                    title: app.bookName(app.bookWindow ? app.outlineBook : bible.book)
+                    chapters: app.bookWindow ? 0 : bible.chapterCount
+                    chapter: bible.chapter
+                    chapterTip: "Open this chapter"
+                    onChapterActivated: function(number) { if (number !== bible.chapter) app.openChapter(bible.book, number) }
                     page: app.bookWindow ? (app.bookOrder[app.outlineBook] || 0) + 1 : 0
                     current: app.outlineCurrent
                     theme: desktop

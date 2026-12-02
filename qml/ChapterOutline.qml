@@ -5,7 +5,8 @@ import QtQuick
 import OmaWord.Reader 1.0
 // qmllint enable import
 
-// Chapter outline: the book and chapter over its section headings in the left
+// Chapter outline: the book over a grid of its chapters and the section
+// headings of the one read, on a rail with their start verses, in the left
 // margin (in the whole book, the book over its chapters, each with its
 // headings under it). It stays put while the reader scrolls, highlights the
 // current section (the title before the first heading), and scrolls itself to
@@ -35,6 +36,12 @@ Item {
     // Tooltips naming the keyboard equivalents (the app fills in its keys).
     property string titleTip: ""
     property string entryTip: ""
+    // The book's chapters, a small grid under the title (0: none, as in the
+    // whole book, whose entries are its chapters), and the one read.
+    property int chapters: 0
+    property int chapter: 0
+    property string chapterTip: ""
+    signal chapterActivated(int number)
     signal activated(var entry)
     signal activatedTop()
     function entryKey(entry) { return entry.key !== undefined ? entry.key : entry.verse }
@@ -250,6 +257,60 @@ Item {
                     text: root.titleTip
                 }
             }
+            // The chapters of the book: a click opens one.
+            Grid {
+                id: chapterGrid
+                objectName: list.names + "outlineChapters"
+                readonly property real cell: Math.floor(column.width / 7)
+                visible: root.chapters > 1
+                columns: 7
+                bottomPadding: 8 * root.uiScale
+                Repeater {
+                    model: chapterGrid.visible ? root.chapters : 0
+                    delegate: Item {
+                        id: chapterCell
+                        required property int index
+                        readonly property bool isCurrent: index + 1 === root.chapter
+                        objectName: list.names + "outlineChapter:" + (index + 1)
+                        width: chapterGrid.cell
+                        height: Math.round(22 * root.uiScale)
+                        Accessible.role: Accessible.Button
+                        Accessible.name: "Chapter " + (index + 1) + (isCurrent ? ", current" : "")
+                        Accessible.onPressAction: root.chapterActivated(index + 1)
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: chapterCell.isCurrent || chapterMouse.containsMouse
+                            color: Qt.rgba(root.theme.accent.r, root.theme.accent.g, root.theme.accent.b, chapterCell.isCurrent ? 0.2 : 0.08)
+                            radius: Math.min(root.theme.cornerRadius || 0, height / 2)
+                        }
+                        Text {
+                            anchors.centerIn: parent
+                            text: chapterCell.index + 1
+                            textFormat: Text.PlainText
+                            font.family: root.theme.fontFamily
+                            font.pixelSize: 12 * root.uiScale
+                            color: chapterCell.isCurrent ? root.theme.accent : chapterMouse.containsMouse ? root.theme.foreground : root.theme.muted
+                        }
+                        MouseArea {
+                            id: chapterMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.chapterActivated(chapterCell.index + 1)
+                        }
+                        Loader {
+                            active: chapterMouse.containsMouse && root.chapterTip.length > 0
+                            sourceComponent: AppToolTip {
+                                parent: chapterCell
+                                theme: root.theme
+                                uiScale: root.uiScale
+                                visible: true
+                                text: root.chapterTip
+                            }
+                        }
+                    }
+                }
+            }
             Repeater {
                 id: entries
                 model: list.headings
@@ -274,21 +335,41 @@ Item {
                         color: Qt.rgba(root.theme.accent.r, root.theme.accent.g, root.theme.accent.b, 0.11)
                         radius: Math.min(root.theme.cornerRadius || 0, height / 2)
                     }
+                    // The rail the sections hang on; the accent tick is the one read.
+                    Rectangle {
+                        width: 1
+                        height: parent.height
+                        color: root.theme.border
+                    }
                     Rectangle {
                         objectName: list.names + "outlineCurrentMark"
                         visible: entry.isCurrent
                         x: 0
-                        y: 5 * root.uiScale
+                        y: 2 * root.uiScale
                         width: 2 * root.uiScale
-                        height: label.implicitHeight
+                        height: parent.height - 2 * y
                         color: root.theme.accent
+                    }
+                    // Where the section starts.
+                    Text {
+                        id: startVerse
+                        objectName: list.names + "outlineEntryVerse:" + entry.key
+                        visible: !entry.chapter && entry.modelData.verse > 0
+                        anchors.right: parent.right
+                        y: label.y + (label.font.pixelSize - font.pixelSize) / 2
+                        text: visible ? entry.modelData.verse : ""
+                        textFormat: Text.PlainText
+                        font.family: root.theme.fontFamily
+                        font.pixelSize: 11 * root.uiScale
+                        color: entry.isCurrent ? root.theme.accent
+                            : Qt.rgba(root.theme.muted.r, root.theme.muted.g, root.theme.muted.b, 0.7)
                     }
                     Text {
                         id: label
                         objectName: list.names + "outlineEntryText:" + entry.key
                         x: (entry.modelData.level === 1 ? 22 : 10) * root.uiScale
                         y: 5 * root.uiScale
-                        width: parent.width - x
+                        width: parent.width - x - (startVerse.visible ? startVerse.implicitWidth + 8 * root.uiScale : 0)
                         // An LRM keeps a Hebrew-first heading ("א Aleph") in an
                         // LTR paragraph, as the reader shows it; display only.
                         text: entry.modelData.text.split("\n").map(function(line) { return "\u200E" + line }).join("\n")
