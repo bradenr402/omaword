@@ -106,6 +106,10 @@ Popup {
             id: rowList
             objectName: "peekRows"
             KineticScroll { animated: !!card.theme.animations }
+            // Compare: the column of names is as wide as its longest ("NET · reading"), to a limit.
+            FontMetrics { id: nameMetrics; font.family: card.theme.fontFamily; font.pixelSize: 12 * card.uiScale; font.weight: Font.Medium }
+            readonly property real nameColumn: card.kind !== "compare" ? 0
+                : Math.min(0.45 * width, Math.ceil(card.rows.reduce(function(widest, entry) { return Math.max(widest, nameMetrics.advanceWidth(entry.title)) }, 0)) + 18 * card.uiScale)
             visible: card.rows.length > 0 && !card.strip
             Layout.fillWidth: true
             Layout.preferredHeight: visible ? Math.min(contentHeight, 0.5 * ((card.parent as Item)?.height ?? 600)) : 0
@@ -123,7 +127,7 @@ Popup {
                 readonly property bool current: index === card.currentRow
                 // Compare: the version's name in a column of its own, its words beside it.
                 readonly property bool beside: card.kind === "compare"
-                readonly property real nameWidth: beside ? Math.round(92 * card.uiScale) : 0
+                readonly property real nameWidth: beside ? rowList.nameColumn : 0
                 // Word study: the word heads the list, and its verses are a line each.
                 readonly property bool head: card.kind === "wordVerses" && index === 0
                 readonly property bool verseLine: card.kind === "wordVerses" && index > 0

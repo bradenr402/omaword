@@ -40,7 +40,7 @@ To update, `git pull`, run `bin/build` and `bin/install` again, and launch OmaWo
 - `j` `k` step through verses, `h` `l` through chapters, and `ctrl k` goes to any passage (`jn316` works).
 - `shift V` selects verses and `v` characters (so does a drag), Vim style; `x` highlights (`2x` in green, `3x` cyan, `4x` red, and `1x` yellow again), `w` writes a note, `t` tags, `y` copies, and `u` undoes.
 - `/` finds in the chapter, `ctrl /` searches the Bible, and `ctrl space` runs any command.
-- `shift M` lists your marks, `shift S` shows cross-references, `shift I` a commentary, and `d` adds the passage to the Desk, a study page (`shift D`); `tab` steps through the side panel's tabs.
+- `shift N` opens Notes, `shift M` lists your marks, `shift S` shows cross-references, `shift I` a commentary, and `d` adds the passage to the Desk, a study page (`shift D`); `tab` steps through the side panel's tabs.
 - `s` shows the verse's Greek or Hebrew words, and `enter` there studies one: its meaning, and every verse with it.
 - `shift R` places your ribbon and `r` returns to it; `[` and `]` step back and forward through the passages you jumped to.
 - `f` dims all but the current verse, `alt b` shows the whole book, then the whole Bible, `alt c` changes how the cursor verse is shown, and `ctrl ,` opens Settings.
@@ -121,7 +121,7 @@ Generated from the action catalog by `bin/shortcuts`; alternatives are separated
 
 - `/`: Find in chapter
 - `n`: Next search match
-- `shift N`: Previous search match
+- `shift N`: Previous search match (while a find is on)
 - `ctrl /`: Search Bible
 - `alt a`: Bible search: every version or the one you read
 - `ctrl ↓` · `ctrl ↑`: Bible search: next book, previous book
@@ -164,6 +164,7 @@ Generated from the action catalog by `bin/shortcuts`; alternatives are separated
 
 ### Panels
 
+- `shift N`: Notes panel
 - `shift M`: Marks panel
 - `shift D`: Open Desk
 - `shift S`: See also panel

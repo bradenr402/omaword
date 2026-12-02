@@ -3230,14 +3230,14 @@ private slots:
         QCOMPARE(current->width(), results->width() - item("keybindingScrollbar")->width());
         key(Qt::Key_Escape); QTRY_VERIFY(!shown("helpDialog"));
         // A book's chapter grid names its key back: backspace returns
-        // to the books; with a number typed ← moves the caret. ↑ on Back is an error.
+        // to the books; with a number typed ← moves the caret. ↑ on its first row is the top.
         run("books"); QTRY_VERIFY(opened("passagePalette"));
         type("John"); key(Qt::Key_Right); QTRY_VERIFY(prop("paletteBook").toInt() > 0);
         QVERIFY(object("paletteHints")->property("plainText").toString().contains("backspace books"));
         type("3"); window->setProperty("paletteArrowUsed", false);
         QTRY_VERIFY(!prop("paletteLeftGoesBack").toBool());
         key(Qt::Key_Left); QVERIFY(prop("paletteBook").toInt() > 0);
-        item("paletteBack")->forceActiveFocus(); key(Qt::Key_Up); QCOMPARE(lastSound(), QString("error"));
+        key(Qt::Key_Up); QCOMPARE(lastSound(), QString("boundary")); // (Its first row is the top: beside the books there is no Back.)
         key(Qt::Key_Escape); QTRY_VERIFY(!shown("passagePalette"));
         // Mouse: an unavailable command row reads muted; a click sounds the error.
         bible->clearSelection(); run("commands"); QTRY_VERIFY(opened("passagePalette"));

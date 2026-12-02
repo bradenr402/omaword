@@ -334,7 +334,21 @@ ApplicationWindow {
     property bool paletteHistory: false
     // A book's chapters are a grid of numbers (paletteChapters); everything
     // else is a list (paletteResults). paletteList is the one showing.
-    readonly property int paletteColumns: 5
+    // In the pane beside the list, which stays (its book chosen); in a
+    // window too narrow for the pane beside, the grid has the list's place.
+    readonly property bool paletteGridInPane: paletteChapterGrid && palettePaneBeside
+    function paletteColumnsFor(width) { return Math.max(4, Math.min(10, Math.floor(width / (30 * scale)))) }
+    readonly property int paletteColumns: paletteColumnsFor(paletteChapters.width)
+    onPaletteGridInPaneChanged: Qt.callLater(app.holdPaletteBook)
+    onPaletteBookChanged: Qt.callLater(app.holdPaletteBook)
+    // The list's cursor on the book whose chapters the pane shows.
+    function holdPaletteBook() {
+        if (!paletteGridInPane) return
+        const row = Array.from(paletteResults.model).findIndex(function(entry) { return entry.book === paletteBook && !entry.recent })
+        if (row < 0) return
+        paletteResults.currentIndex = row
+        paletteResults.positionViewAtIndex(row, ListView.Contain)
+    }
     readonly property bool paletteChapterGrid: !paletteTextMode && paletteBook > 0 && !referenceInput.text.trim().startsWith(">")
     readonly property Item paletteList: paletteChapterGrid ? paletteChapters : paletteResults
     property bool paletteArrowUsed: false
@@ -651,7 +665,7 @@ ApplicationWindow {
     // keyboard to it; another panel's key turns the Margin to that panel.
     readonly property string sidePanel: notesOpen ? "notes" : deskOpen ? "desk" : marksOpen ? "annotations"
         : relatedOpen ? "related" : commentaryOpen ? "commentary" : ""
-    readonly property var panelActions: ["notes", "annotations", "desk", "related", "commentary"]
+    readonly property var panelActions: ["notes", "notesPanel", "annotations", "desk", "related", "commentary"]
     // With the keyboard in a side panel, these keys still act, over it:
     // palettes, dialogs, and reading toggles.
     readonly property var panelLeavingActions: ["books", "history", "bibleSearch", "commands", "help", "settings", "switchVersion",
@@ -2666,7 +2680,7 @@ ApplicationWindow {
     function findHintParts() {
         const ready = acceptedSearchQuery.length > 0
         return [[[], findCount], ["N", "next", function() { app.runCommand("nextMatch") }, ready && searchMatches.length > 0],
-            ["Shift+N", "previous", function() { app.runCommand("previousMatch") }, ready && searchMatches.length > 0],
+            ["Shift+N", "previous", function() { app.navigateSearch(-1, 1) }, ready && searchMatches.length > 0],
             ["Escape", "clear", function() { app.clearSearch(); app.readerFocus() }, ready]]
     }
     function followHintParts() {
@@ -7062,7 +7076,8 @@ ApplicationWindow {
         { id: "reselect", group: "Select", title: "Select the earlier range of verses again", sequences: ["G, V"], command: true },
         { id: "chapterFind", group: "Search", title: "Find in chapter", sequences: ["/"], command: true, keywords: "search text" },
         { id: "nextMatch", group: "Search", title: "Next search match", sequences: ["N"] },
-        { id: "previousMatch", group: "Search", title: "Previous search match", sequences: ["Shift+N"] },
+        // shift N is bound once, as notesPanel, which steps a find back while one is on in the reader.
+        { id: "previousMatch", group: "Search", title: "Previous search match (while a find is on)", sequences: ["Shift+N"], explanation: true },
         { id: "bibleSearch", group: "Search", title: "Search Bible", sequences: ["Ctrl+/"], scope: "palette", command: true, keywords: "find text words" },
         { id: "searchScope", group: "Search", title: "Bible search: every version or the one you read", sequences: ["Alt+A"], scope: "search", command: true },
         // Bound by the palette's input itself.
@@ -7103,6 +7118,7 @@ ApplicationWindow {
         { id: "copyTextPlain", group: "Copy", title: "Copy selected text as plain text (else the passage)", sequences: ["Ctrl+Shift+C"] },
         { id: "contextMenu", group: "Copy", title: "Open context menu", sequences: ["Menu", "Shift+F10"] },
         { id: "clickMenu", group: "Copy", title: "Open context menu", sequences: ["RightClick"], explanation: true },
+        { id: "notesPanel", group: "Panels", title: "Notes panel", sequences: ["Shift+N"], scope: "notes", command: true, keywords: "note margin write" },
         { id: "annotations", group: "Panels", title: "Marks panel", sequences: ["Shift+M"], command: true, keywords: "highlights notes tags bookmarks list" },
         // The Desk shows in the Margin, in place of the note (w turns back).
         { id: "desk", group: "Panels", title: "Open Desk", sequences: ["Shift+D"], command: true, keywords: "study page scratch" },
@@ -7283,6 +7299,9 @@ ApplicationWindow {
     readonly property bool paletteLeftGoesBack: !paletteTextMode && (paletteBook > 0 || paletteHistory)
         && (!referenceInput.activeFocus || (referenceInput.selectedText.length === 0
             && (!referenceInput.text.length || referenceInput.cursorPosition === 0 || paletteArrowUsed)))
+    // The list's cursor is on a book with chapters to choose from.
+    readonly property bool paletteBookAtCursor: { const entry = !paletteTextMode && !paletteHistory && paletteBook === 0 ? paletteResults.model[paletteResults.currentIndex] : null
+        return !!entry && !!entry.book && !entry.chapter && !entry.recent && !entry.action }
     function paletteHintParts() {
         if (paletteHistory && !paletteTextMode && !referenceInput.text.trim().startsWith(">")) {
             const entry = paletteResults.model[paletteResults.currentIndex]
@@ -7295,7 +7314,8 @@ ApplicationWindow {
         return [["Return", "select", app.acceptPalette, !!paletteDestination.entry || paletteResolution.valid],
             paletteTextMode && bible.versions.length > 1 ? [actionKeys("searchScope")[0], bible.searchAllVersions ? bible.versionAbbreviation + " only" : "all versions", app.toggleSearchScope] : null,
             paletteTextMode && paletteSearchCurrent && bible.searchBooks.length > 1 ? [["Ctrl+Up", "Ctrl+Down"], "books", function() { app.jumpSearchBook(1) }] : null,
-            paletteChapterGrid ? ["Backspace", "books", app.backToBooks] : paletteLeftGoesBack ? ["Left", "back", app.backToBooks] : null,
+            paletteChapterGrid ? ["Backspace", "books", app.backToBooks] : paletteLeftGoesBack ? ["Left", "back", app.backToBooks]
+                : paletteBookAtCursor ? ["Right", "chapters", function() { app.activatePaletteEntry(paletteResults.model[paletteResults.currentIndex]) }] : null,
             bible.ready ? ["Tab", "mode", function() { app.cyclePaletteMode(1) }] : null,
             paletteTextMode ? moreHint : null]
     }
@@ -7632,10 +7652,14 @@ ApplicationWindow {
                 || b.code.toLowerCase().indexOf(query) >= 0 || b.abbreviation.toLowerCase().indexOf(query) >= 0
                 || (resolved && resolved.valid && resolved.reference === bible.passageReference(b.id, b.chapterNumbers[0]))
         })
+        return paletteBookRows(books, !query)
+    }
+    // The rows of books, after the passages to continue (with nothing typed).
+    function paletteBookRows(books, recent) {
         // A rule between the Testaments: under the book before the New's first (Matthew, as a rule).
         const firstNew = books.findIndex(function(b) { return b.id >= 40 && b.id <= 66 })
         // A book of one chapter opens it (Jude), with no grid to choose it from.
-        return (query ? [] : recentPassages()).concat(books.map(function(b, i) {
+        return (recent ? recentPassages() : []).concat(books.map(function(b, i) {
             const one = b.chapterNumbers.length === 1
             return { title: b.name, hint: one ? "1 chapter" : b.chapters + " chapters", meta: String(b.chapters), book: b.id, chapter: one ? b.chapterNumbers[0] : 0,
                 oneChapter: one, beforeNew: i === firstNew - 1, firstOfGroup: i === 0, group: i === 0 ? "Books" : "" }
@@ -7659,9 +7683,9 @@ ApplicationWindow {
     readonly property bool paletteShortRows: !paletteTextMode && !referenceInput.text.trim().startsWith(">")
     readonly property bool palettePaneBeside: passagePalette.width >= 560 * scale
     // (Under the list in a narrow window, where there is the height for both.)
-    readonly property bool palettePane: bible.ready && paletteShortRows && !paletteChapterGrid
-        && (palettePaneBeside || passagePalette.height >= 520 * scale)
-    readonly property var palettePreviewEntry: palettePane && passagePalette.visible && paletteResults.currentIndex >= 0
+    readonly property bool palettePane: bible.ready && paletteShortRows
+        && (palettePaneBeside || paletteChapterGrid || passagePalette.height >= 520 * scale)
+    readonly property var palettePreviewEntry: palettePane && !paletteChapterGrid && passagePalette.visible && paletteResults.currentIndex >= 0
         ? paletteResults.model[paletteResults.currentIndex] || null : null
     onPalettePreviewEntryChanged: palettePreviewTimer.restart()
     property var palettePreview: null
@@ -7982,6 +8006,8 @@ ApplicationWindow {
             paletteBack.forceActiveFocus()
             return
         }
+        // (Beside the list there is no Back: the first row of chapters is the top.)
+        if (paletteChapterGrid && delta === -paletteColumns && view.currentIndex < paletteColumns) { sounds.play("boundary"); return }
         if (delta > 0 && view.currentIndex + delta > view.count - 1 && paletteMoreResults) {
             loadMorePalette(view.currentIndex + delta)
             referenceInput.forceActiveFocus()
@@ -8029,7 +8055,6 @@ ApplicationWindow {
         case "topVerse": alignCurrentVerse("top"); break
         case "bottomVerse": alignCurrentVerse("bottom"); break
         case "nextMatch": navigateSearch(1, count); break
-        case "previousMatch": navigateSearch(-1, count); break
         case "commands": showPaletteMode("commands"); break
         case "resume": openPalette(false, true); break
         case "previousChapter": chapterStep(-count); break
@@ -8131,6 +8156,8 @@ ApplicationWindow {
         case "lineReset": bible.setLineHeight(1.5); break
         case "settings": settingsDialog.open(); break
         case "annotations": case "notes": case "desk": turnMargin(action); break
+        // (shift N: Vim's previous match while a find is on in the reader.)
+        case "notesPanel": if (acceptedSearchQuery.length && readerKeys) navigateSearch(-1, count); else turnMargin("notes"); break
         case "toggleDesk": addPassageToDesk(); break
         case "cleanDesk": requestCleanDesk(); break
         case "highlight": highlightPassage(counted ? count : 0); break
@@ -8449,7 +8476,7 @@ ApplicationWindow {
         Item {
             id: settingValue
             x: parent.width - width - settingKeys.width - 10 * app.scale
-            width: Math.round(150 * app.scale)
+            width: Math.round(184 * app.scale)
             height: parent.height
             Repeater {
                 model: [-1, 1]
@@ -10193,7 +10220,7 @@ ApplicationWindow {
                                 focusPolicy: Qt.NoFocus
                                 width: collectionList.width - app.scrollGutter(collectionList)
                                 padding: 6 * app.scale
-                                leftPadding: 4 * app.scale; rightPadding: 10 * app.scale
+                                leftPadding: 10 * app.scale; rightPadding: 10 * app.scale
                                 height: savedContent.implicitHeight + topPadding + bottomPadding
                                 clip: true
                                 highlighted: collectionList.currentIndex === index
@@ -10213,7 +10240,7 @@ ApplicationWindow {
                                         objectName: "savedKinds" + savedEntry.modelData.reference
                                         Layout.alignment: Qt.AlignTop
                                         Layout.topMargin: 3 * app.scale
-                                        Layout.preferredWidth: Math.round(40 * app.scale)
+                                        Layout.preferredWidth: Math.round(46 * app.scale)
                                         layoutDirection: Qt.RightToLeft
                                         spacing: 3 * app.scale
                                         AnnotationGlyph {
@@ -10293,21 +10320,28 @@ ApplicationWindow {
                                             font.pixelSize: 11 * app.scale
                                             Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                                         }
-                                        Label {
-                                            objectName: "savedDate" + savedEntry.modelData.reference
-                                            text: app.markDate(savedEntry.modelData)
-                                            visible: text.length > 0 && !rowMore.shown
-                                            textFormat: Text.PlainText
-                                            color: app.tint(desktop.muted, 0.75)
-                                            font.pixelSize: 11 * app.scale
+                                        // The date and the "⋯" share the row's end: one shows, never both.
+                                        Item {
                                             Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                        }
-                                        RowMore {
-                                            id: rowMore
-                                            objectName: "savedMore" + savedEntry.modelData.reference
-                                            shown: (savedEntry.hovered || savedEntry.highlighted) && !savedEntry.editing
-                                            Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                            onMenuRequested: function(sceneX, sceneY) { app.openSavedMenu(savedEntry.index, sceneX, sceneY) }
+                                            implicitWidth: Math.max(savedDate.implicitWidth, rowMore.implicitWidth)
+                                            implicitHeight: rowMore.implicitHeight
+                                            Label {
+                                                id: savedDate
+                                                objectName: "savedDate" + savedEntry.modelData.reference
+                                                anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                                                text: app.markDate(savedEntry.modelData)
+                                                visible: text.length > 0 && !rowMore.shown
+                                                textFormat: Text.PlainText
+                                                color: app.tint(desktop.muted, 0.75)
+                                                font.pixelSize: 11 * app.scale
+                                            }
+                                            RowMore {
+                                                id: rowMore
+                                                objectName: "savedMore" + savedEntry.modelData.reference
+                                                anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                                                shown: (savedEntry.hovered || savedEntry.highlighted) && !savedEntry.editing
+                                                onMenuRequested: function(sceneX, sceneY) { app.openSavedMenu(savedEntry.index, sceneX, sceneY) }
+                                            }
                                         }
                                     }
                                     Label { objectName: "savedNoteText" + savedEntry.modelData.reference; text: savedEntry.editing ? "" : savedEntry.modelData.note.replace(/\s+/g, " "); textFormat: Text.PlainText; visible: text.length > 0; color: savedEntry.highlighted ? desktop.foreground : desktop.muted; font.italic: true; font.pixelSize: 12 * app.scale; maximumLineCount: savedEntry.highlighted ? 3 : 1; elide: Text.ElideRight; wrapMode: Text.Wrap; Layout.fillWidth: true }
@@ -11286,7 +11320,7 @@ ApplicationWindow {
         property string pendingAction: ""
         property bool navigated: false
         closePolicy: Popup.CloseOnPressOutside
-        width: Math.min(650 * app.scale, app.width - 48)
+        width: Math.min(720 * app.scale, app.width - 48)
         height: Math.min(560 * app.scale, app.height - 48)
         padding: 16
         Shortcut { sequence: "Tab"; enabled: passagePalette.visible && !contextMenu.visible; onActivated: app.cyclePaletteMode(1) }
@@ -11420,7 +11454,8 @@ ApplicationWindow {
                         event.accepted = !app.paletteTextMode && event.modifiers === Qt.NoModifier && app.paletteBook > 0
                             && selectedText.length === 0 && (!text.length || cursorPosition === 0 || app.paletteArrowUsed)
                         if (!event.accepted) return
-                        if (app.paletteChapterGrid && paletteChapters.currentIndex > 0) app.movePalette(-1)
+                        // (Beside the list, ← from the first column is back in the list.)
+                        if (app.paletteChapterGrid && (app.paletteGridInPane ? paletteChapters.currentIndex % app.paletteColumns > 0 : paletteChapters.currentIndex > 0)) app.movePalette(-1)
                         else app.backToBooks()
                     }
                     Keys.onRightPressed: function(event) {
@@ -11449,7 +11484,7 @@ ApplicationWindow {
             }
             Label {
                 objectName: "referencePreview"
-                visible: !app.paletteTextMode && !referenceInput.text.trim().startsWith(">") && (referenceInput.text.trim().length > 0 || app.paletteBook > 0 || app.paletteHistory)
+                visible: !app.paletteTextMode && !referenceInput.text.trim().startsWith(">") && (referenceInput.text.trim().length > 0 || (app.paletteBook > 0 && !app.paletteGridInPane) || app.paletteHistory)
                 text: paletteBack.activeFocus ? "Browse all books" : app.paletteResolution.valid ? app.paletteResolution.reference : app.paletteResolution.error
                 color: app.paletteResolution.valid ? desktop.accent : desktop.muted
                 wrapMode: Text.Wrap
@@ -11461,62 +11496,15 @@ ApplicationWindow {
                 objectName: "paletteBack"
                 text: "← All books"
                 compact: true
-                visible: !app.paletteTextMode && (app.paletteBook > 0 || app.paletteHistory)
+                visible: !app.paletteTextMode && ((app.paletteBook > 0 && !app.paletteGridInPane) || app.paletteHistory)
                 emphasized: activeFocus
                 onClicked: app.backToBooks()
                 Keys.onDownPressed: { app.paletteList.currentIndex = -1; app.movePalette(1) }
                 // Nothing above Back.
                 Keys.onUpPressed: app.rejected()
             }
-            // A book's chapters: a grid of numbers, the reader's chapter in the accent.
-            GridView {
-                id: paletteChapters
-                KineticScroll { animated: !app.reduceMotion }
-                objectName: "paletteChapters"
-                visible: app.paletteChapterGrid
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                Layout.minimumHeight: 40
-                Layout.preferredHeight: Math.min(340 * app.scale, app.height * 0.43)
-                clip: true
-                model: app.paletteChapterGrid ? app.paletteEntries() : []
-                currentIndex: 0
-                // Always clear of the overlay scrollbar (its width): whether it
-                // shows depends on the rows, which depend on this width.
-                cellWidth: Math.floor((width - 18 * app.scale) / app.paletteColumns)
-                cellHeight: 44 * app.scale
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: OverlayScrollbar { objectName: "paletteChaptersScrollbar" }
-                Keys.onReturnPressed: app.acceptPalette()
-                Keys.onEnterPressed: app.acceptPalette()
-                delegate: ItemDelegate {
-                    id: chapterCell
-                    required property var modelData
-                    required property int index
-                    objectName: "paletteChapter" + modelData.chapter
-                    width: paletteChapters.cellWidth - 3 * app.scale
-                    height: paletteChapters.cellHeight - 3 * app.scale
-                    highlighted: GridView.isCurrentItem
-                    focusPolicy: Qt.NoFocus
-                    readonly property bool here: modelData.book === bible.book && modelData.chapter === bible.chapter
-                    onClicked: app.activatePaletteEntry(modelData)
-                    contentItem: Label {
-                        text: chapterCell.modelData.chapter
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                        color: chapterCell.here ? desktop.accent : desktop.foreground
-                        font.pixelSize: 14 * app.scale
-                    }
-                    background: Rectangle {
-                        radius: Math.min(desktop.cornerRadius, width / 2, height / 2)
-                        color: chapterCell.highlighted ? app.tint(desktop.accent, 0.11) : chapterCell.hovered ? desktop.surface : "transparent"
-                    }
-                    Accessible.name: chapterCell.modelData.title
-                }
-            }
             GridLayout {
                 id: paletteBody
-                visible: !app.paletteChapterGrid
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 columns: app.palettePaneBeside || app.searchBooksShown ? 2 : 1
@@ -11578,6 +11566,7 @@ ApplicationWindow {
                 }
             }
             ColumnLayout {
+                visible: !app.paletteChapterGrid || app.paletteGridInPane
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 spacing: 8 * app.scale
@@ -11590,7 +11579,7 @@ ApplicationWindow {
                 Layout.minimumHeight: 40
                 Layout.preferredHeight: Math.min(340 * app.scale, app.height * 0.43)
                 clip: true
-                model: app.paletteChapterGrid ? [] : app.paletteEntries()
+                model: app.paletteGridInPane ? app.paletteBookRows(Array.from(bible.books), true) : app.paletteChapterGrid ? [] : app.paletteEntries()
                 currentIndex: 0
                 spacing: 3
                 boundsBehavior: Flickable.StopAtBounds
@@ -11612,6 +11601,8 @@ ApplicationWindow {
                     height: (concordance ? 30 : app.paletteShortRows ? 36 : 44) * app.scale + groupHeight
                     topInset: groupHeight
                     topPadding: groupHeight + verticalPadding
+                    // A concordance line is as high as its "⋯", which the style's padding would push below the row's middle.
+                    Binding { target: paletteEntry; property: "verticalPadding"; value: Math.round(4 * app.scale); when: paletteEntry.concordance }
                     highlighted: ListView.isCurrentItem
                     Label {
                         objectName: "paletteGroup" + paletteEntry.index
@@ -11645,7 +11636,7 @@ ApplicationWindow {
                                 objectName: "searchLine" + paletteEntry.index
                                 visible: paletteEntry.concordance
                                 Layout.fillWidth: true
-                                implicitHeight: lineReference.implicitHeight
+                                implicitHeight: lineMatch.implicitHeight
                                 readonly property var segment: visible ? Array.from(paletteEntry.modelData.displaySegments || [])[0] || null : null
                                 // (A line break is one character, as the space that stands for it.)
                                 readonly property string words: visible ? String(paletteEntry.modelData.text || "").replace(/\n/g, " ") : ""
@@ -11655,6 +11646,7 @@ ApplicationWindow {
                                 readonly property color quiet: paletteEntry.highlighted ? desktop.foreground : desktop.muted
                                 Text {
                                     id: lineReference
+                                    anchors.baseline: lineMatch.baseline
                                     width: searchLine.referenceWidth - 10 * app.scale
                                     text: (paletteEntry.modelData.reference || "") + (bible.searchAllVersions && bible.versions.length > 1 ? " · " + (paletteEntry.modelData.versionAbbreviation || "") : "")
                                     textFormat: Text.PlainText; elide: Text.ElideRight
@@ -11689,7 +11681,45 @@ ApplicationWindow {
                                     font.family: desktop.fontFamily; font.pixelSize: 13 * app.scale
                                 }
                             }
-                            Label { visible: !paletteEntry.concordance; objectName: "paletteHint" + (paletteEntry.modelData.action || ""); text: (app.paletteShortRows && paletteEntry.modelData.meta) || paletteEntry.modelData.hint || ""; color: desktop.muted; font.pixelSize: 11 * app.scale }
+                            Label { visible: !paletteEntry.concordance && !paletteEntry.modelData.action; objectName: paletteEntry.modelData.action ? "" : "paletteHint"; text: (app.paletteShortRows && paletteEntry.modelData.meta) || paletteEntry.modelData.hint || ""; color: desktop.muted; font.pixelSize: 11 * app.scale }
+                            // A command: its setting's state, then its keys as keycaps.
+                            Row {
+                                id: commandHint
+                                objectName: "paletteHint" + (paletteEntry.modelData.action || "")
+                                visible: !!paletteEntry.modelData.action
+                                // (The same as text: what the row says of the command.)
+                                readonly property string text: visible ? paletteEntry.modelData.hint || "" : ""
+                                readonly property string keys: visible ? app.keyText(paletteEntry.modelData.action) : ""
+                                readonly property string state: keys.length && text.endsWith(keys) ? text.slice(0, text.length - keys.length).replace(/ · $/, "") : text
+                                spacing: 3 * app.scale
+                                Label {
+                                    visible: commandHint.state.length > 0
+                                    text: commandHint.state
+                                    textFormat: Text.PlainText
+                                    color: desktop.muted
+                                    font.pixelSize: 11 * app.scale
+                                    rightPadding: commandHint.keys.length ? 5 * app.scale : 0
+                                    y: Math.round((commandHint.height - height) / 2)
+                                }
+                                Repeater {
+                                    model: {
+                                        const caps = []
+                                        if (commandHint.keys.length) for (const sequence of app.actionKeys(paletteEntry.modelData.action)) {
+                                            if (caps.length) caps.push("")
+                                            for (const cap of KeyNotation.format(sequence).split(" ")) caps.push(cap)
+                                        }
+                                        return caps
+                                    }
+                                    delegate: Item {
+                                        id: commandCap
+                                        required property string modelData
+                                        implicitWidth: modelData.length ? commandCapKey.implicitWidth : 5 * app.scale
+                                        implicitHeight: commandCapKey.implicitHeight
+                                        y: Math.round((commandHint.height - height) / 2)
+                                        KeyCap { id: commandCapKey; visible: commandCap.modelData.length > 0; theme: desktop; key: commandCap.modelData; pixelSize: 11 * app.scale }
+                                    }
+                                }
+                            }
                             RowMore {
                                 id: paletteMore
                                 objectName: "paletteMore" + paletteEntry.index
@@ -11783,15 +11813,77 @@ ApplicationWindow {
                 id: palettePreviewPane
                 objectName: "palettePreview"
                 visible: app.palettePane
-                Layout.fillHeight: app.palettePaneBeside
+                Layout.fillHeight: app.palettePaneBeside || app.paletteChapterGrid
                 Layout.fillWidth: !app.palettePaneBeside
                 Layout.preferredWidth: app.palettePaneBeside ? Math.round((passagePalette.availableWidth - paletteBody.columnSpacing) * 0.52) : -1
-                Layout.preferredHeight: app.palettePaneBeside ? -1 : Math.round(96 * app.scale)
+                Layout.preferredHeight: app.palettePaneBeside || app.paletteChapterGrid ? -1 : Math.round(96 * app.scale)
                 color: desktop.background
                 radius: Math.min(desktop.cornerRadius, 8 * app.scale)
                 clip: true
+                // A book's chapters with the keyboard: a grid of numbers, the reader's chapter in the accent.
+                Item {
+                    anchors.fill: parent
+                    anchors.margins: 12 * app.scale
+                    visible: app.paletteChapterGrid
+                    Label {
+                        id: paletteGridTitle
+                        objectName: "paletteGridTitle"
+                        width: parent.width
+                        text: app.paletteBookName
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        color: desktop.accent
+                        font.pixelSize: 11 * app.scale
+                        font.capitalization: Font.AllUppercase
+                        font.letterSpacing: 0.8 * app.scale
+                    }
+                    GridView {
+                        id: paletteChapters
+                        KineticScroll { animated: !app.reduceMotion }
+                        objectName: "paletteChapters"
+                        anchors.top: paletteGridTitle.bottom; anchors.topMargin: 6 * app.scale
+                        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                        clip: true
+                        model: app.paletteChapterGrid ? app.paletteEntries() : []
+                        currentIndex: 0
+                        // (The cells stand where the preview of the book showed them.)
+                        cellWidth: Math.floor(width / app.paletteColumns)
+                        cellHeight: Math.round(28 * app.scale)
+                        boundsBehavior: Flickable.StopAtBounds
+                        ScrollBar.vertical: OverlayScrollbar { objectName: "paletteChaptersScrollbar" }
+                        Keys.onReturnPressed: app.acceptPalette()
+                        Keys.onEnterPressed: app.acceptPalette()
+                        delegate: ItemDelegate {
+                            id: chapterCell
+                            required property var modelData
+                            required property int index
+                            objectName: "paletteChapter" + modelData.chapter
+                            width: paletteChapters.cellWidth
+                            height: paletteChapters.cellHeight
+                            padding: 0
+                            highlighted: GridView.isCurrentItem
+                            focusPolicy: Qt.NoFocus
+                            readonly property bool here: modelData.book === bible.book && modelData.chapter === bible.chapter
+                            onClicked: app.activatePaletteEntry(modelData)
+                            contentItem: Label {
+                                text: chapterCell.modelData.chapter
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                color: chapterCell.here ? desktop.accent : desktop.foreground
+                                font.pixelSize: 12 * app.scale
+                            }
+                            background: Rectangle {
+                                anchors.fill: parent; anchors.margins: 1
+                                radius: Math.min(desktop.cornerRadius, width / 2, height / 2)
+                                color: chapterCell.highlighted ? app.tint(desktop.accent, 0.22) : chapterCell.hovered ? desktop.surface : "transparent"
+                            }
+                            Accessible.name: chapterCell.modelData.title
+                        }
+                    }
+                }
                 Flickable {
                     id: palettePreviewFlick
+                    visible: !app.paletteChapterGrid
                     anchors.fill: parent
                     anchors.margins: 12 * app.scale
                     contentWidth: width
@@ -11831,7 +11923,7 @@ ApplicationWindow {
                             id: palettePreviewChapters
                             objectName: "palettePreviewChapters"
                             visible: !!app.palettePreview && !!app.palettePreview.chapters
-                            columns: Math.max(4, Math.floor(parent.width / (34 * app.scale)))
+                            columns: app.paletteColumnsFor(parent.width)
                             readonly property real cell: Math.floor(parent.width / columns)
                             Repeater {
                                 model: palettePreviewChapters.visible ? app.palettePreview.chapters : []

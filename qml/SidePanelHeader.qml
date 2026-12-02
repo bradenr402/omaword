@@ -44,7 +44,8 @@ ColumnLayout {
             })
             // The letter that opens a panel with shift, where it has one.
             keys: header.panels.map(function(panel) {
-                const key = /^shift ([A-Z])$/.exec(header.controller.keyText(panel[0]).split(KeyNotation.separator)[0])
+                // (Notes has two keys: w, and with shift, N.)
+                const key = /^shift ([A-Z])$/.exec(header.controller.keyText(panel[0] === "notes" ? "notesPanel" : panel[0]).split(KeyNotation.separator)[0])
                 return key ? key[1] : ""
             })
             tips: header.panels.map(function(panel) { return panel[1] + " · " + header.controller.keyText(panel[0]) })

@@ -327,6 +327,11 @@ private slots:
         QCOMPARE(visual(line, "searchLineMatch0")->property("color").value<QColor>(), desktop->property("accent").value<QColor>());
         QVERIFY(visual(line, "searchLineBefore0")->x() + visual(line, "searchLineBefore0")->width() <= visual(line, "searchLineMatch0")->x() + 0.5);
         QCOMPARE(visual(line, "searchLineAfter0")->x(), visual(line, "searchLineMatch0")->x() + visual(line, "searchLineMatch0")->width());
+        // The line is at the middle of its row (under the heading of its book).
+        {
+            auto words = visual(line, "searchLine0"); const double heading = line->property("groupHeight").toDouble();
+            QVERIFY(qAbs(words->mapToItem(line, QPointF(0, words->height() / 2)).y() - (heading + (line->height() - heading) / 2)) <= 1.5);
+        }
         QVERIFY(item("searchBooksList")->isVisible()); QVERIFY(item("searchBook:0"));
         QVERIFY(item("searchBooksList")->mapToScene(QPointF(item("searchBooksList")->width(), 0)).x() <= item("paletteResults")->mapToScene(QPointF()).x());
         auto row = item("searchVerse"); QVERIFY(row && row->isVisible());
@@ -859,6 +864,11 @@ private slots:
         navigate("John 2:35"); QTRY_VERIFY(!prop("searchSegments").toList().isEmpty());
         QCOMPARE(bible->cursorVerse(), 35); QCOMPARE(prop("searchMatchIndex").toInt(), -1);
         key(Qt::Key_N); QCOMPARE(bible->cursorVerse(), 50);
+        // With no find on, shift N is the Notes panel's key.
+        key(Qt::Key_Escape); QTRY_VERIFY(prop("acceptedSearchQuery").toString().isEmpty());
+        key(Qt::Key_N, Qt::ShiftModifier); QTRY_VERIFY(prop("notesOpen").toBool());
+        QCOMPARE(bible->cursorVerse(), 50);
+        key(Qt::Key_Escape); key(Qt::Key_Escape); QTRY_VERIFY(!prop("notesOpen").toBool());
     }
     void guardsAndLiteralSyntax() {
         // Smart case: an uppercase letter matches case, \c ignores it.

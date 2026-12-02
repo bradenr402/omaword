@@ -884,10 +884,13 @@ private slots:
         const QVariant entry = QVariantMap{{"book",69},{"title",book.value("name")}};
         QVERIFY(QMetaObject::invokeMethod(window,"activatePaletteEntry",Q_ARG(QVariant,entry)));
         // The grid follows the source's chapter numbers: this book starts at 10.
-        QTRY_VERIFY(prop("paletteChapters","visible").toBool()); QVERIFY(!prop("paletteResults","visible").toBool());
+        // (In the pane beside the list of books, which stays.)
+        QTRY_VERIFY(prop("paletteChapters","visible").toBool()); QVERIFY(prop("paletteResults","visible").toBool());
+        QVERIFY(window->property("paletteGridInPane").toBool());
         QCOMPARE(prop("paletteChapters","count").toInt(),7);
         QTRY_VERIFY(item("paletteChapter16")); QVERIFY(item("paletteChapter10")); QVERIFY(!item("paletteChapter1"));
-        key(Qt::Key_Down); QCOMPARE(prop("paletteChapters","currentIndex").toInt(),5); // A row of five.
+        QVERIFY(window->property("paletteColumns").toInt() > 6);
+        key(Qt::Key_Down); QCOMPARE(prop("paletteChapters","currentIndex").toInt(),6); // A row past the last stops at the last chapter.
         key(Qt::Key_Right); QCOMPARE(prop("paletteChapters","currentIndex").toInt(),6);
         key(Qt::Key_Right); QCOMPARE(prop("paletteChapters","currentIndex").toInt(),6); // The last chapter.
         QCOMPARE(prop("referencePreview","text").toString(),book.value("name").toString() + " 16");
@@ -1245,20 +1248,30 @@ private slots:
         QSignalSpy selection(bible.get(),&BibleBackend::selectionChanged);
         key(Qt::Key_K,Qt::ControlModifier);
         QTRY_VERIFY(item("referenceInput")->hasActiveFocus());
-        // A book's chapters are a grid of five columns; there is no verse step.
+        // A book's chapters are a grid in the pane beside the books, the keyboard in it
+        // (the list keeps its place, the book chosen); there is no verse step.
         type("Matthew"); key(Qt::Key_Right);
         QCOMPARE(window->property("paletteBook").toInt(),40);
-        QTRY_VERIFY(prop("paletteChapters","visible").toBool()); QVERIFY(!prop("paletteResults","visible").toBool());
+        QTRY_VERIFY(prop("paletteChapters","visible").toBool()); QVERIFY(prop("paletteResults","visible").toBool());
+        QVERIFY(window->property("paletteGridInPane").toBool());
+        QVERIFY(item("paletteChapters")->mapToScene(QPointF()).x() > item("paletteResults")->mapToScene(QPointF(item("paletteResults")->width(),0)).x());
+        const auto listRow = [this] { const auto model = prop("paletteResults","model");
+            return (model.metaType() == QMetaType::fromType<QJSValue>() ? model.value<QJSValue>().toVariant() : model).toList()
+            .value(prop("paletteResults","currentIndex").toInt()).toMap().value("title").toString(); };
+        QTRY_COMPARE(listRow(),QString("Matthew"));
+        const int columns = window->property("paletteColumns").toInt();
+        QVERIFY(columns >= 6 && columns <= 10);
         QCOMPARE(prop("paletteChapters","count").toInt(),28);
         QCOMPARE(prop("referenceInput","placeholderText").toString(),QString::fromUtf8("Matthew — chapter, or chapter:verse"));
-        QTRY_VERIFY(item("paletteChapter1") && item("paletteChapter6")); // (The grid's cells are made as it is laid out.)
-        QCOMPARE(item("paletteChapter2")->y(),item("paletteChapter1")->y());
-        QVERIFY(item("paletteChapter6")->y() > item("paletteChapter5")->y()); // Five to a row.
-        QCOMPARE(item("paletteChapter6")->x(),item("paletteChapter1")->x());
+        const auto cell = [this](int chapter) { return item(qPrintable(QString("paletteChapter%1").arg(chapter))); };
+        QTRY_VERIFY(cell(1) && cell(columns + 1)); // (The grid's cells are made as it is laid out.)
+        QCOMPARE(cell(2)->y(),cell(1)->y());
+        QVERIFY(cell(columns + 1)->y() > cell(columns)->y()); // As many to a row as the pane has room for, to ten.
+        QCOMPARE(cell(columns + 1)->x(),cell(1)->x());
         // Arrows move through the grid: → one, ↓ a row.
-        key(Qt::Key_Right); key(Qt::Key_Down); key(Qt::Key_Down); key(Qt::Key_Down);
-        QCOMPARE(prop("paletteChapters","currentIndex").toInt(),16);
-        QCOMPARE(prop("referencePreview","text").toString(),QString("Matthew 17"));
+        key(Qt::Key_Right); key(Qt::Key_Down); key(Qt::Key_Down);
+        QCOMPARE(prop("paletteChapters","currentIndex").toInt(),qMin(27,1 + 2 * columns));
+        QCOMPARE(prop("referencePreview","text").toString(),QString("Matthew %1").arg(qMin(27,1 + 2 * columns) + 1));
         // Typing a number narrows the grid to the chapters it starts.
         type("2");
         QCOMPARE(prop("paletteChapters","count").toInt(),10); // 2, 20..28.
@@ -1276,16 +1289,17 @@ private slots:
         QCOMPARE(prop("referenceInput","text").toString(),QString("2"));
         QCOMPARE(prop("paletteChapters","currentIndex").toInt(),index);
         QCOMPARE(prop("referencePreview","text").toString(),QString("Matthew 21"));
-        // ↑ from the first row reaches Back; ← from the first chapter, and
-        // backspace with nothing typed, return to the books, that book chosen.
+        // ↑ from the first row is the top (beside the list there is no Back); ← from a
+        // row's first chapter, and backspace with nothing typed, return to the books, that book chosen.
         key(Qt::Key_A,Qt::ControlModifier); key(Qt::Key_Backspace);
         QCOMPARE(prop("paletteChapters","count").toInt(),28);
         key(Qt::Key_Down); key(Qt::Key_Up); key(Qt::Key_Up);
-        QVERIFY(item("paletteBack")->hasActiveFocus());
-        QCOMPARE(prop("referencePreview","text").toString(),QString("Browse all books"));
-        key(Qt::Key_Down);
-        QTRY_VERIFY(item("referenceInput")->hasActiveFocus());
+        QVERIFY(!item("paletteBack")->isVisible());
+        QVERIFY(item("referenceInput")->hasActiveFocus());
         QCOMPARE(prop("paletteChapters","currentIndex").toInt(),0);
+        key(Qt::Key_Down); key(Qt::Key_Right); key(Qt::Key_Left);
+        QCOMPARE(prop("paletteChapters","currentIndex").toInt(),columns);
+        QCOMPARE(window->property("paletteBook").toInt(),40);
         key(Qt::Key_Left);
         QCOMPARE(window->property("paletteBook").toInt(),0);
         QVERIFY(prop("paletteResults","visible").toBool());
@@ -1676,6 +1690,11 @@ private slots:
         QTRY_VERIFY(prop("settingsDialog","opened").toBool());
         QTest::qWait(100); // Polish the newly visible settings layout before mouse input.
         QCOMPARE(prop("setting:numbersValue","text").toString(),QString("Off"));
+        // The longest value has room in its column.
+        key(Qt::Key_N,Qt::AltModifier); key(Qt::Key_N,Qt::AltModifier);
+        QTRY_COMPARE(prop("setting:numbersValue","text").toString(),QString("In the gutter"));
+        QVERIFY(!prop("setting:numbersValue","truncated").toBool());
+        key(Qt::Key_N,Qt::AltModifier); QTRY_COMPARE(prop("setting:numbersValue","text").toString(),QString("Off"));
         QVERIFY(object("settingsDialog")->setProperty("section",1)); // Show
         QVERIFY(!prop("settingheadings","checked").toBool());
         QVERIFY(!item("settingversePicker"));
@@ -1770,6 +1789,9 @@ private slots:
         type("chapter outline");
         QTRY_VERIFY(item("paletteHintchapterOutline"));
         QCOMPARE(prop("paletteHintchapterOutline","text").toString(),QString("Off · alt o"));
+        // (The state as words, and the keys as keycaps after it.)
+        QCOMPARE(prop("paletteHintchapterOutline","state").toString(),QString("Off"));
+        QCOMPARE(prop("paletteHintchapterOutline","keys").toString(),QString("alt o"));
         key(Qt::Key_Return);
         QTRY_VERIFY(!prop("passagePalette","visible").toBool());
         QVERIFY(bible->chapterOutline());
@@ -1860,7 +1882,7 @@ private slots:
         QVERIFY(!prop("paletteSearch","emphasized").toBool());
         type("John"); key(Qt::Key_Return);
         QTRY_VERIFY(prop("paletteChapters","visible").toBool());
-        QVERIFY(!prop("paletteResults","visible").toBool());
+        QVERIFY(window->property("paletteGridInPane").toBool());
         type("2"); key(Qt::Key_Right);
         const int row = prop("paletteChapters","currentIndex").toInt();
         QCOMPARE(row,1);
@@ -2257,16 +2279,33 @@ private slots:
         QSignalSpy navigation(bible.get(),&BibleBackend::navigationChanged);
         key(Qt::Key_K,Qt::ControlModifier);
         QTRY_VERIFY(item("referenceInput")->hasActiveFocus());
+        // Beside the list of books the grid has no Back: ↑ on its first row stays, and ← is back in the list.
         type("John"); key(Qt::Key_Return);
+        QVERIFY(window->property("paletteGridInPane").toBool());
         key(Qt::Key_Up);
-        QVERIFY(item("paletteBack")->hasActiveFocus());
-        QVERIFY(prop("paletteBack","emphasized").toBool());
-        QCOMPARE(prop("paletteChapters","currentIndex").toInt(),-1);
-        key(Qt::Key_Down);
+        QVERIFY(!item("paletteBack")->isVisible());
         QVERIFY(item("referenceInput")->hasActiveFocus());
         QCOMPARE(prop("paletteChapters","currentIndex").toInt(),0);
-        key(Qt::Key_Up); key(Qt::Key_Return);
+        key(Qt::Key_Left);
         QCOMPARE(window->property("paletteBook").toInt(),0);
+        // In a window too narrow for the pane beside, the grid has the list's place, under Back.
+        {
+            const auto size = window->size();
+            window->resize(520,size.height());
+            type("John"); key(Qt::Key_Return);
+            QTRY_VERIFY(prop("paletteChapters","visible").toBool());
+            QVERIFY(!window->property("paletteGridInPane").toBool()); QVERIFY(!prop("paletteResults","visible").toBool());
+            key(Qt::Key_Up);
+            QVERIFY(item("paletteBack")->hasActiveFocus());
+            QVERIFY(prop("paletteBack","emphasized").toBool());
+            QCOMPARE(prop("paletteChapters","currentIndex").toInt(),-1);
+            key(Qt::Key_Down);
+            QVERIFY(item("referenceInput")->hasActiveFocus());
+            QCOMPARE(prop("paletteChapters","currentIndex").toInt(),0);
+            key(Qt::Key_Up); key(Qt::Key_Return);
+            QCOMPARE(window->property("paletteBook").toInt(),0);
+            window->resize(size);
+        }
         QVERIFY(item("referenceInput")->hasActiveFocus());
         type("John"); key(Qt::Key_Right); key(Qt::Key_Left);
         QCOMPARE(window->property("paletteBook").toInt(),0);
@@ -2357,7 +2396,7 @@ private slots:
             } else if (mode == "chapters") {
                 // A book's chapter grid: backspace returns to the books (the arrows that choose go unsaid).
                 QCOMPARE(text,QString("enter select    backspace books    tab mode"));
-            } else QCOMPARE(text,QString(mode == "text" ? "enter select    tab mode    F1 more" : "enter select    tab mode"));
+            } else QCOMPARE(text,QString::fromUtf8(mode == "text" ? "enter select    tab mode    F1 more" : "enter select    → chapters    tab mode")); // (On a book's row.)
         }
     }
     void normalVisualAndShiftedSelection() {
@@ -7467,7 +7506,10 @@ private slots:
         // The kinds column (the bar and the glyphs) is at the row's left, the passage after it.
         auto kinds = item("savedKindsJohn 3:1"); QVERIFY(kinds);
         const auto glyphs = kinds->mapRectToItem(entry,kinds->boundingRect());
-        QVERIFY(qAbs(glyphs.left() - 4 * scale) < 0.6);
+        QVERIFY(qAbs(glyphs.left() - 10 * scale) < 0.6); // Clear of the cursor row's rule.
+        // The date ends where the row's "⋯" does: one shows, never both.
+        auto date = item("savedDateJohn 3:1"), more = item("savedMoreJohn 3:1"); QVERIFY(date && more);
+        QVERIFY(qAbs(date->mapToItem(entry,QPointF(date->width(),0)).x() - more->mapToItem(entry,QPointF(more->width(),0)).x()) < 0.6);
         QVERIFY(qAbs(inner.left() - glyphs.right() - 8 * scale) < 0.6);
         QVERIFY(qAbs(inner.top() - 6 * scale) < 0.1);
         QVERIFY(qAbs(entry->width() - inner.right() - 10 * scale) < 0.6);

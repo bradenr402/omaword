@@ -365,6 +365,7 @@ private slots:
         QTRY_VERIFY(object("peekRowText:1"));
         QCOMPARE(object("peekTitle")->property("text").toString(), QString("Compare · John 1:1 · 2 versions"));
         QCOMPARE(object("peekRowTitle:0")->property("text").toString(), bible->versionAbbreviation() + " · reading");
+        QVERIFY(!object("peekRowTitle:0")->property("truncated").toBool()); // The column of names is as wide as its longest.
         QCOMPARE(object("peekRowText:0")->property("text").toString(), QString("Another edition."));
         QVERIFY(object("peekRowText:1")->property("plainText").toString().startsWith("In the beginning was the Word."));
         // The version read is plain; another's words it does not share are at
