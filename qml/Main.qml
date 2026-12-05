@@ -3273,6 +3273,17 @@ ApplicationWindow {
         linkSuggestions = query.trim().length ? Array.from(bible.referenceCandidates(query.trim(), 6)) : []
         linkSuggestionIndex = 0
     }
+    // Where the pointer was last seen over a suggestion (scene point; null
+    // since the list last changed). A row chooses itself only when the pointer
+    // has moved from there: Qt also reports a resting pointer whose row came
+    // up, or moved, under it.
+    property var linkPointer: null
+    onLinkSuggestionsChanged: linkPointer = null
+    function hoverLinkSuggestion(index, at) {
+        const moved = linkPointer !== null && (Math.abs(at.x - linkPointer.x) >= 1 || Math.abs(at.y - linkPointer.y) >= 1)
+        linkPointer = at
+        if (moved) linkSuggestionIndex = index
+    }
     function moveLinkSuggestion(delta) {
         linkSuggestionIndex = Math.max(0, Math.min(linkSuggestions.length - 1, linkSuggestionIndex + delta))
     }
@@ -9885,14 +9896,14 @@ ApplicationWindow {
                                     color: desktop.muted
                                     font.pixelSize: 12 * app.scale
                                 }
-                                // Hover chooses the row (its tint), like ↑ ↓; a click inserts it.
+                                // A pointer that moves over the row chooses it (its tint), like ↑ ↓; a click inserts it.
                                 MouseArea {
+                                    id: suggestionMouse
                                     objectName: "noteLinkSuggestionMouse" + suggestion.index
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onEntered: app.linkSuggestionIndex = suggestion.index
-                                    onPositionChanged: app.linkSuggestionIndex = suggestion.index
+                                    onPositionChanged: function(mouse) { app.hoverLinkSuggestion(suggestion.index, suggestionMouse.mapToItem(null, mouse.x, mouse.y)) }
                                     onClicked: app.acceptLinkSuggestion(suggestion.index)
                                 }
                             }

@@ -2714,6 +2714,14 @@ private slots:
         // This small fixture ranks one passage per query: offer a second one.
         window->setProperty("linkSuggestions", bible->referenceCandidates("jn 3:1", 6) + bible->referenceCandidates("gen 1:2", 6));
         QTRY_VERIFY(item("noteLinkSuggestionMouse1"));
+        // A row that comes up under a resting pointer leaves the choice alone: only a pointer that moves chooses.
+        QVERIFY(QQuickTest::qWaitForPolish(window));
+        const QVariant offered = window->property("linkSuggestions"); const QPoint resting = center(item("noteLinkSuggestion1"));
+        window->setProperty("linkSuggestions", QVariantList()); QTRY_VERIFY(!item("noteLinkSuggestionMouse1"));
+        QTest::mouseMove(window, resting);
+        window->setProperty("linkSuggestions", offered); QTRY_VERIFY(item("noteLinkSuggestionMouse1"));
+        QTRY_COMPARE(center(item("noteLinkSuggestion1")), resting);
+        QTRY_VERIFY(mouseAreaOf(item("noteLinkSuggestion1"))->property("containsMouse").toBool());
         auto second = item("noteLinkSuggestion1"); auto hover = item("noteLinkSuggestionMouse1");
         QCOMPARE(hover->cursor().shape(), Qt::PointingHandCursor);
         QCOMPARE(prop("linkSuggestionIndex").toInt(), 0);
