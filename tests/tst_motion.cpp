@@ -501,9 +501,12 @@ private slots:
         // fades and shrinks toward the centre without taking input.
         const auto paletteRect = item("referenceInput")->window() ? QRectF(palette->property("x").toDouble(), palette->property("y").toDouble(),
             palette->property("width").toDouble(), palette->property("height").toDouble()) : QRectF();
+        // An exit is counted when it starts: on a busy machine its 85 ms can be
+        // over before the key returns, so `running` cannot be asked here.
+        int exits = ghost("modalGhost")->property("exits").toInt();
         key(Qt::Key_Escape);
         QVERIFY(!palette->property("visible").toBool()); QVERIFY(!prop("modalOpen").toBool()); QVERIFY(!prop("dialogOpen").toBool());
-        QVERIFY(ghost("modalGhost")->property("running").toBool());
+        QCOMPARE(ghost("modalGhost")->property("exits").toInt(), ++exits);
         const auto exit = value(ghost("modalGhost")->property("lastExit")).toMap();
         QVERIFY(qAbs(exit["width"].toDouble() - paletteRect.width()) <= 1 && qAbs(exit["height"].toDouble() - paletteRect.height()) <= 1);
         QVERIFY(qAbs(exit["originX"].toDouble() - (exit["x"].toDouble() + exit["width"].toDouble() / 2)) <= 1);
@@ -519,11 +522,12 @@ private slots:
             QCOMPARE(palette->property("opacity").toDouble(), 1.0);
             QTest::qWait(40);
             key(Qt::Key_Escape); QVERIFY(!palette->property("visible").toBool());
-            QVERIFY(ghost("modalGhost")->property("running").toBool());
+            QCOMPARE(ghost("modalGhost")->property("exits").toInt(), ++exits);
         }
         key(Qt::Key_K, Qt::ControlModifier); QVERIFY(palette->property("visible").toBool());
         QVERIFY(item("referenceInput")->hasActiveFocus()); QVERIFY(prop("modalOpen").toBool());
         key(Qt::Key_Escape); QVERIFY(!palette->property("visible").toBool());
+        exits = ghost("modalGhost")->property("exits").toInt();
         // Other modals: Help, Settings, Versions, About open at once and close at once.
         for (auto command : {"help", "settings", "switchVersion", "about"}) {
             QVERIFY(QMetaObject::invokeMethod(window, "runCommand", Q_ARG(QVariant, QString(command))));
@@ -535,7 +539,7 @@ private slots:
             QTRY_VERIFY(dialog->property("opened").toBool());
             QTest::qWait(40);
             key(Qt::Key_Escape); QVERIFY2(!dialog->property("visible").toBool(), name);
-            QVERIFY2(ghost("modalGhost")->property("running").toBool(), name);
+            QVERIFY2(ghost("modalGhost")->property("exits").toInt() == ++exits, name);
             QVERIFY(!prop("modalOpen").toBool());
             call("readerFocus");
         }
